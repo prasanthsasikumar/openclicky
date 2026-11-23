@@ -1637,7 +1637,9 @@ struct NotchHUDView: View {
             // works. Neither exists while nothing is going on.
             if expansion == .compact, !model.placement.isSideDrawer, let tone = glowTone {
                 IslandGlowView(tone: tone, reduceMotion: model.reduceMotion)
-                    .frame(width: surfaceWidth + 2 * IslandGlowMetrics.reach, height: surfaceHeight + IslandGlowMetrics.reach)
+                    // Around the island's body (`model.width`, without the flared top corners): the
+                    // glow's corners are the body's bottom corners, and the window ends `reach` past them.
+                    .frame(width: model.width + 2 * IslandGlowMetrics.reach, height: surfaceHeight + IslandGlowMetrics.reach)
                     .animation(widthAnimation, value: surfaceWidth)
                     .animation(heightAnimation, value: surfaceHeight)
                     .allowsHitTesting(false)

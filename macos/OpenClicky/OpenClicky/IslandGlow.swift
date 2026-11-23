@@ -40,8 +40,11 @@ enum IslandGlowTone: Equatable {
 }
 
 enum IslandGlowMetrics {
-    /// How far the light reaches past the island's sides and bottom.
-    static let reach: CGFloat = 12
+    /// How far the light reaches past the island's sides and bottom: the room the island's window
+    /// has around it (`NotchHUDModel.windowMargin`). The window cuts off anything further out, so
+    /// every layer must have faded to nothing by then: blobs 70 pt across were cut mid-fade and
+    /// the light read as a rectangle around the island.
+    static let reach: CGFloat = 16
     static let restOpacity: Float = 0.55
     static let peakOpacity: Float = 0.95
     /// The sweep crosses in this long, then rests until the cycle ends.
@@ -91,11 +94,13 @@ final class IslandGlowLayerView: NSView {
         super.layout()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        let blobSize = min(bounds.height * 1.6, 70)
-        // AppKit layers have their origin at the bottom-left: the island's bottom corners are at y = reach.
-        left.frame = CGRect(x: IslandGlowMetrics.reach - blobSize / 2 + 6, y: IslandGlowMetrics.reach - blobSize / 2 + 4, width: blobSize, height: blobSize)
-        right.frame = CGRect(x: bounds.width - IslandGlowMetrics.reach - blobSize / 2 - 6, y: IslandGlowMetrics.reach - blobSize / 2 + 4, width: blobSize, height: blobSize)
-        band.frame = CGRect(x: IslandGlowMetrics.reach + 10, y: 0, width: max(0, bounds.width - 2 * IslandGlowMetrics.reach - 20), height: IslandGlowMetrics.reach + 6)
+        // AppKit layers have their origin at the bottom-left: the island's bottom corners are at
+        // y = reach. A blob is centred just inside a corner and its radius is `reach`, so it has
+        // faded to nothing before the view's left, right and bottom edges.
+        let blobSize = 2 * IslandGlowMetrics.reach
+        left.frame = CGRect(x: 3, y: 2, width: blobSize, height: blobSize)
+        right.frame = CGRect(x: bounds.width - blobSize - 3, y: 2, width: blobSize, height: blobSize)
+        band.frame = CGRect(x: IslandGlowMetrics.reach + 10, y: IslandGlowMetrics.reach - 10, width: max(0, bounds.width - 2 * IslandGlowMetrics.reach - 20), height: 16)
         CATransaction.commit()
     }
 
