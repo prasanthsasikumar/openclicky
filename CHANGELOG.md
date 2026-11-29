@@ -19,6 +19,7 @@ downloads table. Under a platform heading, don't start bullets with "Windows:" a
 
 ### Mac
 
+- **A DeepSeek key can answer.** Settings → Keys & Account → DeepSeek. The key goes straight to DeepSeek. Questions use `deepseek-flash`, which can see the screen, with thinking turned off so the spoken answer is not spent on it. Pick it under Clicky → Answers come from when another key is already set.
 - **Dictation can be pinned to Chinese.** Settings → Dictation → Language → Pin one now includes Chinese. Apple's recogniser and the online engines hear it; Parakeet does not.
 - **A follow-up changes the drawing that is up.** Ask "make the nucleus bigger", "colour the big gear red", "slow it down" or "hide the labels" and the drawing on screen changes, instead of being drawn again or drawn over.
 - **Urdu and Arabic answers are spoken sentence by sentence.** The voice now starts at the first Urdu full stop (۔) or Arabic question mark (؟) instead of waiting for a long piece of the answer.
