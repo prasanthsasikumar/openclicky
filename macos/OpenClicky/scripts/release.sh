@@ -271,11 +271,17 @@ if [[ $PUBLISH -eq 1 ]]; then
   node "$NOTES_SCRIPT" github "$VERSION" --platforms mac --mac-signing "$MAC_SIGNING" --repo "$GITHUB_REPO" > "$NOTES_FILE"
   RELEASE_ASSETS=("$ZIP_PATH" "$DMG_PATH")
   [[ -n "$APPCAST_PATH" ]] && RELEASE_ASSETS+=("$APPCAST_PATH")
+  # Every Mac's update check reads releases/latest/download/appcast.xml, so only a release that
+  # carries appcast.xml may be latest (scripts/keep-mac-latest.sh, mac-feed-watch.yml).
+  if [[ -n "$APPCAST_PATH" ]]; then LATEST_FLAG="--latest"; else LATEST_FLAG="--latest=false"; fi
   if gh release view "$TAG" --repo "$GITHUB_REPO" >/dev/null 2>&1; then
     gh release upload "$TAG" "${RELEASE_ASSETS[@]}" --repo "$GITHUB_REPO" --clobber
+    [[ -n "$APPCAST_PATH" ]] && gh release edit "$TAG" --repo "$GITHUB_REPO" --latest >/dev/null
   else
-    gh release create "$TAG" "${RELEASE_ASSETS[@]}" --repo "$GITHUB_REPO" --title "OpenClicky $VERSION" --notes-file "$NOTES_FILE"
+    gh release create "$TAG" "${RELEASE_ASSETS[@]}" --repo "$GITHUB_REPO" "$LATEST_FLAG" --title "OpenClicky $VERSION" --notes-file "$NOTES_FILE"
   fi
+  [[ -z "$APPCAST_PATH" ]] && echo "▸ WARNING: no appcast.xml attached, so $TAG was NOT made latest; Macs keep the previous release"
+  GITHUB_REPOSITORY="$GITHUB_REPO" "$REPO_DIR/scripts/keep-mac-latest.sh" --check || echo "▸ WARNING: the Mac update feed is broken; run scripts/keep-mac-latest.sh"
   gh release view "$TAG" --repo "$GITHUB_REPO" --json url --jq .url
   # The Homebrew cask (flowsxr/homebrew-tap) installs and checks the new dmg, then bumps
   # itself; this only starts it now instead of at its next six-hourly run.

@@ -61,6 +61,13 @@ The smoke flags write to the console they were started from and exit with 0 on s
 Releases are built, signed (SignPath Foundation) and attached to a release by
 `.github/workflows/windows-release.yml`, run by hand with that release's `vX.Y.Z` tag: a Mac release never
 ships Windows on its own, the same as Linux. Setup and details in [docs/code-signing.md](docs/code-signing.md).
+
+**A Windows-only release must never become GitHub's "latest".** Every Mac checks for updates at
+`releases/latest/download/appcast.xml`, so a latest release without Mac files makes every Mac show
+"Update Error" (v0.13.1, 27–30 Nov 2026). The workflow now creates a missing release with latest off
+before uploading, and checks the Mac feed afterwards. The hourly `mac-feed-watch` workflow also repairs
+the feed and fails loudly if anything else breaks it. To check it by hand, run `scripts/keep-mac-latest.sh --check`.
+A Windows-only version number can't be reused by a later Mac release, so the next Mac release skips it.
 `build-release.ps1` makes the same packages locally, unsigned:
 
 ```powershell

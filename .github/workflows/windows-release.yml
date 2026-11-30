@@ -27,7 +27,30 @@ permissions:
   actions: read     # SignPath reads the unsigned build artifacts of this run
 
 jobs:
+  prepare:
+    # A release that vpk creates becomes GitHub's "latest", and a latest release without appcast.xml
+    # breaks every Mac's update check (v0.13.1). So the release always exists, not latest, before vpk
+    # merges into it. Never let vpk create it.
+    if: github.repository == 'prasanthsasikumar/openclicky'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Make sure the release exists and is not latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            echo "release $TAG exists; vpk merges into it"
+          else
+            gh api "repos/${{ github.repository }}/git/ref/tags/$TAG" >/dev/null \
+              || { echo "::error::tag $TAG does not exist; push it first"; exit 1; }
+            gh release create "$TAG" --repo "${{ github.repository }}" --verify-tag \
+              --title "OpenClicky ${TAG#v}" --latest=false --notes "Windows build on its way."
+            echo "created $TAG with latest off"
+          fi
+
   windows:
+    needs: prepare
     # Forks publish their own builds by hand; only the canonical repo uploads here.
     if: github.repository == 'prasanthsasikumar/openclicky'
     runs-on: windows-latest
@@ -177,3 +200,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: scripts/update-release-page.sh '${{ inputs.tag }}'${{ vars.SIGNPATH_ORGANIZATION_ID != '' && ' --windows-signed' || '' }}
+      - name: Keep the Mac update feed on latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/keep-mac-latest.sh
