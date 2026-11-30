@@ -7,19 +7,29 @@
 //  "check now" for the About page. Nothing starts when the feed is not configured, which is what
 //  a development build looks like.
 //
+//  Sparkle's windows are raised above the island (`raiseSparkleWindows`): settings live in the
+//  island's drop-down at `.popUpMenu`, and Sparkle opens its windows at the normal and modal-panel
+//  levels, so "check now" put the "You're up to date!" alert under the drop-down. The alert is
+//  modal, so the app looked stuck until its hidden OK was pressed (2026-11-30).
+//
 
+import AppKit
 import Combine
 import Foundation
 import Sparkle
 
 @MainActor
-final class AppUpdater: ObservableObject {
+final class AppUpdater: NSObject, ObservableObject, SPUStandardUserDriverDelegate {
     static let shared = AppUpdater()
 
     @Published private(set) var isConfigured = false
     @Published private(set) var lastCheckDescription = "never checked"
 
     private var controller: SPUStandardUpdaterController?
+    private var windowObservers: [NSObjectProtocol] = []
+
+    /// Above the island's drop-down (`.popUpMenu`), below the click-through pointer overlay.
+    static let sparkleWindowLevel = NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue + 1)
 
     var feedURL: String? { Bundle.main.object(forInfoDictionaryKey: "SUFeedURL") as? String }
 
@@ -30,10 +40,11 @@ final class AppUpdater: ObservableObject {
             isConfigured = false
             return
         }
-        let controller = SPUStandardUpdaterController(startingUpdater: false, updaterDelegate: nil, userDriverDelegate: nil)
+        let controller = SPUStandardUpdaterController(startingUpdater: false, updaterDelegate: nil, userDriverDelegate: self)
         do {
             try controller.updater.start()
             self.controller = controller
+            observeSparkleWindows()
             isConfigured = true
             refreshLastCheck()
         } catch {
@@ -45,7 +56,56 @@ final class AppUpdater: ObservableObject {
     func checkNow() {
         guard let controller else { return }
         controller.checkForUpdates(nil)
+        raiseSparkleWindowsSoon()
         refreshLastCheck()
+    }
+
+    // MARK: - Keeping Sparkle's windows above the island
+
+    /// Whether a window is one of Sparkle's: its status ("checking…") window, the update and
+    /// permission windows (controllers named SU…/SPU…), or the modal alert it runs ("You're up to
+    /// date!", errors), which has no controller but is the app's modal window while it shows.
+    nonisolated static func isSparkleWindow(controllerClassName: String?, isModalWindow: Bool) -> Bool {
+        if isModalWindow { return true }
+        guard let name = controllerClassName else { return false }
+        return name.hasPrefix("SU") || name.hasPrefix("SPU")
+    }
+
+    private func raiseSparkleWindows() {
+        for window in NSApp.windows where window.isVisible {
+            let controllerName = window.windowController.map { NSStringFromClass(type(of: $0)) }
+            guard Self.isSparkleWindow(controllerClassName: controllerName, isModalWindow: window === NSApp.modalWindow),
+                  window.level < Self.sparkleWindowLevel else { continue }
+            window.level = Self.sparkleWindowLevel
+            window.orderFrontRegardless()
+        }
+    }
+
+    /// Sparkle opens its windows a moment after it is asked; the main queue still runs inside a
+    /// modal alert's run loop, so this also reaches the alert.
+    private func raiseSparkleWindowsSoon() {
+        DispatchQueue.main.async { [weak self] in self?.raiseSparkleWindows() }
+    }
+
+    private func observeSparkleWindows() {
+        guard windowObservers.isEmpty else { return }
+        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didBecomeMainNotification] {
+            windowObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.raiseSparkleWindows() }
+            })
+        }
+    }
+
+    nonisolated func standardUserDriverWillShowModalAlert() {
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated { self?.raiseSparkleWindows() }
+        }
+    }
+
+    nonisolated func standardUserDriverWillHandleShowingUpdate(_ handleShowingUpdate: Bool, forUpdate update: SUAppcastItem, state: SPUUserUpdateState) {
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated { self?.raiseSparkleWindows() }
+        }
     }
 
     var automaticallyChecks: Bool {

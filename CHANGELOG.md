@@ -15,10 +15,11 @@ release page shows each platform under its own heading once that platform's file
 (`scripts/update-release-page.sh`, run by the Windows and Linux release workflows), followed by a
 downloads table. Under a platform heading, don't start bullets with "Windows:" again.
 
-## Unreleased
+## 0.13.2
 
 ### Mac
 
+- **Check Now no longer hides its answer.** Sparkle's windows ("You're up to date!", a new version, an error) now open above Settings and the island instead of underneath them, where the hidden alert made the app look frozen until its OK was found.
 - **A DeepSeek key can answer.** Settings → Keys & Account → DeepSeek. The key goes straight to DeepSeek. Questions use `deepseek-flash`, which can see the screen, with thinking turned off so the spoken answer is not spent on it. Pick it under Clicky → Answers come from when another key is already set.
 - **Dictation can be pinned to Chinese.** Settings → Dictation → Language → Pin one now includes Chinese. Apple's recogniser and the online engines hear it; Parakeet does not.
 - **A follow-up changes the drawing that is up.** Ask "make the nucleus bigger", "colour the big gear red", "slow it down" or "hide the labels" and the drawing on screen changes, instead of being drawn again or drawn over.
