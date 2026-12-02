@@ -359,6 +359,16 @@ public sealed partial class RealtimeVoiceClient : ObservableObject, IDisposable
     private bool needsContinuationAfterResponse;
     /// <summary>Id of the response the server is generating right now, so tool calls can be matched to it.</summary>
     private string? activeResponseId;
+    /// <summary>A `response.create` went out and its `response.created` has not come back yet. Such a
+    /// reply is as real as one in progress: the server refuses a second request while it exists
+    /// ("Conversation already has an active response in progress"), and when the person was already
+    /// talking before the request arrived the server interrupts nothing, so only a cancel from here stops it.</summary>
+    private bool replyIsOnItsWay;
+    /// <summary>Replies cancelled while still on their way. Each still sends its `response.created` (then
+    /// `response.done`, cancelled), which must not be taken for the reply requested after it.</summary>
+    private int cancelledRepliesNotYetAnnounced;
+    /// <summary>A reply exists on the server, being made or about to be.</summary>
+    private bool HasReplyToCancel => responseInProgress || replyIsOnItsWay;
     /// <summary>Responses we cancelled (barge-in). Their late tool calls still get an output item, but never arm a continuation.</summary>
     private readonly HashSet<string> cancelledResponseIds = [];
     private bool wasListeningContinuouslyBeforeDictation;
@@ -559,6 +569,8 @@ public sealed partial class RealtimeVoiceClient : ObservableObject, IDisposable
         isSocketOpen = false;
         if (IsConnected) IsConnected = false;
         responseInProgress = false;
+        replyIsOnItsWay = false;
+        cancelledRepliesNotYetAnnounced = 0;
         needsContinuationAfterResponse = false;
         activeResponseId = null;
         cancelledResponseIds.Clear();
@@ -858,6 +870,8 @@ public sealed partial class RealtimeVoiceClient : ObservableObject, IDisposable
         connectedAt = null;
         StopForwardingMicrophone();
         responseInProgress = false;
+        replyIsOnItsWay = false;
+        cancelledRepliesNotYetAnnounced = 0;
         Log($"realtime disconnected: {reason}");
         if (wasConnected) OnConnectionLost?.Invoke(reason);
     }
@@ -1009,7 +1023,7 @@ public sealed partial class RealtimeVoiceClient : ObservableObject, IDisposable
         pushToTalkTailCancellation = null;
         idlePauseCancellation?.Cancel();
         idlePauseCancellation = null;
-        if (responseInProgress) CancelActiveResponse();
+        if (HasReplyToCancel) CancelActiveResponse();
         FlushPlayback();
         TrySend(new JsonObject { ["type"] = "input_audio_buffer.clear" });
         pushToTalkArmed = true;
@@ -1086,7 +1100,7 @@ public sealed partial class RealtimeVoiceClient : ObservableObject, IDisposable
         pushToTalkTailCancellation = null;
         idlePauseCancellation?.Cancel();
         idlePauseCancellation = null;
-        if (responseInProgress) CancelActiveResponse();
+        if (HasReplyToCancel) CancelActiveResponse();
         FlushPlayback();
         _ = StartAudioQuietlyAsync();
         RefreshInstructionsIfNeeded();
@@ -1272,7 +1286,7 @@ public sealed partial class RealtimeVoiceClient : ObservableObject, IDisposable
         _ = StartAudioQuietlyAsync();
         var body = new JsonObject { ["type"] = "response.create" };
         if (responseInstructions is not null) body["response"] = new JsonObject { ["instructions"] = responseInstructions };
-        TrySend(body);
+        TrySendResponseCreate(body);
     }
 
     // MARK: - Audio
@@ -1389,7 +1403,13 @@ public sealed partial class RealtimeVoiceClient : ObservableObject, IDisposable
                 Log("listening…");
                 FlushPlayback();
                 turnGeneration += 1;
-                if (responseInProgress) CancelActiveResponse();
+                if (responseInProgress && dialect.CancelsItsOwnReplyWhenThePersonSpeaks)
+                    // The server has cancelled that reply already; only the bookkeeping is left.
+                    CancelActiveResponse(theServerCancelledItAlready: true);
+                else if (HasReplyToCancel)
+                    // Still on its way (the person spoke before the request arrived, so the server
+                    // interrupted nothing), or a vendor that leaves the cancel to us.
+                    CancelActiveResponse();
                 if (currentMode == RealtimeTurnMode.AlwaysOn) RefreshInstructionsIfNeeded();
                 // A vendor that replies on its own gets the screen while the person is still talking.
                 if (currentMode == RealtimeTurnMode.AlwaysOn && dialect.RespondsWithoutRequest) await AttachScreenContextAsync();
@@ -1423,12 +1443,25 @@ public sealed partial class RealtimeVoiceClient : ObservableObject, IDisposable
                 Log(type);
                 break;
             case "response.created":
+            {
+                var createdResponseId = SpeechJson.String((serverEvent["response"] as JsonObject)?["id"]);
+                if (cancelledRepliesNotYetAnnounced > 0)
+                {
+                    // A reply cancelled before it began: its cancelled `response.done` follows.
+                    cancelledRepliesNotYetAnnounced -= 1;
+                    if (createdResponseId is not null) cancelledResponseIds.Add(createdResponseId);
+                    break;
+                }
+                replyIsOnItsWay = false;
                 responseInProgress = true;
-                activeResponseId = SpeechJson.String((serverEvent["response"] as JsonObject)?["id"]);
+                activeResponseId = createdResponseId;
                 assistantTranscriptBuffer = "";
                 OnResponseStarted?.Invoke();
                 break;
+            }
             case "response.output_audio.delta" or "response.audio.delta":
+                // Nothing of a reply cancelled before it began is played.
+                if (SpeechJson.String(serverEvent["response_id"]) is { } audioResponseId && cancelledResponseIds.Contains(audioResponseId)) break;
                 if (SpeechJson.String(serverEvent["delta"]) is { } delta) EnqueuePlayback(delta);
                 break;
             case "response.output_audio_transcript.delta" or "response.audio_transcript.delta":
@@ -1453,12 +1486,17 @@ public sealed partial class RealtimeVoiceClient : ObservableObject, IDisposable
                 var wantsContinuation = needsContinuationAfterResponse;
                 needsContinuationAfterResponse = false;
                 var continued = false;
-                if (wantsContinuation && status != "cancelled")
+                if (wantsContinuation && status != "cancelled" && replyIsOnItsWay)
+                {
+                    // A reply is already on its way and will read the tool outputs.
+                    continued = true;
+                }
+                else if (wantsContinuation && status != "cancelled")
                 {
                     // Tool outputs were added during this response: ask for the follow-up once.
                     try
                     {
-                        Send(new JsonObject { ["type"] = "response.create" });
+                        SendResponseCreate();
                         continued = true;
                     }
                     catch (Exception error)
@@ -1481,6 +1519,10 @@ public sealed partial class RealtimeVoiceClient : ObservableObject, IDisposable
             }
             case "error":
                 Log($"realtime error: {SpeechJson.String((serverEvent["error"] as JsonObject)?["message"]) ?? serverEvent.ToJsonString(SpeechJson.CompactOptions)}");
+                // A refused `response.create` never gets its `response.created`. Which request an error
+                // answers is not said, so the reply is taken as refused: if it was not, its
+                // `response.created` says so; left set after a refusal, it would cancel nothing later.
+                replyIsOnItsWay = false;
                 break;
         }
     }
@@ -1973,10 +2015,15 @@ public sealed partial class RealtimeVoiceClient : ObservableObject, IDisposable
                 // Belongs to an earlier response while a newer one is active: it picks the output up.
                 Log($"tool output for inactive response {responseId}: no continuation");
         }
+        else if (replyIsOnItsWay)
+        {
+            // A reply is already on its way and will read this output; a second request would be refused.
+            Log("tool output while a reply is on its way: no continuation");
+        }
         else
         {
             // No response is active (event ordering can put arguments.done after done): continue now.
-            TrySend(new JsonObject { ["type"] = "response.create" });
+            TrySendResponseCreate();
         }
     }
 
@@ -2018,27 +2065,49 @@ public sealed partial class RealtimeVoiceClient : ObservableObject, IDisposable
 
     /// <summary>Barge-in: cancel the active response and drop any continuation queued for it; the response is
     /// remembered as cancelled so its tool calls still in flight cannot re-arm the continuation.</summary>
-    private void CancelActiveResponse()
+    private void CancelActiveResponse(bool theServerCancelledItAlready = false)
     {
         turnGeneration += 1;
         needsContinuationAfterResponse = false;
-        // Only cancel what is in progress: OpenAI answers a cancel with nothing active with an error
+        // Only cancel what exists: OpenAI answers a cancel with nothing active with an error
         // ("no active response found"), and the generation bump above is what stops a late action
-        // from continuing. Gemini's dialect sends nothing for a cancel but drops the turn's open
-        // calls, so their late outputs do not make Gemini carry on by itself: it always gets it.
-        var hadActiveResponse = responseInProgress;
+        // from continuing. A reply still on its way counts: the server takes events in order, so the
+        // cancel reaches it after the request that makes that reply. Gemini's dialect sends nothing
+        // for a cancel but drops the turn's open calls, so their late outputs do not make Gemini carry
+        // on by itself: it always gets it.
+        var hadReplyToCancel = HasReplyToCancel;
         if (activeResponseId is not null) cancelledResponseIds.Add(activeResponseId);
         activeResponseId = null;
+        if (replyIsOnItsWay && !responseInProgress) cancelledRepliesNotYetAnnounced += 1;
+        replyIsOnItsWay = false;
         responseInProgress = false;
-        if (hadActiveResponse || dialect is not OpenAIWireDialect) TrySend(new JsonObject { ["type"] = "response.cancel" });
+        if ((hadReplyToCancel || dialect is not OpenAIWireDialect) && !theServerCancelledItAlready)
+            TrySend(new JsonObject { ["type"] = "response.cancel" });
+    }
+
+    /// <summary>The one place a reply is requested, so each request is known about until its `response.created`.</summary>
+    private void SendResponseCreate(JsonObject? body = null)
+    {
+        Send(body ?? new JsonObject { ["type"] = "response.create" });
+        // A vendor that replies on its own makes no reply per request, so there is nothing to count.
+        if (!dialect.RespondsWithoutRequest) replyIsOnItsWay = true;
+    }
+
+    private void TrySendResponseCreate(JsonObject? body = null)
+    {
+        try { SendResponseCreate(body); }
+        catch (RealtimeVoiceException) { }
     }
 
     /// <summary>Request the reply for a committed user turn; any queued continuation is superseded (one create per turn).</summary>
     private void RequestTurnResponse()
     {
+        // A reply nobody cancelled (requested just before the person went on talking, or made after
+        // their `speech_started` was handled) would make the server refuse this request.
+        if (HasReplyToCancel) CancelActiveResponse();
         turnGeneration += 1;
         needsContinuationAfterResponse = false;
-        TrySend(new JsonObject { ["type"] = "response.create" });
+        TrySendResponseCreate();
     }
 
     private void Log(string line)
