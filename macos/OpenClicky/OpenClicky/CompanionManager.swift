@@ -1306,6 +1306,19 @@ final class CompanionManager: ObservableObject {
         dictationWindowController?.show(section: section, settingsPage: settingsPage)
     }
 
+    /// The app was opened again while running. The window is only for "open in window" from the
+    /// island's settings now: reopening used to put up the window, the old look, which people took
+    /// for an old version of the app. So reopening drops the settings down from the island (or the
+    /// window where there is no island to open them on), and only brings the window forward when
+    /// it is already open (its Dock icon).
+    func handleReopen() {
+        if dictationWindowController?.window?.isVisible == true {
+            showDictationWindow()
+        } else {
+            showSettings(.general)
+        }
+    }
+
     /// The window at a settings page (General when none is named): ⌘,, "Settings…", the island.
     /// Opened at General for the first time after the welcome tour, it plays the Settings tour once.
     func showSettings(_ page: DictationSettingsPage = .general) {

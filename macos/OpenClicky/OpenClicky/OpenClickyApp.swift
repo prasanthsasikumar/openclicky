@@ -743,9 +743,10 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         companionManager.stop()
     }
 
-    /// The Dock icon (while the window is open) or `open -a OpenClicky`: show the window.
+    /// Opening the app again (Spotlight, Finder, `open -a OpenClicky`) opens the island's settings;
+    /// the Dock icon while the window is open brings the window forward.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        companionManager.showDictationWindow()
+        companionManager.handleReopen()
         return false
     }
 
