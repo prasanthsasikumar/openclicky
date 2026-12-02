@@ -25,6 +25,7 @@ extension SettingsCatalog {
             case .rightOption: return " Talk uses the left ⌥ with ⌃. A key typed with right ⌥ held (é, €) cancels the take."
             case .rightCommand: return " A shortcut typed with right ⌘ held (⌘C) cancels the take."
             case .rightControl: return " Edits, hands-free and ⌃ twice use the left ⌃."
+            case .custom(let key): return key.isModifier ? "" : " While it is the dictation key, \(key.label) does nothing else."
             }
         }()
         let dictationKeyDetail = "Hold to talk anywhere. Tap to start a take, tap again to finish." + rightHandKeyNote
@@ -186,7 +187,9 @@ private struct DictationKeyPicker: View {
 
     var body: some View {
         Picker("", selection: $settings.dictationKey) {
-            ForEach(DictationHotkey.allCases) { key in Text(key.settingsTitle).tag(key) }
+            ForEach(DictationHotkey.presets + (settings.dictationKey.customKey == nil ? [] : [settings.dictationKey])) { key in
+                Text(key.settingsTitle).tag(key)
+            }
         }
         .labelsHidden().fixedSize()
         .pointerCursor()
@@ -201,6 +204,7 @@ extension DictationHotkey {
         case .rightOption: return "Right Option ⌥"
         case .rightCommand: return "Right Command ⌘"
         case .rightControl: return "Right Control ⌃"
+        case .custom(let key): return key.label
         }
     }
 }

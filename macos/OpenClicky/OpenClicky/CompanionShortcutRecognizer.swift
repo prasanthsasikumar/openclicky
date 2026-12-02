@@ -329,6 +329,7 @@ private extension DictationHotkey {
         case .rightControl: return (own: 0x0000_2000, twin: 0x0000_0001)
         case .rightOption: return (own: 0x0000_0040, twin: 0x0000_0020)
         case .rightCommand: return (own: 0x0000_0010, twin: 0x0000_0008)
+        case .custom(let key): return key.deviceBits
         }
     }
 }
