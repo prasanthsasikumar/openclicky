@@ -40,11 +40,11 @@ export function limitsFromEnv(env: Env): Limits {
     globalMonthlyMicro: usd(env.GLOBAL_MONTHLY_BUDGET_USD, 1000),
     // FlowsXR's ElevenLabs grant (33M characters to 2027-10-29) pays for the account voice, so it is
     // generous: 200,000 characters is about three and a half hours spoken a month.
-    ttsCharsMonthly: integer(env.ACCOUNT_MONTHLY_TTS_CHARS, 200_000),
+    ttsCharsMonthly: integer(env.ACCOUNT_MONTHLY_TTS_CHARS, 500_000),
     guestTotalMicro: usd(env.GUEST_TOTAL_USD, 1),
     guestDays: integer(env.GUEST_DAYS, 14),
     // Guests get about half an hour spoken before confirming; OpenAI speaks once the grant pool is used.
-    guestTtsChars: integer(env.GUEST_TTS_CHARS, 30_000),
+    guestTtsChars: integer(env.GUEST_TTS_CHARS, 60_000),
   };
 }
 

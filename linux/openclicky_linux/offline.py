@@ -41,8 +41,8 @@ class ModelAsset:
 
 PARAKEET = ModelAsset(
     url="https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2",
-    sha256="5793d0fd397c5778d2cf2126994d58e9d56b1be7c04d13c7a15bb1b4eafb16bf",
-    size_bytes=487_170_055,
+    sha256="1495e91b59d7fc53ddca91f3431758ec99f8fa253fdb0e1e851be0f72b14b0f9",
+    size_bytes=487_211_443,
     folder_name="sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8",
     files=("encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt"),
 )

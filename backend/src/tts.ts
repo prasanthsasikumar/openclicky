@@ -2,6 +2,7 @@ import type { Context } from "hono";
 import { getEnv, type Env } from "./env.js";
 import type { AccountContext } from "./account.js";
 import type { SpendLedger } from "./ledger.js";
+import { accountVoiceId } from "./accountVoices.js";
 
 /** The most one /tts call may speak. The app splits answers into pieces well under this (about 350). */
 export const SPOKEN_CHARS = 400;
@@ -56,7 +57,7 @@ export async function speakOnGrant(c: Context, ledger: SpendLedger): Promise<Res
   const env = getEnv(c);
   const canUseOpenAI = Boolean(env.OPENAI_API_KEY);
   if (!env.ELEVENLABS_API_KEY && !canUseOpenAI) return c.json({ error: "tts_budget" }, 402);
-  let req: { text?: string } = {};
+  let req: { text?: string; voice_id?: unknown; language?: unknown } = {};
   try { req = JSON.parse((await c.req.text()) || "{}"); } catch { return c.json({ error: "body must be JSON" }, 400); }
   const text = typeof req.text === "string" ? req.text.trim() : "";
   if (!text) return c.json({ error: "body must be JSON with `text`" }, 400);
@@ -81,21 +82,30 @@ export async function speakOnGrant(c: Context, ledger: SpendLedger): Promise<Res
   if (!reserved.ok) return c.json({ error: "tts_budget" }, 402);
   if (useElevenLabs) {
     spendCached(text.length);
-    const spoken = await speakWithElevenLabs(env, text);
+    const spoken = await speakWithElevenLabs(env, text, accountVoiceId(req.voice_id), accountSpeechModel(req.language));
     if (spoken) return spoken;
     if (!canUseOpenAI) return c.json({ error: "tts_budget" }, 402);
   }
   return (await speakWithOpenAI(env, text)) ?? c.json({ error: "tts_budget" }, 402);
 }
 
-async function speakWithElevenLabs(env: Env, text: string): Promise<Response | undefined> {
-  const voiceId = env.ELEVENLABS_VOICE_ID || "21m00Tcm4TlvDq8ikWAM";
+/** Reply languages ElevenLabs' multilingual model does not speak; Flash reads them, as it always has. */
+const FLASH_ONLY_LANGUAGES = new Set(["te", "bn", "mr", "kn", "ml"]);
+
+/** The model for the free voice: the more natural multilingual one (about 0.2 s slower to a whole
+ *  piece, twice the credits; the grant covers it), Flash where only Flash will do. A missing or
+ *  unknown language (released apps send none) gets the multilingual model. */
+export function accountSpeechModel(language: unknown): "eleven_multilingual_v2" | "eleven_flash_v2_5" {
+  return typeof language === "string" && FLASH_ONLY_LANGUAGES.has(language) ? "eleven_flash_v2_5" : "eleven_multilingual_v2";
+}
+
+async function speakWithElevenLabs(env: Env, text: string, voiceId: string, modelId: string): Promise<Response | undefined> {
   let upstream: Response;
   try {
     upstream = await fetch(`${base(env)}/v1/text-to-speech/${voiceId}`, {
       method: "POST",
       headers: { "xi-api-key": env.ELEVENLABS_API_KEY ?? "", "content-type": "application/json", accept: "audio/mpeg" },
-      body: JSON.stringify({ text, model_id: "eleven_flash_v2_5", voice_settings: { stability: 0.5, similarity_boost: 0.75 } }),
+      body: JSON.stringify({ text, model_id: modelId, voice_settings: { stability: 0.5, similarity_boost: 0.75 } }),
     });
   } catch {
     console.error("tts: ElevenLabs request failed");

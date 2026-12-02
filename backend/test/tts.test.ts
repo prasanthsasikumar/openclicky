@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { Hono } from "hono";
-import { speakOnGrant, elevenLabsCharsRemaining, resetElevenLabsCache } from "../src/tts.js";
+import { speakOnGrant, elevenLabsCharsRemaining, resetElevenLabsCache, accountSpeechModel } from "../src/tts.js";
 import { requireAccount } from "../src/account.js";
 import { MemorySpendLedger } from "../src/ledger.js";
 
@@ -201,5 +201,49 @@ describe("speakOnGrant", () => {
     a.post("/tts", (c) => speakOnGrant(c, ledger));
     const res = await a.request("/tts", { method: "POST", body: JSON.stringify({ text: "More than ten characters." }) }, { ...env, OPENAI_API_KEY: "sk-test" });
     expect(res.status).toBe(402);
+  });
+});
+
+describe("the free voice's chosen voice and model", () => {
+  const ask = (body: object, extraEnv: Record<string, string> = {}) =>
+    app(new MemorySpendLedger()).request("/tts", { method: "POST", body: JSON.stringify(body) }, { ...env, ...extraEnv });
+  const speechCall = (f: ReturnType<typeof stub>) => {
+    const call = f.mock.calls.find(([url]) => String(url).includes("/v1/text-to-speech/"))!;
+    return { url: String(call[0]), body: JSON.parse(String((call as unknown as [string, RequestInit])[1].body)) };
+  };
+
+  it("speaks in the picked voice on the multilingual model", async () => {
+    const f = stub({ character_count: 0, character_limit: 1_000_000 });
+    await ask({ text: "hi", voice_id: "JBFqnCBsd6RMkjVDRZzb", language: "en" });
+    const { url, body } = speechCall(f);
+    expect(url.endsWith("/v1/text-to-speech/JBFqnCBsd6RMkjVDRZzb")).toBe(true);
+    expect(body.model_id).toBe("eleven_multilingual_v2");
+  });
+
+  it("speaks Sarah on the multilingual model for a released app that sends only text", async () => {
+    const f = stub({ character_count: 0, character_limit: 1_000_000 });
+    await ask({ text: "hi" });
+    const { url, body } = speechCall(f);
+    expect(url.endsWith("/v1/text-to-speech/EXAVITQu4vr4xnSDxMaL")).toBe(true);
+    expect(body.model_id).toBe("eleven_multilingual_v2");
+  });
+
+  it("refuses a voice off the list and uses Flash for Malayalam", async () => {
+    const f = stub({ character_count: 0, character_limit: 1_000_000 });
+    await ask({ text: "hi", voice_id: "not-on-list", language: "ml" });
+    const { url, body } = speechCall(f);
+    expect(url.endsWith("/v1/text-to-speech/EXAVITQu4vr4xnSDxMaL")).toBe(true);
+    expect(body.model_id).toBe("eleven_flash_v2_5");
+  });
+
+  it("ignores ELEVENLABS_VOICE_ID: the list owns the free voice", async () => {
+    const f = stub({ character_count: 0, character_limit: 1_000_000 });
+    await ask({ text: "hi" }, { ELEVENLABS_VOICE_ID: "21m00Tcm4TlvDq8ikWAM" });
+    expect(speechCall(f).url.endsWith("/v1/text-to-speech/EXAVITQu4vr4xnSDxMaL")).toBe(true);
+  });
+
+  it("picks Flash only for the languages the multilingual model does not speak", () => {
+    for (const code of ["te", "bn", "mr", "kn", "ml"]) expect(accountSpeechModel(code)).toBe("eleven_flash_v2_5");
+    for (const code of ["en", "hi", "ta", "zh", undefined, "xx", 7]) expect(accountSpeechModel(code)).toBe("eleven_multilingual_v2");
   });
 });
