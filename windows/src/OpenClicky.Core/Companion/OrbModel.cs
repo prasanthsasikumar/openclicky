@@ -183,7 +183,7 @@ public sealed partial class OrbSettings : ObservableObject
         Tooltips = preferences.GetBool(Keys.Tooltips);
         ReduceAnimation = preferences.GetBool(Keys.ReduceAnimation);
         Appearance = RawValues.FromRawValue<DictationAppearanceChoice>(preferences.GetString(Keys.Appearance)) ?? DictationAppearanceChoice.System;
-        DictationKey = DictationHotkeys.FromRawValue(preferences.GetString(Keys.DictationKey));
+        DictationKey = Dictation.DictationSettings.LoadDictationKey(preferences);
     }
 
     /// <summary>Where the pill's bottom centre was dragged to, in physical virtual-desktop pixels ("x,y", the Mac's

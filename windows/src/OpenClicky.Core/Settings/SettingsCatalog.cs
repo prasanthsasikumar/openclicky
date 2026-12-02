@@ -144,6 +144,9 @@ public sealed class SettingsCatalog
             DictationHotkey.LeftControl => L.T(" Edits, hands-free and Ctrl twice use the right Ctrl."),
             DictationHotkey.RightAlt => L.T(" A key typed with right Alt held (é, €) cancels the take."),
             DictationHotkey.RightShift => L.T(" A key typed with right Shift held (a capital) cancels the take."),
+            DictationHotkey.Custom when CustomDictationKey.Current is { HasKeypadTwin: true } recorded =>
+                L.F(" While it dictates, {0} does nothing else, and nor does {0} on the number pad.", recorded.Label),
+            DictationHotkey.Custom when CustomDictationKey.Current is { } recorded => L.F(" While it dictates, {0} does nothing else.", recorded.Label),
             _ => "",
         };
         return L.T("Hold to talk anywhere.") + rightHandKeyNote;

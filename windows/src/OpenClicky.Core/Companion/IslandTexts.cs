@@ -119,6 +119,7 @@ public static class IslandTexts
         DictationHotkey.RightAlt => "R Alt",
         DictationHotkey.RightShift => "R Shift",
         DictationHotkey.CapsLock => "Caps",
+        DictationHotkey.Custom => dictationKey.KeycapLabel(),
         _ => "R Ctrl",
     };
 
