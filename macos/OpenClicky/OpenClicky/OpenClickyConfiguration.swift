@@ -69,7 +69,8 @@ struct OpenClickyShellSettings: Codable {
     /// Who runs the fast voice lane and hands-free (RealtimeVoiceProvider): nil or "auto" uses
     /// OpenAI when its key is set, else Gemini; "openai" or "gemini" picks one.
     var realtimeProvider: String? = nil
-    /// Model overrides per provider ("openrouter": "anthropic/claude-sonnet-4.6"); absent → default.
+    /// Model overrides per provider, keyed by AnswerSource's raw value ("openRouter":
+    /// "anthropic/claude-sonnet-4.6"); absent or empty → default. Settings → Keys → OpenRouter → Model.
     var answerModels: [String: String]? = nil
     /// Who speaks answers (SpeechVoiceChoice): nil, "auto" or the older "cloud" picks in order (your
     /// keys, then the free voice); otherwise "account", "openai", "elevenlabs", "google", "polly",

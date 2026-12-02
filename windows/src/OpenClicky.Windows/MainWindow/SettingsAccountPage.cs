@@ -73,6 +73,7 @@ internal sealed partial class SettingsRowFactory
                 redraw();
             });
             stack.Children.Add(Ui.Card(Ui.Row(provider.Title(), detail, query, Ui.HStack(8, testButton, removeButton))));
+            if (provider == ProviderKey.OpenRouter) stack.Children.Add(OpenRouterModelRow(query));
         }
         if (unsaved.Count == 0)
         {
@@ -106,6 +107,35 @@ internal sealed partial class SettingsRowFactory
         stack.Children.Add(Ui.Card(Ui.Row(L.T("Add a key"), keysState.AddStatus ?? keysState.NewProvider.Detail(), query,
             Ui.HStack(8, providerPicker, keyField, addButton))));
         return stack;
+    }
+
+    /// <summary>Under a saved OpenRouter key: the model it answers with, any id OpenRouter lists. Empty is the default.
+    /// Written to shell.json's `answerModels`, the same field a hand edit uses.</summary>
+    private static Border OpenRouterModelRow(string query)
+    {
+        var field = new WpfUi.TextBox
+        {
+            Width = 230, VerticalAlignment = VerticalAlignment.Center,
+            Text = Core.Answers.AnswerModelOverrides.Model(AnswerSource.OpenRouter, OpenClickyConfiguration.Settings.AnswerModels) ?? "",
+            PlaceholderText = AnswerSource.OpenRouter.DefaultModel() ?? "",
+        };
+        Ui.AutomationProperties(field, "OpenRouter model");
+        void Save()
+        {
+            var current = OpenClickyConfiguration.Settings.AnswerModels;
+            var updated = Core.Answers.AnswerModelOverrides.Setting(field.Text, AnswerSource.OpenRouter, current);
+            var before = Core.Answers.AnswerModelOverrides.Model(AnswerSource.OpenRouter, current);
+            var after = Core.Answers.AnswerModelOverrides.Model(AnswerSource.OpenRouter, updated);
+            field.Text = after ?? "";
+            if (before == after) return;
+            OpenClickyConfiguration.Update(shell => shell.AnswerModels = updated);
+            ShellSettingsRevision.NoteChanged();
+        }
+        field.KeyDown += (_, arguments) => { if (arguments.Key == System.Windows.Input.Key.Enter) Save(); };
+        field.LostKeyboardFocus += (_, _) => Save();
+        var card = Ui.Card(Ui.Row(L.T("Model"), Core.Answers.AnswerModelOverrides.OpenRouterModelCaption, query, field));
+        card.Margin = new Thickness(16, card.Margin.Top, card.Margin.Right, card.Margin.Bottom);
+        return card;
     }
 
     private static void SaveKey(ProviderKey provider, string? key)

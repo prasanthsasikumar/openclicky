@@ -12,7 +12,7 @@ import Foundation
 nonisolated enum AnswerProviderFactory {
     static func make(for source: AnswerSource, credentials: ProviderCredentials,
                      modelOverrides: [String: String]) async throws -> AnswerProvider {
-        let model = modelOverrides[source.rawValue].flatMap { $0.isEmpty ? nil : $0 } ?? source.defaultModel
+        let model = AnswerModelOverrides.model(for: source, in: modelOverrides) ?? source.defaultModel
         switch source {
         case .openAI, .openRouter, .groq, .mistral, .xai, .deepseek, .openCode:
             guard let key = credentials.key(for: source), let model else { throw missing(source, "add its key in settings, account.") }
@@ -38,5 +38,27 @@ nonisolated enum AnswerProviderFactory {
 
     private static func missing(_ source: AnswerSource, _ sentence: String) -> AnswerProviderError {
         AnswerProviderError(source: source, status: 0, message: sentence)
+    }
+}
+
+/// shell.json's `answerModels`: one model id per source, keyed by AnswerSource's raw value
+/// ("openRouter"). Settings → Keys writes the OpenRouter one; a hand-written file may spell the
+/// key in another case ("openrouter"), which is read the same.
+nonisolated enum AnswerModelOverrides {
+    /// The model named for this source, trimmed; nil when none is (empty means the default).
+    static func model(for source: AnswerSource, in overrides: [String: String]) -> String? {
+        let named = overrides[source.rawValue]
+            ?? overrides.first { $0.key.caseInsensitiveCompare(source.rawValue) == .orderedSame }?.value
+        let trimmed = (named ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    /// The overrides with this source's model set to `model` (trimmed), or removed when it is
+    /// empty, along with any other spelling of its key; nil when nothing is left.
+    static func setting(_ model: String?, for source: AnswerSource, in overrides: [String: String]?) -> [String: String]? {
+        var updated = (overrides ?? [:]).filter { $0.key.caseInsensitiveCompare(source.rawValue) != .orderedSame }
+        let trimmed = (model ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty { updated[source.rawValue] = trimmed }
+        return updated.isEmpty ? nil : updated
     }
 }

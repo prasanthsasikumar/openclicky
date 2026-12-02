@@ -60,7 +60,8 @@ extension SettingsCatalog {
                 title: "Your keys", detail: "Keys from AI providers (they answer, clean up and speak) and voice services.",
                 keywords: ["api key", "byok", "own key", "provider", "add key", "openai", "openaiApiKey", "anthropic", "claude",
                            "anthropicApiKey", "openrouter", "llama", "deepseek", "gemini", "google", "ai studio", "groq",
-                           "mistral", "xai", "grok", "opencode", "zen", "kimi", "sarvam", "saaras", "elevenlabs", "polly", "google cloud", "voice", "test"],
+                           "mistral", "xai", "grok", "opencode", "zen", "kimi", "sarvam", "saaras", "elevenlabs", "polly", "google cloud", "voice", "test",
+                           "model", "any model", "openrouter model"],
                 view: AnyView(ProviderKeysList())),
             SettingsItem(
                 id: "account.keysNote",
@@ -404,7 +405,10 @@ private struct ProviderKeysList: View {
         let unsaved = KeyProvider.allCases.filter { $0.savedKey == nil && ($0 != .sarvam || dictationSettings.region.offersIndianOptions) }
         // A group, not a stack: the form draws each key as its own row, with its separators.
         Group {
-            ForEach(saved) { provider in savedRow(provider) }
+            ForEach(saved) { provider in
+                savedRow(provider)
+                if provider == .openRouter { OpenRouterModelRow() }
+            }
             Group {
                 if unsaved.isEmpty {
                     SettingsRow(title: "Every provider has a key", detail: addStatus) { EmptyView() }
@@ -515,6 +519,38 @@ private struct ProviderKeysList: View {
             rowStatus[provider] = sentence
             checking.remove(provider)
         }
+    }
+}
+
+/// Under a saved OpenRouter key: the model it answers with, any id OpenRouter lists. Empty is the
+/// default. Written to shell.json's `answerModels`, the same field a hand edit uses.
+private struct OpenRouterModelRow: View {
+    static let caption = "Any OpenRouter model that can see images, e.g. openai/gpt-4.1-mini. Leave empty for the default."
+    @State private var typed = AnswerModelOverrides.model(for: .openRouter, in: OpenClickyConfiguration.settings.answerModels ?? [:]) ?? ""
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        SettingsRow(title: "Model", detail: Self.caption) {
+            TextField("", text: $typed, prompt: Text(AnswerSource.openRouter.defaultModel ?? ""))
+                .labelsHidden()
+                .textFieldStyle(.roundedBorder)
+                .frame(width: 230)
+                .focused($isFocused)
+                .onSubmit(save)
+                .onChange(of: isFocused) { _, focused in if !focused { save() } }
+                .onDisappear(perform: save)
+                .accessibilityLabel("OpenRouter model")
+        }
+        .padding(.leading, 16)
+    }
+
+    private func save() {
+        let current = OpenClickyConfiguration.settings.answerModels
+        let updated = AnswerModelOverrides.setting(typed, for: .openRouter, in: current)
+        typed = AnswerModelOverrides.model(for: .openRouter, in: updated ?? [:]) ?? ""
+        guard updated != current else { return }
+        OpenClickyConfiguration.update { $0.answerModels = updated }
+        ShellSettingsRevision.shared.noteChanged()
     }
 }
 

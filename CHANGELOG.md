@@ -19,6 +19,7 @@ downloads table. Under a platform heading, don't start bullets with "Windows:" a
 
 ### Mac
 
+- **Choose any OpenRouter model.** Settings → Keys → OpenRouter → *Model*: type any OpenRouter model that can see the screen, or leave it empty for the default.
 - **Pick your talk keys.** Settings → Shortcuts → Talk to Clicky: ⌃⌥ (as before), ⌥⇧ or ⌃⇧. On Automatic, the default, it is ⌃⌥, or ⌥⇧ while VoiceOver is on, because ⌃⌥ is VoiceOver's own key. Pressing another key while holding the talk keys is now a keyboard shortcut, not a question, so a VoiceOver command or a ⌃⌥ shortcut in another app no longer starts Clicky listening. Thanks to u/linzjalinzj for spotting the clash.
 - **VoiceOver reads the answers.** While VoiceOver is on, Clicky's answers and notices go to VoiceOver, in your own VoiceOver voice and speed, instead of a second voice talking over it (fast voice still answers in its own voice), and the pointer tells VoiceOver what it landed on ("pointing at save button"). Tapping ⌃ twice opens no text box while VoiceOver is on, since a ⌃ tap is how VoiceOver is silenced. Settings → General → VoiceOver reads answers.
 - **Quicker answers on your ChatGPT plan.** Codex now answers with Clicky's own instructions in place of its coding-agent prompt, rather than on top of it: about 3,500 fewer tokens for every question. Thanks to u/cmon_io.
@@ -27,6 +28,7 @@ downloads table. Under a platform heading, don't start bullets with "Windows:" a
 
 ### Windows
 
+- **Choose any OpenRouter model.** Settings → Keys → OpenRouter → *Model*: type any OpenRouter model that can see the screen, or leave it empty for the default.
 - **Answers with your OpenCode Zen key.** Paste a key from [opencode.ai/zen](https://opencode.ai/zen) in Settings → Account → Your keys and Clicky answers through Zen, straight from your PC. It asks Kimi K3, which can see your screen; set another Zen model under `answerModels` → `openCode` in `%USERPROFILE%\.openclicky\shell.json`, as long as it reads images. Dictation clean-up on that key uses the quicker GLM 5.3 Flash.
 - **Hands-free hears the rest of your sentence.** If you paused and then went on talking, the reply to the first half could block the reply to the rest, so Clicky answered only part of what you said. A reply that is still on its way is now dropped the moment you speak again.
 - **Pick your own dictation key.** Settings → Dictation → Dictation key → *Record a key…*: press any F-key or Home/End-style key and hold it to dictate, for keyboards whose keys never reach the usual choices.
