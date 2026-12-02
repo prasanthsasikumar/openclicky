@@ -481,7 +481,7 @@ final class DictationTakeController: ObservableObject {
             pendingEditStartWork = nil
             return false
 
-        case .talkPressed, .talkReleased, .textComposerRequested:
+        case .talkPressed, .talkReleased, .talkCancelled, .textComposerRequested:
             return false
         }
     }

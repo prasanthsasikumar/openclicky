@@ -75,16 +75,16 @@ extension SettingsCatalog {
                 })),
             SettingsItem(
                 id: "keyboard.talk",
-                title: "Talk to Clicky", detail: "Ask about anything on screen. It answers out loud and points.",
-                keywords: ["⌃", "⌥", "control option", "voice", "ask", "companion"],
-                view: AnyView(SettingsRow(title: "Talk to Clicky", detail: "Ask about anything on screen. It answers out loud and points.") {
-                    SettingsKeys(keys: ["⌃", "⌥"], gesture: "hold")
+                title: "Talk to Clicky", detail: Self.talkDetail,
+                keywords: ["⌃", "⌥", "⇧", "control option", "option shift", "control shift", "voice", "ask", "companion", "voiceover", "talk keys"],
+                view: AnyView(SettingsRow(title: "Talk to Clicky", detail: Self.talkDetail) {
+                    TalkShortcutPicker(settings: settings)
                 })),
             SettingsItem(
                 id: "keyboard.type",
-                title: "Type to Clicky", detail: "A one-line composer opens in the island.",
+                title: "Type to Clicky", detail: Self.typeDetail,
                 keywords: ["⌃", "composer", "notch", "island", "text", "control twice"],
-                view: AnyView(SettingsRow(title: "Type to Clicky", detail: "A one-line composer opens in the island.") {
+                view: AnyView(SettingsRow(title: "Type to Clicky", detail: Self.typeDetail) {
                     SettingsKeys(keys: ["⌃"], gesture: "tap twice")
                 })),
             // Hands-free runs on fast voice or, without a realtime key, on the standard lane; with
@@ -98,6 +98,29 @@ extension SettingsCatalog {
                     SettingsKeys(keys: [key, "⌃"], gesture: "tap twice")
                 })),
         ]
+    }
+}
+
+extension SettingsCatalog {
+    static let talkDetail = "Ask about anything on screen. It answers out loud and points. Automatic is ⌃⌥, or ⌥⇧ while VoiceOver is on, since ⌃⌥ is VoiceOver’s own key. Another key pressed with them is a shortcut, not a question."
+    static let typeDetail = "A one-line composer opens in the island. Off while VoiceOver is on, where a ⌃ tap stops VoiceOver speaking."
+}
+
+/// The keys held to talk.
+private struct TalkShortcutPicker: View {
+    @ObservedObject var settings: DictationSettings
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Picker("", selection: $settings.talkShortcut) {
+                ForEach(TalkShortcut.allCases) { shortcut in Text(shortcut.settingsTitle).tag(shortcut) }
+            }
+            .labelsHidden().fixedSize()
+            .accessibilityLabel("Talk keys")
+            .pointerCursor()
+            // What the choice means right now ("automatic" follows VoiceOver).
+            SettingsKeys(keys: settings.talkShortcut.resolved(voiceOverIsRunning: VoiceOverAnnouncer.isVoiceOverRunning).keycaps, gesture: "hold")
+        }
     }
 }
 

@@ -814,6 +814,18 @@ final class RealtimeVoiceClient: NSObject, ObservableObject {
         // returns, so any work done here delays the mic open. The refresh runs in the key-up tail.
     }
 
+    /// The talk keys turned out to be part of a keyboard shortcut: stop listening and send nothing.
+    func cancelPushToTalk() {
+        pushToTalkArmed = false
+        pushToTalkTailTask?.cancel()
+        pushToTalkTailTask = nil
+        stopForwardingMicrophone()
+        pushToTalkTurnAudioBytes = 0
+        try? send(["type": "input_audio_buffer.clear"])
+        log("push-to-talk cancelled: the talk keys were part of a shortcut")
+        scheduleIdlePauseIfNeeded()
+    }
+
     /// Shortcut released: keep the mic open 400 ms so the last word is not clipped, then commit.
     func endPushToTalk() {
         pushToTalkArmed = false

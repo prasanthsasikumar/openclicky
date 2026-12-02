@@ -221,11 +221,21 @@ extension CompanionManager {
         guard let userPrompt else { return false }
         AppLog.append("draw: \(followUp == nil ? "asking for a drawing" : "asking about the drawing") (\(canvasWidth)×\(canvasHeight)\(aboutTheScreen && pointerCloseUp != nil ? ", with the pointer's close-up" : ""))")
 
-        let answerVoiceSession = answerVoicePlayer.makeAnswerSession()
-        let speech = SpeechQueue(
-            fetchAudio: { pieceText in try await answerVoiceSession.audio(for: pieceText) },
-            playAudio: { [answerVoicePlayer] audioData in try await answerVoicePlayer.playToCompletion(audioData) }
-        )
+        let speech: SpeechQueue
+        if answersGoToVoiceOver {
+            // The lines go to VoiceOver, paced the same way, instead of a voice talking over it.
+            let voiceOverVoice = VoiceOverAnswerVoice()
+            speech = SpeechQueue(
+                fetchAudio: { pieceText in VoiceOverAnswerVoice.audio(for: pieceText) },
+                playAudio: { audio in try await voiceOverVoice.play(audio) }
+            )
+        } else {
+            let answerVoiceSession = answerVoicePlayer.makeAnswerSession()
+            speech = SpeechQueue(
+                fetchAudio: { pieceText in try await answerVoiceSession.audio(for: pieceText) },
+                playAudio: { [answerVoicePlayer] audioData in try await answerVoicePlayer.playToCompletion(audioData) }
+            )
+        }
         var images = [Self.imageLabeledWithItsPixelSize(cursorCapture)]
         if aboutTheScreen, let pointerCloseUp { images.append(pointerCloseUp) }
         let answers = claudeAPI
