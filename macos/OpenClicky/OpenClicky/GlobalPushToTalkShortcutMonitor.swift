@@ -54,8 +54,13 @@ final class GlobalPushToTalkShortcutMonitor: ObservableObject {
             return
         }
         swallowTap = DictationKeySwallowTap(keyCode: wanted) { [weak self] keyEvent in
-            self?.process(keyEvent.isDown ? .keyDown : .keyUp, keyCode: keyEvent.keyCode,
-                          modifierFlags: NSEvent.ModifierFlags(rawValue: keyEvent.flags))
+            let kind: CompanionShortcutRecognizer.EventKind
+            switch keyEvent.kind {
+            case .down: kind = .keyDown
+            case .up: kind = .keyUp
+            case .flagsChanged: kind = .flagsChanged
+            }
+            self?.process(kind, keyCode: keyEvent.keyCode, modifierFlags: NSEvent.ModifierFlags(rawValue: keyEvent.flags))
         }
         swallowUnavailable = swallowTap == nil
         if swallowTap == nil { AppLog.append("dictation key: couldn't swallow \(dictationKey.keycapLabel) (no active tap)") }
@@ -177,11 +182,9 @@ final class GlobalPushToTalkShortcutMonitor: ObservableObject {
         }
 
         let eventKeyCode = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
-        // The swallow tap has this one already (and handed it to `process`); seeing it here too
-        // would count it twice.
-        if let swallowTap, recognizerEventKind != .flagsChanged, eventKeyCode == swallowTap.keyCode {
-            return Unmanaged.passUnretained(event)
-        }
+        // While the swallow tap runs it hands every key event to `process`, in order; seeing them
+        // here too would count each twice.
+        if swallowTap != nil { return Unmanaged.passUnretained(event) }
         // The per-key device bits stay in: they tell the right control (or option, or command) from
         // the left one when one of them is the dictation key. The recogniser picks the flags it reads.
         let modifierFlags = NSEvent.ModifierFlags(rawValue: UInt(event.flags.rawValue))

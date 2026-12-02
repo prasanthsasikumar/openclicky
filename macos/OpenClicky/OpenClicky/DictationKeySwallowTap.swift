@@ -27,9 +27,13 @@ enum DictationKeySwallow {
 }
 
 final class DictationKeySwallowTap {
-    /// One swallowed event, handed to the main thread.
+    /// One key event, handed to the main thread. While this tap runs it forwards every key event
+    /// (not only the swallowed key's), so the recogniser sees them in the order they happened: two
+    /// taps feeding it by different routes let a key pressed just before the dictation key arrive
+    /// after it, and the take was cancelled as a shortcut.
     struct KeyEvent {
-        let isDown: Bool
+        enum Kind { case down, up, flagsChanged }
+        let kind: Kind
         let keyCode: UInt16
         let flags: UInt
     }
@@ -68,6 +72,7 @@ final class DictationKeySwallowTap {
 
     private func run() {
         let mask = (CGEventMask(1) << CGEventType.keyDown.rawValue) | (CGEventMask(1) << CGEventType.keyUp.rawValue)
+            | (CGEventMask(1) << CGEventType.flagsChanged.rawValue)
         let callback: CGEventTapCallBack = { _, type, event, userInfo in
             guard let userInfo else { return Unmanaged.passUnretained(event) }
             let owner = Unmanaged<DictationKeySwallowTap>.fromOpaque(userInfo).takeUnretainedValue()
@@ -98,14 +103,21 @@ final class DictationKeySwallowTap {
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
             return Unmanaged.passUnretained(event)
         }
-        let code = UInt16(truncatingIfNeeded: event.getIntegerValueField(.keyboardEventKeycode))
-        let isLiveTyping = event.getIntegerValueField(.eventSourceUserData) == FrontAppTextInserter.liveTypingEventMarker
-        guard DictationKeySwallow.shouldSwallow(eventType: type, keyCode: code, swallowKeyCode: keyCode, isLiveTyping: isLiveTyping) else {
-            return Unmanaged.passUnretained(event)
+        let kind: KeyEvent.Kind
+        switch type {
+        case .keyDown: kind = .down
+        case .keyUp: kind = .up
+        case .flagsChanged: kind = .flagsChanged
+        default: return Unmanaged.passUnretained(event)
         }
-        let keyEvent = KeyEvent(isDown: type == .keyDown, keyCode: code, flags: UInt(event.flags.rawValue))
+        let code = UInt16(truncatingIfNeeded: event.getIntegerValueField(.keyboardEventKeycode))
+        // Keystrokes OpenClicky typed itself (live dictation) are not the person pressing keys.
+        let isLiveTyping = event.getIntegerValueField(.eventSourceUserData) == FrontAppTextInserter.liveTypingEventMarker
+        if isLiveTyping { return Unmanaged.passUnretained(event) }
+        let keyEvent = KeyEvent(kind: kind, keyCode: code, flags: UInt(event.flags.rawValue))
         let onKeyEvent = onKeyEvent
         DispatchQueue.main.async { onKeyEvent(keyEvent) }
-        return nil
+        let swallow = DictationKeySwallow.shouldSwallow(eventType: type, keyCode: code, swallowKeyCode: keyCode, isLiveTyping: false)
+        return swallow ? nil : Unmanaged.passUnretained(event)
     }
 }
