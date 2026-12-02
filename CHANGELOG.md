@@ -22,6 +22,16 @@ downloads table. Under a platform heading, don't start bullets with "Windows:" a
 - **Pick the free voice.** Settings → Clicky → Voice now shows 16 free voices as tiles, each with a short sample: tap one to hear it, and answers use it from the next question. Picking one also makes the free voice the one that speaks.
 - **A more natural free voice, and more of it.** The free voice now uses ElevenLabs' more natural model (Flash still reads Telugu, Bengali, Marathi, Kannada and Malayalam), and it lasts longer: 500,000 characters a month for an account and 60,000 before a guest confirms their email.
 
+## 0.14.1
+
+### Mac
+
+- **Parakeet downloads again.** The offline Parakeet dictation model was replaced where we download it from on 7 November, so a fresh download stopped with "the download didn't match its checksum" and dictation stayed on Apple's recogniser. It installs again now; if it never finished for you, it downloads by itself after this update, or press *Download* in Settings → Dictation.
+
+### Windows
+
+- **Parakeet downloads again.** The offline Parakeet dictation model was replaced where we download it from on 7 November, so a fresh download stopped with "the download didn't match its checksum". It installs again now: press *Download* for Parakeet in Settings → Dictation. Thanks to Seneca57 for the report.
+
 ## 0.14.0
 
 ### Mac
