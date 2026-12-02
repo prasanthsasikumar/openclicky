@@ -184,15 +184,68 @@ private struct FnKeyWarningRow: View {
 
 private struct DictationKeyPicker: View {
     @ObservedObject var settings: DictationSettings
+    @StateObject private var recorder = RecordDictationKeyModel()
+    @State private var swallowUnavailable = false
+
+    /// The picker's "Record a key…" item: not a key, a request to record one.
+    private static let recordRequest = DictationHotkey.custom(CustomDictationKey(keyCode: UInt16.max))
 
     var body: some View {
-        Picker("", selection: $settings.dictationKey) {
-            ForEach(DictationHotkey.presets + (settings.dictationKey.customKey == nil ? [] : [settings.dictationKey])) { key in
-                Text(key.settingsTitle).tag(key)
+        VStack(alignment: .trailing, spacing: 6) {
+            if recorder.isRecording {
+                HStack(spacing: 8) {
+                    Text(recorder.message)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.trailing)
+                        .frame(maxWidth: 260, alignment: .trailing)
+                    Button("Cancel") { stopRecording() }
+                        .pointerCursor()
+                }
+            } else {
+                Picker("", selection: Binding(
+                    get: { settings.dictationKey },
+                    set: { picked in
+                        if picked == Self.recordRequest { startRecording() } else { settings.dictationKey = picked }
+                    }
+                )) {
+                    ForEach(DictationHotkey.presets + (settings.dictationKey.customKey == nil ? [] : [settings.dictationKey])) { key in
+                        Text(key.settingsTitle).tag(key)
+                    }
+                    Divider()
+                    Text(settings.dictationKey.customKey == nil ? "Record a key…" : "Record a different key…").tag(Self.recordRequest)
+                }
+                .labelsHidden().fixedSize()
+                .pointerCursor()
+                if swallowUnavailable && settings.dictationKey.isNonModifierKey {
+                    Text("Your key also does its usual job until OpenClicky has Accessibility.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
         }
-        .labelsHidden().fixedSize()
-        .pointerCursor()
+        .onReceive(GlobalPushToTalkShortcutMonitor.current?.$swallowUnavailable.eraseToAnyPublisher()
+                   ?? Just(false).eraseToAnyPublisher()) { swallowUnavailable = $0 }
+        .onDisappear { stopRecording() }
+    }
+
+    private func startRecording() {
+        recorder.onChosen = { [weak settings] key in
+            settings?.dictationKey = key
+            GlobalPushToTalkShortcutMonitor.current?.onKeyDownWhileRecording = nil
+        }
+        recorder.begin()
+        GlobalPushToTalkShortcutMonitor.current?.onKeyDownWhileRecording = { [weak recorder] keyCode in
+            Task { @MainActor in
+                recorder?.received(keyCode: keyCode)
+                if recorder?.isRecording == false { GlobalPushToTalkShortcutMonitor.current?.onKeyDownWhileRecording = nil }
+            }
+        }
+    }
+
+    private func stopRecording() {
+        GlobalPushToTalkShortcutMonitor.current?.onKeyDownWhileRecording = nil
+        recorder.cancel()
     }
 }
 

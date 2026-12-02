@@ -13,6 +13,11 @@ import CoreGraphics
 import Foundation
 
 final class GlobalPushToTalkShortcutMonitor: ObservableObject {
+    /// The app's one watcher, for Settings' "Record a key…" (main thread).
+    private(set) static weak var current: GlobalPushToTalkShortcutMonitor?
+
+    init() { Self.current = self }
+
     /// Talk (control + option) press / release, as before.
     let shortcutTransitionPublisher = PassthroughSubject<BuddyPushToTalkShortcut.ShortcutTransition, Never>()
     /// The other HeyClicky shortcuts: text composer (control ×2), dictation (fn + control held),

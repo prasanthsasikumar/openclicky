@@ -22,6 +22,7 @@ downloads table. Under a platform heading, don't start bullets with "Windows:" a
 - **Pick your talk keys.** Settings → Shortcuts → Talk to Clicky: ⌃⌥ (as before), ⌥⇧ or ⌃⇧. On Automatic, the default, it is ⌃⌥, or ⌥⇧ while VoiceOver is on, because ⌃⌥ is VoiceOver's own key. Pressing another key while holding the talk keys is now a keyboard shortcut, not a question, so a VoiceOver command or a ⌃⌥ shortcut in another app no longer starts Clicky listening. Thanks to u/linzjalinzj for spotting the clash.
 - **VoiceOver reads the answers.** While VoiceOver is on, Clicky's answers go to VoiceOver, in your own VoiceOver voice and speed, instead of a second voice talking over it, and the pointer tells VoiceOver what it landed on ("pointing at save button"). Tapping ⌃ twice opens no text box while VoiceOver is on, since a ⌃ tap is how VoiceOver is silenced. Settings → General → VoiceOver reads answers.
 - **Quicker answers on your ChatGPT plan.** Codex now answers with Clicky's own instructions in place of its coding-agent prompt, rather than on top of it: about 3,500 fewer tokens for every question. Thanks to u/cmon_io.
+- **Pick your own dictation key.** Settings → Dictation → Dictation key → *Record a key…*: press any F-key, Home/End-style key, Left ⌥ or Right ⇧ and hold it to dictate, for keyboards whose fn key never reaches the Mac (many external ones keep it to themselves). While it is the dictation key, that key does nothing else.
 
 ## 0.13.2
 
