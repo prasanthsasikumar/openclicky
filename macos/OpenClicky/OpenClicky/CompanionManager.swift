@@ -1292,6 +1292,21 @@ final class CompanionManager: ObservableObject {
     }()
 
     private var dictationKeyCancellable: AnyCancellable?
+    private var talkShortcutCancellable: AnyCancellable?
+    private var voiceOverObservation: NSKeyValueObservation?
+
+    /// Whether VoiceOver is running now (watched, so the talk keys follow it being switched on).
+    @Published private(set) var isVoiceOverRunning = VoiceOverAnnouncer.isVoiceOverRunning
+
+    /// The keys that talk right now: the setting, with "automatic" resolved for VoiceOver.
+    var activeTalkShortcut: TalkShortcut {
+        dictationSettings.talkShortcut.resolved(voiceOverIsRunning: isVoiceOverRunning)
+    }
+
+    /// Answers go to VoiceOver as announcements instead of being spoken over it.
+    var answersGoToVoiceOver: Bool {
+        isVoiceOverRunning && dictationSettings.voiceOverReadsAnswers
+    }
     private lazy var clipboardHistoryMonitor = ClipboardHistoryMonitor(settings: dictationSettings, takeStore: dictationTakeStore) { [weak self] in
         self?.dictationTakeController.historyDidChange()
     }
@@ -1456,6 +1471,25 @@ final class CompanionManager: ObservableObject {
         dictationKeyCancellable = dictationSettings.$dictationKey.sink { [weak self] key in
             self?.globalPushToTalkShortcutMonitor.dictationKey = key
         }
+        // VoiceOver can be switched on and off at any time (⌘F5): the talk keys and the ⌃ double
+        // tap follow it.
+        voiceOverObservation = NSWorkspace.shared.observe(\.isVoiceOverEnabled, options: [.new]) { [weak self] _, _ in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                let running = VoiceOverAnnouncer.isVoiceOverRunning
+                guard running != self.isVoiceOverRunning else { return }
+                self.isVoiceOverRunning = running
+                AppLog.append("voiceover: \(running ? "on" : "off")")
+            }
+        }
+        talkShortcutCancellable = Publishers.CombineLatest(dictationSettings.$talkShortcut, $isVoiceOverRunning)
+            .sink { [weak self] talkShortcut, voiceOverIsRunning in
+                guard let self else { return }
+                let resolved = talkShortcut.resolved(voiceOverIsRunning: voiceOverIsRunning)
+                self.globalPushToTalkShortcutMonitor.talkShortcut = resolved
+                self.globalPushToTalkShortcutMonitor.controlDoubleTapOpensComposer = !voiceOverIsRunning
+                AppLog.append("talk keys: \(resolved.keycapLabel)\(voiceOverIsRunning ? " (voiceover on, ⌃ twice off)" : "")")
+            }
         orbPanelManager.onOrbClicked = { [weak self] in self?.dictationTakeController.orbClicked() }
         orbPanelManager.start()
         // The microphone chosen in settings is the one both ways in hear with: fn dictation and the
@@ -1541,7 +1575,7 @@ final class CompanionManager: ObservableObject {
                 // Nothing else to stop: esc takes a lesson off the screen.
                 TeacherPlugin.clearBoard(reason: "esc")
             }
-        case .talkPressed, .talkReleased:
+        case .talkPressed, .talkReleased, .talkCancelled:
             // Delivered through shortcutTransitionPublisher.
             break
         }
@@ -1621,7 +1655,7 @@ final class CompanionManager: ObservableObject {
     private func announceHandsFreeChange(how: String?) {
         let feedback = isAlwaysListening
             ? "hands-free is on. just talk, i'm listening. hold control and tap fn twice to stop."
-            : "hands-free is off. hold control + option to talk."
+            : "hands-free is off. hold \(activeTalkShortcut.spokenName) to talk."
         streamCursorCaption(feedback, holdSeconds: 6)
         let state = isAlwaysListening ? "on" : "off"
         let line = how.map { "hands-free \(state) (\($0))" } ?? "hands-free \(state)"
@@ -1697,7 +1731,7 @@ final class CompanionManager: ObservableObject {
                         let question = finalTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
                         AppLog.append("ask: heard \(question.count) chars")
                         guard !question.isEmpty else {
-                            self.showAskCaption("didn't catch that. hold ⌃⌥ and ask again.", holdSeconds: 3)
+                            self.showAskCaption("didn't catch that. hold \(self.activeTalkShortcut.keycapLabel) and ask again.", holdSeconds: 3)
                             return
                         }
                         ClickyAnalytics.trackUserMessageSent(characterCount: finalTranscript.count)
@@ -1731,6 +1765,19 @@ final class CompanionManager: ObservableObject {
                 askOutcome = .transcribing
                 DispatchQueue.main.async { [weak self] in self?.askDictationSessionEnded() }
             }
+        case .cancelled:
+            // The talk keys were part of a keyboard shortcut (a VoiceOver command is ⌃⌥ + a key):
+            // nothing was asked, so nothing is said or shown about it.
+            pendingKeyboardShortcutStartTask?.cancel()
+            pendingKeyboardShortcutStartTask = nil
+            guard askOutcome == .listening else { return }
+            AppLog.append("ask: talk keys were part of a shortcut, nothing asked")
+            askOutcome = .resolved
+            askPressWasStopped = true
+            buddyDictationManager.cancelCurrentDictation(preserveDraftText: false)
+            voiceState = .idle
+            dismissCursorCaption()
+            scheduleTransientHideIfNeeded()
         case .none:
             break
         }
@@ -2509,6 +2556,11 @@ final class CompanionManager: ObservableObject {
             guard voiceState == .listening else { return }
             voiceState = .processing
             realtimeVoiceClient.endPushToTalk()
+        case .cancelled:
+            guard voiceState == .listening else { return }
+            AppLog.append("realtime: talk keys were part of a shortcut, nothing asked")
+            voiceState = .idle
+            realtimeVoiceClient.cancelPushToTalk()
         case .none:
             break
         }
@@ -2530,6 +2582,20 @@ final class CompanionManager: ObservableObject {
     private func makeAnswerSpeaker(onVoiceStarts: @escaping () -> Void, onPointTag: @escaping (String) -> Void) -> StreamingAnswerSpeaker {
         // One session per answer, so a late or failed free voice hands the rest of this answer to
         // the local voice and the next answer tries again (AccountVoiceGuard.swift).
+        if answersGoToVoiceOver {
+            // VoiceOver says the answer, in the person's own VoiceOver voice and rate, instead of a
+            // second voice talking over it.
+            let voiceOverVoice = VoiceOverAnswerVoice()
+            AppLog.append("answer: read by voiceover")
+            return StreamingAnswerSpeaker(
+                speechQueue: SpeechQueue(
+                    fetchAudio: { pieceText in VoiceOverAnswerVoice.audio(for: pieceText) },
+                    playAudio: { audio in try await voiceOverVoice.play(audio) }
+                ),
+                onVoiceStarts: onVoiceStarts,
+                onPointTag: onPointTag
+            )
+        }
         let answerVoiceSession = answerVoicePlayer.makeAnswerSession()
         return StreamingAnswerSpeaker(
             speechQueue: SpeechQueue(
@@ -2694,6 +2760,12 @@ final class CompanionManager: ObservableObject {
     /// it back before, so the island stayed "speaking" after a notice until the next question.
     func speakWithSystemVoice(_ text: String) {
         let noticeEnded = beginNotice()
+        if answersGoToVoiceOver {
+            VoiceOverAnnouncer.announce(text)
+            let seconds = VoiceOverAnnouncer.estimatedSpeakingSeconds(for: text)
+            DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { noticeEnded() }
+            return
+        }
         // A fixed notice that has a recording plays it, in the app's own voice.
         if let line = RecordedVoice.line(forSpokenText: text), recordedVoice.play(line, onFinished: noticeEnded) {
             return
@@ -2985,7 +3057,7 @@ final class CompanionManager: ObservableObject {
     }
 
     private func startOnboardingPromptStream() {
-        streamCursorCaption("press control + option and introduce yourself")
+        streamCursorCaption("press \(activeTalkShortcut.spokenName) and introduce yourself")
     }
 
     // MARK: - Ask lane feedback
@@ -3020,7 +3092,7 @@ final class CompanionManager: ObservableObject {
         guard askOutcome == .transcribing else { return }
         askOutcome = .resolved
         AppLog.append("ask: nothing heard")
-        showAskCaption("didn't catch that. hold ⌃⌥ and ask again.", holdSeconds: 3)
+        showAskCaption("didn't catch that. hold \(activeTalkShortcut.keycapLabel) and ask again.", holdSeconds: 3)
     }
 
     private func showAskDictationError(_ errorMessage: String) {
@@ -3124,8 +3196,9 @@ final class CompanionManager: ObservableObject {
     /// The Home tab's (i): the buddy types out what OpenClicky does, next to itself; a hidden
     /// buddy is shown for the duration.
     func explainWhatOpenClickyDoes() {
-        let message = "hi, i'm openclicky. hold control + option and ask about anything on your screen. "
-            + "i'll answer out loud and point at what you need. tap control twice to type instead, "
+        let typeHint = isVoiceOverRunning ? "" : "tap control twice to type instead, "
+        let message = "hi, i'm openclicky. hold \(activeTalkShortcut.spokenName) and ask about anything on your screen. "
+            + "i'll answer out loud and point at what you need. \(typeHint)"
             + "hold fn to dictate into any app, and real work goes to the agent."
         if !isOverlayVisible {
             transientHideTask?.cancel()

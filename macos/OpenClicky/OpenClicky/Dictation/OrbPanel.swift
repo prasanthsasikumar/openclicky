@@ -251,7 +251,7 @@ final class OrbPanelManager {
         }
         if model.isBusy || model.isBoxOpen {
             NSAnimationContext.runAnimationGroup { context in
-                context.duration = settings.reduceAnimation ? 0 : 0.15
+                context.duration = MotionPreference.isReduced(appSetting: settings.reduceAnimation) ? 0 : 0.15
                 window.animator().alphaValue = 1
             }
             return
@@ -259,7 +259,7 @@ final class OrbPanelManager {
         let work = DispatchWorkItem { [weak self] in
             guard let self, let window = self.window, !self.model.isBusy, !self.model.isBoxOpen else { return }
             NSAnimationContext.runAnimationGroup { context in
-                context.duration = self.settings.reduceAnimation ? 0 : 0.35
+                context.duration = MotionPreference.isReduced(appSetting: self.settings.reduceAnimation) ? 0 : 0.35
                 window.animator().alphaValue = 0
             }
         }
@@ -299,7 +299,7 @@ struct OrbRootView: View {
             }
         }
         .padding(OrbMetrics.padding)
-        .animation(settings.reduceAnimation ? nil : Motion.swap, value: model.phase)
+        .animation(MotionPreference.isReduced(appSetting: settings.reduceAnimation) ? nil : Motion.swap, value: model.phase)
     }
 }
 

@@ -375,7 +375,7 @@ struct NotchShortcutGrid: View {
         let dictationKey = settings.dictationKey.keycapLabel
         Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 2) {
             GridRow {
-                shortcut(title: "talk", keys: ["⌃", "⌥"], gesture: "hold", isLive: false)
+                shortcut(title: "talk", keys: companionManager.activeTalkShortcut.keycaps, gesture: "hold", isLive: false)
                 shortcut(title: "type", keys: ["⌃"], gesture: "tap ×2", isLive: false)
             }
             GridRow {

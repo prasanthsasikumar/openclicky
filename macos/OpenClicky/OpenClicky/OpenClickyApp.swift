@@ -50,6 +50,21 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         // (fully buffered, nothing appears until the app exits).
         setvbuf(stdout, nil, _IOLBF, 0)
 
+        // One copy at a time: two copies each spoke every answer and fought over the keys. A second
+        // copy brings the first one's window forward and quits. Scripted runs (--openclicky-…)
+        // are headless checks and may run beside the app.
+        let isScriptedRun = CommandLine.arguments.contains { $0.hasPrefix("--openclicky-") }
+        if !isScriptedRun, let firstCopy = OtherAppCopy.running(bundleIdentifier: Bundle.main.bundleIdentifier,
+                                                                 ownProcessIdentifier: ProcessInfo.processInfo.processIdentifier) {
+            AppLog.append("launch: another copy is running (pid \(firstCopy.processIdentifier)); quitting this one")
+            firstCopy.activate()
+            NSApp.terminate(nil)
+            return
+        }
+        // A menu-bar app often has no window open, which macOS reads as "idle, may quit it"
+        // (it did, during setup, to the app this one grew from). OpenClicky is never idle that way.
+        ProcessInfo.processInfo.disableAutomaticTermination("OpenClicky lives in the menu bar")
+
         // The island's style goes back to black once, before anything reads it.
         IslandLook.resetToBlackOnce()
 
@@ -810,5 +825,18 @@ extension CompanionAppDelegate {
         }
         if let error { throw error }
         return Data(bytes: out.int16ChannelData![0], count: Int(out.frameLength) * 2)
+    }
+}
+
+/// Another running copy of this app (same bundle identifier, another process), if there is one.
+enum OtherAppCopy {
+    static func running(bundleIdentifier: String?, ownProcessIdentifier: pid_t) -> NSRunningApplication? {
+        guard let bundleIdentifier else { return nil }
+        return NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier)
+            .first { otherCopy(processIdentifier: $0.processIdentifier, isTerminated: $0.isTerminated, ownProcessIdentifier: ownProcessIdentifier) }
+    }
+
+    static func otherCopy(processIdentifier: pid_t, isTerminated: Bool, ownProcessIdentifier: pid_t) -> Bool {
+        processIdentifier != ownProcessIdentifier && !isTerminated
     }
 }
