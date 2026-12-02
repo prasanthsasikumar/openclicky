@@ -15,6 +15,16 @@ release page shows each platform under its own heading once that platform's file
 (`scripts/update-release-page.sh`, run by the Windows and Linux release workflows), followed by a
 downloads table. Under a platform heading, don't start bullets with "Windows:" again.
 
+## 0.14.1
+
+### Mac
+
+- **Parakeet downloads again.** The offline Parakeet dictation model was replaced where we download it from on 7 November, so a fresh download stopped with "the download didn't match its checksum" and dictation stayed on Apple's recogniser. It installs again now; if it never finished for you, it downloads by itself after this update, or press *Download* in Settings → Dictation.
+
+### Windows
+
+- **Parakeet downloads again.** The offline Parakeet dictation model was replaced where we download it from on 7 November, so a fresh download stopped with "the download didn't match its checksum". It installs again now: press *Download* for Parakeet in Settings → Dictation. Thanks to Seneca57 for the report.
+
 ## 0.14.0
 
 ### Mac
