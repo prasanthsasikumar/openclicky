@@ -525,7 +525,8 @@ public sealed class SettingsCatalog
             Title = L.T("Your keys"), Detail = L.T("Keys from AI providers (they answer, clean up and speak) and voice services."),
             Keywords = ["api key", "byok", "own key", "provider", "add key", "openai", "openaiApiKey", "anthropic", "claude",
                         "anthropicApiKey", "openrouter", "llama", "deepseek", "gemini", "google", "ai studio", "groq",
-                        "mistral", "xai", "grok", "opencode", "zen", "kimi", "sarvam", "saaras", "elevenlabs", "polly", "google cloud", "voice", "test"],
+                        "mistral", "xai", "grok", "opencode", "zen", "kimi", "sarvam", "saaras", "elevenlabs", "polly", "google cloud", "voice", "test",
+                        "model", "any model", "openrouter model"],
         },
         new()
         {

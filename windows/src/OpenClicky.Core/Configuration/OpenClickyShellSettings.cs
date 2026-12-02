@@ -125,7 +125,8 @@ public sealed class OpenClickyShellSettings
     /// OpenAI when its key is set, else Gemini; "openai" or "gemini" picks one.</summary>
     [JsonPropertyName("realtimeProvider")] public string? RealtimeProvider { get; set; }
 
-    /// <summary>Model overrides per provider ("openrouter": "anthropic/claude-sonnet-4.6").</summary>
+    /// <summary>Model overrides per provider, keyed by AnswerSource's raw value ("openRouter": "anthropic/claude-sonnet-4.6");
+    /// absent or empty is the default. Settings → Keys → OpenRouter → Model.</summary>
     [JsonPropertyName("answerModels")] public Dictionary<string, string>? AnswerModels { get; set; }
 
     /// <summary>Who speaks answers (SpeechVoiceChoice raw value); null, "auto" or "cloud" picks in order.</summary>

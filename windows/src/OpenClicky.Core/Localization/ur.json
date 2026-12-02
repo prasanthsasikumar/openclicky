@@ -951,6 +951,8 @@
   "Pixel": "پکسل",
   "Coral": "مرجانی",
   "Mist": "دھند",
+  "Model": "ماڈل",
+  "Any OpenRouter model that can see images, e.g. openai/gpt-4.1-mini. Leave empty for the default.": "OpenRouter کا کوئی بھی ماڈل جو تصویریں دیکھ سکے، مثلاً openai/gpt-4.1-mini۔ ڈیفالٹ کے لیے خالی چھوڑ دیں۔",
   "Record a key…": "کوئی کی ریکارڈ کریں…",
   "Record a different key…": "کوئی دوسری کی ریکارڈ کریں…",
   "Press the key you want to hold to dictate. Esc cancels.": "وہ کی دبائیں جسے آپ ڈکٹیشن کے لیے دبا کر رکھنا چاہتے ہیں۔ Esc منسوخ کرتی ہے۔",
