@@ -15,6 +15,13 @@ release page shows each platform under its own heading once that platform's file
 (`scripts/update-release-page.sh`, run by the Windows and Linux release workflows), followed by a
 downloads table. Under a platform heading, don't start bullets with "Windows:" again.
 
+## Unreleased
+
+### All platforms
+
+- **Pick the free voice.** Settings → Clicky → Voice now shows 16 free voices as tiles, each with a short sample: tap one to hear it, and answers use it from the next question. Picking one also makes the free voice the one that speaks.
+- **A more natural free voice, and more of it.** The free voice now uses ElevenLabs' more natural model (Flash still reads Telugu, Bengali, Marathi, Kannada and Malayalam), and it lasts longer: 500,000 characters a month for an account and 60,000 before a guest confirms their email.
+
 ## 0.14.0
 
 ### Mac
