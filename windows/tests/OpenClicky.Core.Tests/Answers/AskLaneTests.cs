@@ -251,7 +251,7 @@ public class ScreenElementGroundingTests
     {
         Assert.Null(ScreenElementGrounding.ReasonGroundingCannotRun(ProviderRoute.AnthropicDirect));
         Assert.Null(ScreenElementGrounding.ReasonGroundingCannotRun(ProviderRoute.Backend));
-        foreach (var source in new[] { AnswerSource.OpenAI, AnswerSource.OpenRouter, AnswerSource.Gemini, AnswerSource.Groq, AnswerSource.Mistral, AnswerSource.Xai })
+        foreach (var source in new[] { AnswerSource.OpenAI, AnswerSource.OpenRouter, AnswerSource.Gemini, AnswerSource.Groq, AnswerSource.Mistral, AnswerSource.Xai, AnswerSource.OpenCode })
         {
             Assert.Null(ScreenElementGrounding.ReasonGroundingCannotRun(ProviderRoute.AnswerProvider(source)));
         }

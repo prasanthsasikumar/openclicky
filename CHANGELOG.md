@@ -24,6 +24,12 @@ downloads table. Under a platform heading, don't start bullets with "Windows:" a
 - **Quicker answers on your ChatGPT plan.** Codex now answers with Clicky's own instructions in place of its coding-agent prompt, rather than on top of it: about 3,500 fewer tokens for every question. Thanks to u/cmon_io.
 - **Pick your own dictation key.** Settings → Dictation → Dictation key → *Record a key…*: press any F-key, Home/End-style key, Left ⌥ or Right ⇧ and hold it to dictate, for keyboards whose fn key never reaches the Mac (many external ones keep it to themselves). While it is the dictation key, that key does nothing else.
 
+### Windows
+
+- **Answers with your OpenCode Zen key.** Paste a key from [opencode.ai/zen](https://opencode.ai/zen) in Settings → Account → Your keys and Clicky answers through Zen, straight from your PC. It asks Kimi K3, which can see your screen; set another Zen model under `answerModels` → `openCode` in `%USERPROFILE%\.openclicky\shell.json`, as long as it reads images. Dictation clean-up on that key uses the quicker GLM 5.3 Flash.
+- **Hands-free hears the rest of your sentence.** If you paused and then went on talking, the reply to the first half could block the reply to the rest, so Clicky answered only part of what you said. A reply that is still on its way is now dropped the moment you speak again.
+- **Pick your own dictation key.** Settings → Dictation → Dictation key → *Record a key…*: press any F-key or Home/End-style key and hold it to dictate, for keyboards whose keys never reach the usual choices.
+
 ## 0.13.2
 
 ### Mac

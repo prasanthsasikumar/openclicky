@@ -138,10 +138,45 @@ public class AnswerProviderHttpTests
         var body = OpenAIChatAnswerProvider.MakeRequestBody(AnswerSource.OpenAI, "gpt-5", SampleRequest());
         Assert.Equal(512, body["max_completion_tokens"]!.GetValue<int>());
         Assert.False(body.ContainsKey("max_tokens"));
-        foreach (var compatibleSource in new[] { AnswerSource.OpenRouter, AnswerSource.Groq, AnswerSource.Mistral, AnswerSource.Xai })
+        foreach (var compatibleSource in new[] { AnswerSource.OpenRouter, AnswerSource.Groq, AnswerSource.Mistral, AnswerSource.Xai, AnswerSource.OpenCode })
         {
             Assert.Equal("max_tokens", OpenAIChatAnswerProvider.TokenLimitFieldName(compatibleSource));
         }
+    }
+
+    [Fact]
+    public void OpenCodeZenGoesToItsOwnChatEndpointWithAModelThatSeesImages()
+    {
+        Assert.Equal("kimi-k3", AnswerSource.OpenCode.DefaultModel());
+        using var request = OpenAIChatAnswerProvider.MakeHttpRequest(AnswerSource.OpenCode, "sk-zen", AnswerSource.OpenCode.DefaultModel()!, SampleRequest());
+        Assert.Equal("https://opencode.ai/inference/openai/v1/chat/completions", request.RequestUri!.AbsoluteUri);
+        Assert.Equal("Bearer sk-zen", request.HeaderValue("Authorization"));
+        Assert.Null(request.HeaderValue("HTTP-Referer"));
+        var body = BodyOf(request);
+        Assert.Equal("kimi-k3", Text(body["model"]));
+        Assert.Equal(512, body["max_tokens"]!.GetValue<int>());
+        Assert.False(body.ContainsKey("max_completion_tokens"));
+        Assert.Equal("max_tokens", OpenAIChatAnswerProvider.TokenLimitFieldName(AnswerSource.OpenCode));
+    }
+
+    [Fact]
+    public void OpenCodeZenIsNamedAndStoredLikeTheMac()
+    {
+        Assert.Equal("openCode", AnswerSource.OpenCode.Id());
+        Assert.Equal(AnswerSource.OpenCode, AnswerSources.FromRawValue("openCode"));
+        Assert.Equal("OpenCode Zen", AnswerSource.OpenCode.DisplayName());
+        Assert.Equal("OpenCode", AnswerSource.OpenCode.ShortName());
+        Assert.False(AnswerSource.OpenCode.IsSelfHosted());
+    }
+
+    [Fact]
+    public async Task AnOpenCodeZenKeyMakesAnOpenAIChatProvider()
+    {
+        var provider = await AnswerProviderFactory.MakeAsync(AnswerSource.OpenCode, new ProviderCredentials(null, null, null, openCodeKey: "sk-zen"),
+                                                             new Dictionary<string, string>());
+        Assert.IsType<OpenAIChatAnswerProvider>(provider);
+        await Assert.ThrowsAnyAsync<Exception>(() => AnswerProviderFactory.MakeAsync(AnswerSource.OpenCode, new ProviderCredentials(null, null, null),
+                                                                                    new Dictionary<string, string>()));
     }
 
     [Fact]

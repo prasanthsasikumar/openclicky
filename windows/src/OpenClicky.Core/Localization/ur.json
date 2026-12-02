@@ -479,6 +479,7 @@
   "Very fast answers on open models.": "اوپن ماڈلز پر بہت تیز جواب۔",
   "Mistral’s own models.": "Mistral کے اپنے ماڈل۔",
   "Grok, from xAI.": "Grok، xAI کی طرف سے۔",
+  "Your OpenCode Zen key: Kimi, GLM, DeepSeek and more. From opencode.ai/zen.": "آپ کی OpenCode Zen کلید: Kimi، GLM، DeepSeek اور مزید۔ opencode.ai/zen سے۔",
   "Speaks answers in a natural voice (Bulbul), and the Sarvam dictation engine for Indian languages.": "جواب قدرتی آواز (Bulbul) میں بولتا ہے، اور بھارتی زبانوں کے لیے Sarvam کا ڈکٹیشن انجن۔",
   "Speaks answers in ElevenLabs’ voice, on your own ElevenLabs account.": "جواب ElevenLabs کی آواز میں بولتا ہے، آپ کے اپنے ElevenLabs اکاؤنٹ پر۔",
   "Speaks answers. A Google Cloud API key with the Text-to-Speech API switched on; an AI Studio key won’t do.": "جواب بولتا ہے۔ Google Cloud کی API کلید چاہیے جس میں Text-to-Speech API آن ہو؛ AI Studio کی کلید کام نہیں کرے گی۔",
@@ -949,5 +950,17 @@
   "Classic": "کلاسک",
   "Pixel": "پکسل",
   "Coral": "مرجانی",
-  "Mist": "دھند"
+  "Mist": "دھند",
+  "Record a key…": "کوئی کی ریکارڈ کریں…",
+  "Record a different key…": "کوئی دوسری کی ریکارڈ کریں…",
+  "Press the key you want to hold to dictate. Esc cancels.": "وہ کی دبائیں جسے آپ ڈکٹیشن کے لیے دبا کر رکھنا چاہتے ہیں۔ Esc منسوخ کرتی ہے۔",
+  "Nothing came through from your keyboard. Some keyboards keep fn and media keys to themselves; try an F-key or a key on the right of the space bar.": "آپ کے کی بورڈ سے کچھ نہیں آیا۔ کچھ کی بورڈ fn اور میڈیا کیز اپنے پاس رکھتے ہیں؛ کوئی F-کی یا اسپیس بار کے دائیں طرف کی کوئی کی آزمائیں۔",
+  "That key types or moves the cursor, so it can't be the dictation key. Try an F-key or a key like Home or Page Up.": "یہ کی لکھتی ہے یا کرسر ہلاتی ہے، اس لیے ڈکٹیشن کی نہیں بن سکتی۔ کوئی F-کی یا Home یا Page Up جیسی کی آزمائیں۔",
+  "That key can't be the dictation key. Try an F-key or a key like Home or Page Up.": "یہ کی ڈکٹیشن کی نہیں بن سکتی۔ کوئی F-کی یا Home یا Page Up جیسی کی آزمائیں۔",
+  "Esc stops dictation, so it can't start it too.": "Esc ڈکٹیشن روکتی ہے، اس لیے اسے شروع بھی نہیں کر سکتی۔",
+  "The Windows key is half of talking to Clicky (Ctrl + Win), so it can't be the dictation key.": "Windows کی کلکی سے بات کرنے (Ctrl + Win) کا آدھا حصہ ہے، اس لیے ڈکٹیشن کی نہیں بن سکتی۔",
+  "Left Alt is in too many shortcuts (Alt+Tab, Alt+F4) to be the dictation key. Right Alt is one of the built-in choices.": "بائیں Alt بہت سے شارٹ کٹس (Alt+Tab، Alt+F4) میں ہے، اس لیے ڈکٹیشن کی نہیں بن سکتی۔ دائیں Alt پہلے سے موجود انتخاب میں سے ایک ہے۔",
+  "Left Shift is held for capitals while typing, so it can't be the dictation key. Right Shift works.": "بائیں Shift لکھتے وقت بڑے حروف کے لیے دبائی جاتی ہے، اس لیے ڈکٹیشن کی نہیں بن سکتی۔ دائیں Shift چلتی ہے۔",
+  " While it dictates, {0} does nothing else, and nor does {0} on the number pad.": " جب تک یہ ڈکٹیشن کی ہے، {0} اور نمبر پیڈ والی {0} کچھ اور نہیں کرتیں۔",
+  " While it dictates, {0} does nothing else.": " جب تک یہ ڈکٹیشن کی ہے، {0} کچھ اور نہیں کرتی۔"
 }

@@ -377,6 +377,8 @@ public sealed class DictationSettings : ObservableObject
         /// <summary>Set once the person flips "also polish takes heard on this pc" themselves.</summary>
         public const string PolishOfflineTakesChosen = "dictation.polishOfflineTakesChosen";
         public const string DictationKey = "dictation.key";
+        /// <summary>The recorded key's virtual-key code, read while <see cref="DictationKey"/> is "custom".</summary>
+        public const string DictationCustomKey = "dictation.customKey";
         public const string TapKeepsListening = "dictation.tapKeepsListening";
         public const string OrbVisible = "dictation.orb.visible";
         public const string OrbLook = "dictation.orb.look";
@@ -423,7 +425,7 @@ public sealed class DictationSettings : ObservableObject
         {
             defaults.Set(Keys.PolishOfflineTakesChosen, true);
         }
-        dictationKey = DictationHotkeys.FromRawValue(defaults.GetString(Keys.DictationKey));
+        dictationKey = LoadDictationKey(defaults, out customKey);
         tapKeepsListening = defaults.GetBool(Keys.TapKeepsListening, defaultValue: false);
         orbVisible = defaults.GetBool(Keys.OrbVisible, defaultValue: true);
         orbLook = defaults.GetEnum(Keys.OrbLook, OrbLook.Pill);
@@ -557,10 +559,55 @@ public sealed class DictationSettings : ObservableObject
     // MARK: keys
 
     private DictationHotkey dictationKey;
+    /// <summary>The key held to dictate. <see cref="DictationHotkey.Custom"/> takes effect only with a recorded key
+    /// (<see cref="UseCustomKey"/>).</summary>
     public DictationHotkey DictationKey
     {
         get => dictationKey;
-        set => Store(ref dictationKey, value, () => defaults.Set(Keys.DictationKey, value.RawValue()), nameof(DictationKey));
+        set
+        {
+            if (value == DictationHotkey.Custom)
+            {
+                if (customKey is null) return;
+                CustomDictationKey.Current = customKey;
+            }
+            Store(ref dictationKey, value, () => defaults.Set(Keys.DictationKey, value.RawValue()), nameof(DictationKey));
+        }
+    }
+
+    private CustomDictationKey? customKey;
+    /// <summary>The recorded key while it dictates; null with a preset.</summary>
+    public CustomDictationKey? CustomKey => dictationKey == DictationHotkey.Custom ? customKey : null;
+
+    /// <summary>"Record a key…" ended on <paramref name="key"/>: it dictates from now on.</summary>
+    public void UseCustomKey(CustomDictationKey key)
+    {
+        customKey = key;
+        CustomDictationKey.Current = key;
+        defaults.Set(Keys.DictationCustomKey, key.VirtualKey);
+        if (dictationKey == DictationHotkey.Custom)
+        {
+            // Still Custom, another key: everything that follows the dictation key looks again.
+            OnPropertyChanged(nameof(DictationKey));
+            OnPropertyChanged(nameof(CustomKey));
+            return;
+        }
+        DictationKey = DictationHotkey.Custom;
+        OnPropertyChanged(nameof(CustomKey));
+    }
+
+    /// <summary>The stored dictation key. A recorded key loads as Custom (and becomes <see cref="CustomDictationKey.Current"/>)
+    /// only while it can still be recorded; one that is refused now, or missing, loads as the default.</summary>
+    public static DictationHotkey LoadDictationKey(Preferences defaults) => LoadDictationKey(defaults, out _);
+
+    private static DictationHotkey LoadDictationKey(Preferences defaults, out CustomDictationKey? recordedKey)
+    {
+        var rawValue = defaults.GetString(Keys.DictationKey);
+        recordedKey = defaults.Contains(Keys.DictationCustomKey) ? CustomDictationKey.FromVirtualKey(defaults.GetInt(Keys.DictationCustomKey)) : null;
+        if (rawValue != DictationHotkey.Custom.RawValue()) return DictationHotkeys.FromRawValue(rawValue);
+        if (recordedKey is null) return DictationHotkeys.Default;
+        CustomDictationKey.Current = recordedKey;
+        return DictationHotkey.Custom;
     }
 
     private bool tapKeepsListening;

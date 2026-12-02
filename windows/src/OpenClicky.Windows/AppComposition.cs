@@ -322,6 +322,7 @@ public sealed class AppComposition : ICompanionHost, IDisposable
             AudioPlayer = platform.AudioPlayer,
             Clipboard = platform.Clipboard,
             TextInserter = platform.TextInserter,
+            Shortcuts = shortcuts,
         };
         dictationWindow = new DictationWindow(mainWindowServices);
         return dictationWindow;
