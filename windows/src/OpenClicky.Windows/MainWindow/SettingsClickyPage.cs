@@ -231,10 +231,9 @@ internal sealed partial class SettingsRowFactory
                 voices.PickVoice(voiceId);
                 ShellSettingsRevision.NoteChanged();
             }, 200))));
-        if (OpenClickyConfiguration.HasAccountToken)
+        if (AccountVoiceChoice.GalleryIsShown(OpenClickyConfiguration.HasAccountToken, SpeechVoiceChoices.Current()))
         {
-            stack.Children.Add(AccountVoiceTiles.Card(voices, services.AudioPlayer,
-                freeVoiceSpeaks: SpeechVoiceChoices.Current() == SpeechVoiceChoice.Account));
+            stack.Children.Add(AccountVoiceTiles.Card(voices, services.AudioPlayer, freeVoiceSpeaks: true));
         }
         if (picker.ShowsKokoroRows) foreach (var row in KokoroRows()) stack.Children.Add(row);
         if (!string.IsNullOrWhiteSpace(OpenClickyConfiguration.Settings.GeminiApiKey)) stack.Children.Add(GeminiVoiceRow());

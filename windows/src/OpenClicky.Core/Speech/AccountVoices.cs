@@ -83,6 +83,10 @@ public static class AccountVoices
 /// <summary>What choosing a gallery voice changes in the settings.</summary>
 public static class AccountVoiceChoice
 {
+    /// <summary>The gallery shows only while the free voice is the one speaking (picked, or Automatic landing on it), like
+    /// Kokoro's own rows: under another voice the tiles would choose something nobody hears.</summary>
+    public static bool GalleryIsShown(bool hasAccount, SpeechVoiceChoice speaking) => hasAccount && speaking == SpeechVoiceChoice.Account;
+
     public static void Apply(AccountVoice voice, OpenClickyShellSettings settings)
     {
         settings.AccountVoiceId = voice.Id;

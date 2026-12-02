@@ -70,4 +70,13 @@ public class AccountVoicesTests
         Assert.Equal(river.Id, settings.AccountVoiceId);
         Assert.Equal(SpeechVoiceChoice.Account, SpeechVoiceChoices.FromStored(settings.SpeechVoice));
     }
+
+    [Fact]
+    public void TheGalleryShowsOnlyWhileTheFreeVoiceSpeaks()
+    {
+        Assert.True(AccountVoiceChoice.GalleryIsShown(hasAccount: true, speaking: SpeechVoiceChoice.Account));
+        Assert.False(AccountVoiceChoice.GalleryIsShown(hasAccount: true, speaking: SpeechVoiceChoice.Kokoro));
+        Assert.False(AccountVoiceChoice.GalleryIsShown(hasAccount: true, speaking: SpeechVoiceChoice.OpenAI));
+        Assert.False(AccountVoiceChoice.GalleryIsShown(hasAccount: false, speaking: SpeechVoiceChoice.Account));
+    }
 }

@@ -65,4 +65,11 @@ struct AccountVoicesTests {
         #expect(player.current !== first)
         player.stop()
     }
+
+    @Test func theGalleryShowsOnlyWhileTheFreeVoiceSpeaks() {
+        #expect(AccountVoiceGallery.isShown(hasAccount: true, speaking: .account))
+        #expect(!AccountVoiceGallery.isShown(hasAccount: true, speaking: .kokoro))
+        #expect(!AccountVoiceGallery.isShown(hasAccount: true, speaking: .openAI))
+        #expect(!AccountVoiceGallery.isShown(hasAccount: false, speaking: .account))
+    }
 }

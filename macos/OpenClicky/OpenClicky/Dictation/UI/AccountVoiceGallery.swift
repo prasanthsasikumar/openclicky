@@ -3,8 +3,8 @@
 //  OpenClicky
 //
 //  Settings → Clicky → Voice: the free voice's gallery. A tile per voice (symbol, name, one-word
-//  trait); clicking one plays its bundled sample, makes it the free voice, and makes the free voice
-//  the one that speaks, so someone with their own voice key hears what they picked.
+//  trait); clicking one plays its bundled sample and makes it the free voice. Shown only while the
+//  free voice is the one speaking.
 //
 
 import AVFoundation
@@ -53,6 +53,12 @@ struct AccountVoiceGallery: View {
     /// Whether the free voice is the one speaking; the check shows only then.
     let freeVoiceSpeaks: Bool
     @State private var player = AccountVoiceSamplePlayer()
+
+    /// Shown only while the free voice is the one speaking (picked, or Automatic landing on it), like
+    /// Kokoro's own rows: under another voice the tiles would choose something nobody hears.
+    static func isShown(hasAccount: Bool, speaking: SpeechVoiceChoice) -> Bool {
+        hasAccount && speaking == .account
+    }
 
     static let title = "Free voice"
     static let detail = "Tap a voice to hear it. Answers use it from the next question."
