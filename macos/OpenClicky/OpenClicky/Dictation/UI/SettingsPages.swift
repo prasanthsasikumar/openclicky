@@ -68,7 +68,7 @@ enum DictationSettingsPage: String, CaseIterable, Identifiable {
     var subtitle: String {
         switch self {
         case .dictation: return "Hold fn, speak, and the words land at your cursor."
-        case .clicky: return "Hold ⌃⌥ and ask about what’s on screen."
+        case .clicky: return "Hold \(TalkShortcut.current.keycapLabel) and ask about what’s on screen."
         case .island: return "What lives around the notch."
         case .account: return "Your own keys come first. An account is optional."
         case .privacy: return "What OpenClicky can see, and what it keeps."

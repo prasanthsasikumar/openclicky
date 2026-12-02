@@ -32,6 +32,7 @@ private final class FakePlanCLIProcessRunner: PlanCLIProcessRunning, @unchecked 
     private let timedOut: Bool
     private let lastMessageFileContents: String?
     private var workingDirectoryExistedDuringRun = false
+    private var instructionsFileContentsDuringRun: String?
 
     init(standardOutputChunks: [String] = [], standardError: String = "", exitStatus: Int32 = 0, timedOut: Bool = false, lastMessageFileContents: String? = nil) {
         self.standardOutputChunks = standardOutputChunks
@@ -44,6 +45,12 @@ private final class FakePlanCLIProcessRunner: PlanCLIProcessRunning, @unchecked 
     var calls: [RecordedCall] {
         lock.lock(); defer { lock.unlock() }
         return recordedCalls
+    }
+
+    /// What the file named by Codex's `model_instructions_file` override held while the run lasted.
+    var instructionsFileContents: String? {
+        lock.lock(); defer { lock.unlock() }
+        return instructionsFileContentsDuringRun
     }
 
     var sawWorkingDirectoryDuringRun: Bool {
@@ -63,6 +70,11 @@ private final class FakePlanCLIProcessRunner: PlanCLIProcessRunning, @unchecked 
         lock.withLock {
             recordedCalls.append(RecordedCall(executablePath: executablePath, arguments: arguments, standardInput: standardInput, workingDirectory: workingDirectory, environment: environment, timeoutSeconds: timeoutSeconds))
             workingDirectoryExistedDuringRun = FileManager.default.fileExists(atPath: workingDirectory.path)
+            let prefix = "model_instructions_file=\""
+            if let override = arguments.first(where: { $0.hasPrefix(prefix) }) {
+                let path = String(override.dropFirst(prefix.count).dropLast())
+                instructionsFileContentsDuringRun = try? String(contentsOfFile: path, encoding: .utf8)
+            }
         }
 
         if let lastMessageFileContents, let outputFlagIndex = arguments.firstIndex(of: "-o"), outputFlagIndex + 1 < arguments.count {
@@ -310,7 +322,7 @@ struct AnswerProviderPlanTests {
     @Test func codexRunsReadOnlyEphemeralWithToolsOffAndImagesAttached() {
         let arguments = CodexAnswerProvider.commandLineArguments(
             model: nil,
-            systemPrompt: "answer in lowercase",
+            instructionsFilePath: "/scratch/instructions.md",
             imageFilePaths: ["/scratch/image-1.png", "/scratch/image-2.jpg"],
             outputFilePath: "/scratch/last-message.txt",
             workingDirectoryPath: "/scratch"
@@ -329,15 +341,16 @@ struct AnswerProviderPlanTests {
         #expect(disabledFeatures.contains("shell_tool") && disabledFeatures.contains("unified_exec") && disabledFeatures.contains("plugins"))
         let configOverrides = arguments.indices.filter { arguments[$0] == "-c" }.map { arguments[$0 + 1] }
         #expect(configOverrides.contains("web_search=\"disabled\""))
-        #expect(configOverrides.contains("developer_instructions=\"answer in lowercase\""))
+        #expect(configOverrides.contains("model_instructions_file=\"/scratch/instructions.md\""))
+        #expect(!configOverrides.contains { $0.hasPrefix("developer_instructions=") })
         #expect(!arguments.contains("-m"))
         #expect(!arguments.contains("--dangerously-bypass-approvals-and-sandbox"))
     }
 
     @Test func codexPassesAModelAndSkipsAnEmptySystemPrompt() {
-        let arguments = CodexAnswerProvider.commandLineArguments(model: "gpt-5.5", systemPrompt: " ", imageFilePaths: [], outputFilePath: "/o", workingDirectoryPath: "/w")
+        let arguments = CodexAnswerProvider.commandLineArguments(model: "gpt-5.5", instructionsFilePath: nil, imageFilePaths: [], outputFilePath: "/o", workingDirectoryPath: "/w")
         #expect(value(after: "-m", in: arguments) == "gpt-5.5")
-        #expect(!arguments.contains { $0.hasPrefix("developer_instructions=") })
+        #expect(!arguments.contains { $0.hasPrefix("model_instructions_file=") })
         #expect(!arguments.contains("-i"))
     }
 
@@ -401,8 +414,9 @@ struct AnswerProviderPlanTests {
 
         #expect(result == AnswerResult(text: "opening spotify.", toolCalls: [ClaudeToolCall(id: "plan-action-1", name: "open_app", arguments: ["name": "Spotify"])]))
         #expect(recorder.chunks == ["opening spotify."])
-        let developerInstructions = try #require(runner.calls.first?.arguments.first { $0.hasPrefix("developer_instructions=") })
-        for tool in request.tools { #expect(developerInstructions.contains("- \(tool.name):")) }
+        let instructions = try #require(runner.instructionsFileContents)
+        #expect(instructions.hasPrefix(request.systemPrompt))
+        for tool in request.tools { #expect(instructions.contains("- \(tool.name):")) }
     }
 
     @Test func codexFallsBackToTheLastAgentMessageWhenTheFileIsMissing() throws {

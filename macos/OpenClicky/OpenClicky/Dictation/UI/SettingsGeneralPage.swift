@@ -59,10 +59,17 @@ extension SettingsCatalog {
                 })),
             SettingsItem(
                 id: "general.reduceMotion",
-                title: "Reduce motion", detail: "The orb and the island appear and leave without animating.",
-                keywords: ["animation", "motion", "accessibility", "calm"],
-                view: AnyView(SettingsRow(title: "Reduce motion", detail: "The orb and the island appear and leave without animating.") {
+                title: "Reduce motion", detail: Self.reduceMotionDetail,
+                keywords: ["animation", "motion", "accessibility", "calm", "pointer", "flight"],
+                view: AnyView(SettingsRow(title: "Reduce motion", detail: Self.reduceMotionDetail) {
                     SettingsToggle(settings: settings, keyPath: \.reduceAnimation)
+                })),
+            SettingsItem(
+                id: "general.voiceOverReadsAnswers",
+                title: "VoiceOver reads answers", detail: Self.voiceOverReadsAnswersDetail,
+                keywords: ["voiceover", "screen reader", "accessibility", "announce", "blind", "speech"],
+                view: AnyView(SettingsRow(title: "VoiceOver reads answers", detail: Self.voiceOverReadsAnswersDetail) {
+                    SettingsToggle(settings: settings, keyPath: \.voiceOverReadsAnswers)
                 })),
             SettingsItem(
                 id: "about.autoUpdate",
@@ -322,4 +329,9 @@ private struct LoginItemToggle: View {
         SettingsSwitch(isOn: Binding(get: { launchesAtLogin }, set: { isOn in launchesAtLogin = LoginItem.set(enabled: isOn) }))
             .onAppear { launchesAtLogin = LoginItem.isEnabled }
     }
+}
+
+extension SettingsCatalog {
+    static let reduceMotionDetail = "The pointer jumps instead of flying, and the orb and the island appear without animating. Always on while macOS’s Reduce Motion is on."
+    static let voiceOverReadsAnswersDetail = "While VoiceOver is on, VoiceOver says the answers in your own voice and speed instead of a second voice talking over it. The pointer always tells VoiceOver what it lands on."
 }

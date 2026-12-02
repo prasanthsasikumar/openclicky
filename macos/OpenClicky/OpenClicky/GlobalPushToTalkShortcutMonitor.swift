@@ -28,6 +28,18 @@ final class GlobalPushToTalkShortcutMonitor: ObservableObject {
         set { shortcutRecognizer.dictationKey = newValue }
     }
 
+    /// The keys held to talk, already resolved for VoiceOver (never `.automatic`).
+    var talkShortcut: TalkShortcut {
+        get { shortcutRecognizer.talkShortcut }
+        set { shortcutRecognizer.talkShortcut = newValue }
+    }
+
+    /// Whether ⌃ twice opens the text composer (off while VoiceOver runs).
+    var controlDoubleTapOpensComposer: Bool {
+        get { shortcutRecognizer.controlDoubleTapOpensComposer }
+        set { shortcutRecognizer.controlDoubleTapOpensComposer = newValue }
+    }
+
     private var globalEventTap: CFMachPort?
     private var globalEventTapRunLoopSource: CFRunLoopSource?
 
@@ -145,6 +157,8 @@ final class GlobalPushToTalkShortcutMonitor: ObservableObject {
                 shortcutTransitionPublisher.send(.pressed)
             case .talkReleased:
                 shortcutTransitionPublisher.send(.released)
+            case .talkCancelled:
+                shortcutTransitionPublisher.send(.cancelled)
             case .dictationPressed, .dictationEditPressed, .dictationEditModifierJoined, .dictationReleased, .dictationDoubleTapped,
                  .escapePressed, .textComposerRequested, .handsFreeToggleRequested:
                 companionShortcutPublisher.send(shortcutEvent)

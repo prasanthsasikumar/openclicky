@@ -8,7 +8,7 @@
 //               --sandbox read-only --color never --json
 //               --disable shell_tool --disable unified_exec ... (see `disabledFeatures`)
 //               -c web_search="disabled" -c model_reasoning_effort="low"
-//               -c developer_instructions="<the request's system prompt>"
+//               -c model_instructions_file="<scratch dir>/instructions.md"   (the request's system prompt)
 //               -C <scratch dir> -i <image files...> -o <scratch dir>/last-message.txt
 //               [-m <model>] -
 //
@@ -23,8 +23,11 @@
 //      commands to read skill files; without it, 6 s and no commands.
 //    - The disabled features and the read-only sandbox leave nothing for the agent to do but
 //      answer. Low reasoning effort keeps a spoken answer quick.
-//    - `developer_instructions` is Codex's slot for instructions on top of its own, the closest it
-//      has to a system prompt; it is passed as a TOML string because `-c` values are parsed as TOML.
+//    - `model_instructions_file` replaces Codex's own coding-agent prompt with the request's system
+//      prompt, the way `--system-prompt` does for Claude Code. `developer_instructions` (what this
+//      used before) only adds to it: measured 2026-11-05 on codex-cli 0.152.1, a one-line question
+//      took 7,910 input tokens that way and 4,359 with the file. The path is a TOML string because
+//      `-c` values are parsed as TOML. An empty system prompt keeps Codex's own.
 //    - `--output-last-message` writes exactly the final answer; `--json` events on stdout carry
 //      the error message when a turn fails. Codex does not stream text here, so `onTextChunk`
 //      gets the whole answer once.
@@ -48,6 +51,7 @@ nonisolated struct CodexAnswerProvider: AnswerProvider {
         "browser_use", "computer_use", "skill_search", "hooks", "view_image",
     ]
     static let outputFileName = "last-message.txt"
+    static let instructionsFileName = "instructions.md"
 
     init(
         executablePath: String,
@@ -77,6 +81,17 @@ nonisolated struct CodexAnswerProvider: AnswerProvider {
             throw AnswerProviderError(source: .codexPlan, status: 0, message: "Couldn't save the screenshot for Codex.")
         }
         let outputFilePath = scratchWorkingDirectory.appendingPathComponent(Self.outputFileName).path
+        let systemPrompt = PlanToolProtocol.systemPrompt(request.systemPrompt, offering: request.tools)
+        var instructionsFilePath: String?
+        if !systemPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let instructionsFile = scratchWorkingDirectory.appendingPathComponent(Self.instructionsFileName)
+            do {
+                try systemPrompt.write(to: instructionsFile, atomically: true, encoding: .utf8)
+            } catch {
+                throw AnswerProviderError(source: .codexPlan, status: 0, message: "Couldn't save the instructions for Codex.")
+            }
+            instructionsFilePath = instructionsFile.path
+        }
 
         let output: PlanCLIProcessOutput
         do {
@@ -84,7 +99,7 @@ nonisolated struct CodexAnswerProvider: AnswerProvider {
                 executablePath: executablePath,
                 arguments: Self.commandLineArguments(
                     model: model,
-                    systemPrompt: PlanToolProtocol.systemPrompt(request.systemPrompt, offering: request.tools),
+                    instructionsFilePath: instructionsFilePath,
                     imageFilePaths: imageFilePaths,
                     outputFilePath: outputFilePath,
                     workingDirectoryPath: scratchWorkingDirectory.path
@@ -117,7 +132,7 @@ nonisolated struct CodexAnswerProvider: AnswerProvider {
 
     static func commandLineArguments(
         model: String?,
-        systemPrompt: String,
+        instructionsFilePath: String?,
         imageFilePaths: [String],
         outputFilePath: String,
         workingDirectoryPath: String
@@ -139,8 +154,8 @@ nonisolated struct CodexAnswerProvider: AnswerProvider {
             "-c", "web_search=\"disabled\"",
             "-c", "model_reasoning_effort=\"low\"",
         ]
-        if !systemPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            arguments += ["-c", "developer_instructions=\(tomlBasicString(systemPrompt))"]
+        if let instructionsFilePath {
+            arguments += ["-c", "model_instructions_file=\(tomlBasicString(instructionsFilePath))"]
         }
         if let model = model?.trimmingCharacters(in: .whitespacesAndNewlines), !model.isEmpty {
             arguments += ["-m", model]

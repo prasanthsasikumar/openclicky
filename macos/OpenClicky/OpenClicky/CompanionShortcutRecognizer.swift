@@ -6,8 +6,12 @@
 //    Dictate     hold the dictation key (fn)      hold → speak → release; a tap starts a take that
 //                                                 the next tap ends; two quick taps cancel; esc cancels
 //    Hey Clicky  dictation key + control held     the take is an edit instruction, not words to type
-//    Talk        hold control + option            (push-to-talk to the companion; released = send)
-//    Text        tap control twice                (opens the text composer in the notch)
+//    Talk        hold control + option            (push-to-talk to the companion; released = send;
+//                                                 the keys are a setting, see `talkShortcut`; any
+//                                                 other key going down while they are held makes
+//                                                 the hold a shortcut, and the question is dropped)
+//    Text        tap control twice                (opens the text composer in the notch; off while
+//                                                 VoiceOver runs, where a ⌃ tap silences speech)
 //    Hands-free  tap dictation key + control twice (toggles always-on listening)
 //  A pure state machine — no NSEvent objects — so it is unit-testable.
 //
@@ -24,6 +28,9 @@ import Foundation
 enum CompanionShortcutEvent: Equatable {
     case talkPressed
     case talkReleased
+    /// Another key went down while the talk keys were held (a VoiceOver command, ⌃⌥⌘ + a key):
+    /// the hold was a keyboard shortcut, not a question, and what was heard is dropped.
+    case talkCancelled
     /// The dictation key went down: start listening now, before knowing whether it is a hold or a tap.
     case dictationPressed
     /// The dictation key went down with control already held: a Hey Clicky press — or the first
@@ -66,6 +73,15 @@ struct CompanionShortcutRecognizer {
         didSet { if dictationKey != oldValue { resetDictationState() } }
     }
 
+    /// The keys held to talk (resolved: never `.automatic`).
+    var talkShortcut: TalkShortcut = .controlOption {
+        didSet {
+            if talkShortcut != oldValue { talkHeldBackByKey = true }
+        }
+    }
+    /// Whether two taps of ⌃ open the text composer (not while VoiceOver runs).
+    var controlDoubleTapOpensComposer = true
+
     private(set) var isTalkHeld = false
     private(set) var isDictationKeyHeld = false
 
@@ -91,6 +107,9 @@ struct CompanionShortcutRecognizer {
     /// Talk's modifiers came together while the dictation key was held: not a ⌃⌥ question until
     /// one of them is let go, so one gesture never opens a take and a question at once.
     private var talkHeldBackByDictation = false
+    /// A key went down while talk was held (or the talk keys changed mid-hold): no talk again
+    /// until the talk keys are let go.
+    private var talkHeldBackByKey = false
     /// Without per-key device bits (synthetic events), whether the dictation key's modifier was
     /// already down from its other-side twin when the key went down.
     private var twinModifierWasDownAtPress = false
@@ -112,6 +131,14 @@ struct CompanionShortcutRecognizer {
             // Globe key's own key code. That is fn itself, not another key: counting it as one
             // forgot the first tap and the hands-free double tap never completed (2026-10-27).
             if keyCode == Self.globeKeyCode { return [] }
+            var events: [CompanionShortcutEvent] = []
+            // Esc keeps its own meaning (it stops the question); any other key turns the talk hold
+            // into a keyboard shortcut. VoiceOver's commands are ⌃⌥ + a key.
+            if isTalkHeld, eventKind == .keyDown, keyCode != Self.escapeKeyCode {
+                isTalkHeld = false
+                talkHeldBackByKey = true
+                events.append(.talkCancelled)
+            }
             keyWasPressedDuringControlTap = true
             if isDictationKeyHeld {
                 keyEventDuringDictationHold = true
@@ -121,8 +148,8 @@ struct CompanionShortcutRecognizer {
             lastControlTapCompletedAt = nil
             lastDictationTapCompletedAt = nil
             lastEditTapCompletedAt = nil
-            if eventKind == .keyDown && keyCode == Self.escapeKeyCode { return [.escapePressed] }
-            return []
+            if eventKind == .keyDown && keyCode == Self.escapeKeyCode { events.append(.escapePressed) }
+            return events
         case .flagsChanged:
             break
         }
@@ -142,7 +169,7 @@ struct CompanionShortcutRecognizer {
 
         var companionFlags = companionFlags(trackedFlags: trackedFlags, rawModifierFlags: rawModifierFlags,
                                             dictationKeyIsHeld: dictationKeyWentDown || (isDictationKeyHeld && !dictationKeyWentUp))
-        let talkModifiersDown = companionFlags.contains([.control, .option])
+        var talkModifiersDown = Self.talkModifiersAreDown(talkShortcut, in: companionFlags)
 
         var dictationEvents: [CompanionShortcutEvent] = []
         if dictationKeyWentDown {
@@ -150,6 +177,7 @@ struct CompanionShortcutRecognizer {
                 // Talk (control + option) with the dictation key added by accident is still talk.
                 // The key's press is not tracked, so its release is no event either.
                 companionFlags = self.companionFlags(trackedFlags: trackedFlags, rawModifierFlags: rawModifierFlags, dictationKeyIsHeld: false)
+                talkModifiersDown = Self.talkModifiersAreDown(talkShortcut, in: companionFlags)
             } else {
                 isDictationKeyHeld = true
                 dictationHoldStartedAt = time
@@ -194,10 +222,11 @@ struct CompanionShortcutRecognizer {
         // (control already made it an edit), and stays held back until ⌃ or ⌥ is let go.
         if !talkModifiersDown {
             talkHeldBackByDictation = false
+            talkHeldBackByKey = false
         } else if isDictationKeyHeld && !isTalkHeld {
             talkHeldBackByDictation = true
         }
-        let isTalkHeldNow = talkModifiersDown && !talkHeldBackByDictation
+        let isTalkHeldNow = talkModifiersDown && !talkHeldBackByDictation && !talkHeldBackByKey
         var events: [CompanionShortcutEvent] = []
         if isTalkHeldNow != isTalkHeld {
             isTalkHeld = isTalkHeldNow
@@ -218,7 +247,7 @@ struct CompanionShortcutRecognizer {
             let wasTap = time - tapStartedAt <= Self.tapMaxHoldSeconds && !keyWasPressedDuringControlTap && previousCompanionFlags == [.control]
             if wasTap, let lastTapCompletedAt = lastControlTapCompletedAt, time - lastTapCompletedAt <= Self.doubleTapWindowSeconds {
                 lastControlTapCompletedAt = nil
-                events.append(.textComposerRequested)
+                if controlDoubleTapOpensComposer { events.append(.textComposerRequested) }
             } else {
                 lastControlTapCompletedAt = wasTap ? time : nil
             }
@@ -230,6 +259,15 @@ struct CompanionShortcutRecognizer {
         previousCompanionFlags = companionFlags
         previousTrackedFlags = trackedFlags
         return events
+    }
+
+    /// Whether the talk keys are down in `flags` (the companion's reading of the modifiers).
+    static func talkModifiersAreDown(_ shortcut: TalkShortcut, in flags: NSEvent.ModifierFlags) -> Bool {
+        let keys = shortcut.modifiers
+        guard flags.contains(keys) else { return false }
+        if shortcut.allowsOtherModifiers { return true }
+        let others = NSEvent.ModifierFlags([.control, .option, .shift, .command]).subtracting(keys)
+        return flags.isDisjoint(with: others)
     }
 
     /// Whether this flagsChanged event moved the dictation key, and to where: nil when it was
@@ -273,7 +311,12 @@ struct CompanionShortcutRecognizer {
     }
 
     mutating func reset() {
+        let talkShortcut = talkShortcut
+        let controlDoubleTapOpensComposer = controlDoubleTapOpensComposer
         self = CompanionShortcutRecognizer(dictationKey: dictationKey)
+        self.talkShortcut = talkShortcut
+        self.talkHeldBackByKey = false
+        self.controlDoubleTapOpensComposer = controlDoubleTapOpensComposer
     }
 }
 
