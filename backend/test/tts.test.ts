@@ -51,6 +51,28 @@ describe("elevenLabsCharsRemaining", () => {
     log.mockRestore();
   });
 
+  it("answers at once from an out-of-date remainder and refreshes it in the background", async () => {
+    const f = stub({ character_count: 1000, character_limit: 10_000 });
+    expect(await elevenLabsCharsRemaining(env, 0)).toBe(8_500);
+    stub({ character_count: 2000, character_limit: 10_000 });
+    let resolveLookup: () => void = () => {};
+    const slow = vi.fn(async () => {
+      await new Promise<void>((resolve) => { resolveLookup = resolve; });
+      return new Response(JSON.stringify({ character_count: 2000, character_limit: 10_000 }), { headers: { "content-type": "application/json" } });
+    });
+    vi.stubGlobal("fetch", slow);
+    // Eleven minutes later the cached number is stale: it is answered without waiting for ElevenLabs...
+    expect(await elevenLabsCharsRemaining(env, 11 * 60_000)).toBe(8_500);
+    expect(slow).toHaveBeenCalledTimes(1);
+    // ...and a second piece meanwhile does not start another lookup.
+    expect(await elevenLabsCharsRemaining(env, 11 * 60_000 + 1)).toBe(8_500);
+    expect(slow).toHaveBeenCalledTimes(1);
+    resolveLookup();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(await elevenLabsCharsRemaining(env, 11 * 60_000 + 2)).toBe(7_500);
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+
   it("is 0 when the subscription lookup returns non-JSON", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("<html>oops</html>", { status: 200 })));
     expect(await elevenLabsCharsRemaining(env)).toBe(0);

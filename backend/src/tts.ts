@@ -11,7 +11,7 @@ const CACHE_MS = 10 * 60_000;
  *  for every piece, short enough that the real voice comes back within a minute once it recovers. */
 const FAILURE_CACHE_MS = 60_000;
 let cached: { at: number; remaining: number; ttl: number } | undefined;
-export function resetElevenLabsCache() { cached = undefined; }
+export function resetElevenLabsCache() { cached = undefined; refreshing = undefined; }
 const fresh = (now: number) => (cached && now - cached.at < cached.ttl ? cached.remaining : undefined);
 /** Spend from the cached remainder so accounts together cannot overspend the plan between refreshes. */
 const spendCached = (characters: number) => { if (cached) cached = { ...cached, remaining: Math.max(0, cached.remaining - characters) }; };
@@ -25,6 +25,20 @@ const base = (env: Env) => (env.ELEVENLABS_BASE_URL || "https://api.elevenlabs.i
 export async function elevenLabsCharsRemaining(env: Env, now = Date.now()): Promise<number> {
   const hit = fresh(now);
   if (hit !== undefined) return hit;
+  // An out-of-date remainder from a lookup that worked answers at once while a new lookup runs: the
+  // lookup takes about 1.2 s from the VPS, and waiting for it pushed the first piece of most answers
+  // (the first in ten minutes, while traffic is low) past the app's 2.5 s deadline. The 5 % margin
+  // covers what is spent meanwhile. Only a cold start, or a failed last lookup, waits.
+  if (cached && cached.ttl === CACHE_MS) {
+    refreshing ??= lookUpRemaining(env, now).finally(() => { refreshing = undefined; });
+    return cached.remaining;
+  }
+  return lookUpRemaining(env, now);
+}
+
+let refreshing: Promise<number> | undefined;
+
+async function lookUpRemaining(env: Env, now: number): Promise<number> {
   const failed = (why: string) => {
     console.error(`tts: ElevenLabs subscription lookup failed (${why}); speaking with the Mac voice for the next minute`);
     remember(now, 0, FAILURE_CACHE_MS);
