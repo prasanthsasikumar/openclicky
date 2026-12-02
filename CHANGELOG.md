@@ -23,6 +23,7 @@ downloads table. Under a platform heading, don't start bullets with "Windows:" a
 - **VoiceOver reads the answers.** While VoiceOver is on, Clicky's answers and notices go to VoiceOver, in your own VoiceOver voice and speed, instead of a second voice talking over it (fast voice still answers in its own voice), and the pointer tells VoiceOver what it landed on ("pointing at save button"). Tapping ⌃ twice opens no text box while VoiceOver is on, since a ⌃ tap is how VoiceOver is silenced. Settings → General → VoiceOver reads answers.
 - **Quicker answers on your ChatGPT plan.** Codex now answers with Clicky's own instructions in place of its coding-agent prompt, rather than on top of it: about 3,500 fewer tokens for every question. Thanks to u/cmon_io.
 - **Pick your own dictation key.** Settings → Dictation → Dictation key → *Record a key…*: press any F-key, Home/End-style key, Left ⌥ or Right ⇧ and hold it to dictate, for keyboards whose fn key never reaches the Mac (many external ones keep it to themselves). While it is the dictation key, that key does nothing else.
+- **Only one OpenClicky runs at a time.** Opening it again while it is already running brings the running one forward instead of starting a second copy that spoke every answer twice. macOS also no longer quits it for having no window open.
 
 ### Windows
 
