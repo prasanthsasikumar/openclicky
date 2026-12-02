@@ -950,5 +950,7 @@
   "Classic": "کلاسک",
   "Pixel": "پکسل",
   "Coral": "مرجانی",
-  "Mist": "دھند"
+  "Mist": "دھند",
+  "Model": "ماڈل",
+  "Any OpenRouter model that can see images, e.g. openai/gpt-4.1-mini. Leave empty for the default.": "OpenRouter کا کوئی بھی ماڈل جو تصویریں دیکھ سکے، مثلاً openai/gpt-4.1-mini۔ ڈیفالٹ کے لیے خالی چھوڑ دیں۔"
 }

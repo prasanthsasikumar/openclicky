@@ -18,9 +18,7 @@ public static class AnswerProviderFactory
                                                         Func<Task<string?>>? locateCodex = null,
                                                         CancellationToken cancellationToken = default)
     {
-        var model = modelOverrides.TryGetValue(source.Id(), out var overriddenModel) && !string.IsNullOrEmpty(overriddenModel)
-            ? overriddenModel
-            : source.DefaultModel();
+        var model = AnswerModelOverrides.Model(source, modelOverrides) ?? source.DefaultModel();
         switch (source)
         {
             case AnswerSource.OpenAI or AnswerSource.OpenRouter or AnswerSource.Groq or AnswerSource.Mistral or AnswerSource.Xai or AnswerSource.OpenCode:

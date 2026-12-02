@@ -17,8 +17,13 @@ downloads table. Under a platform heading, don't start bullets with "Windows:" a
 
 ## Unreleased
 
+### Mac
+
+- **Choose any OpenRouter model.** Settings → Keys → OpenRouter → *Model*: type any OpenRouter model that can see the screen, or leave it empty for the default.
+
 ### Windows
 
+- **Choose any OpenRouter model.** Settings → Keys → OpenRouter → *Model*: type any OpenRouter model that can see the screen, or leave it empty for the default.
 - **Answers with your OpenCode Zen key.** Paste a key from [opencode.ai/zen](https://opencode.ai/zen) in Settings → Account → Your keys and Clicky answers through Zen, straight from your PC. It asks Kimi K3, which can see your screen; set another Zen model under `answerModels` → `openCode` in `%USERPROFILE%\.openclicky\shell.json`, as long as it reads images. Dictation clean-up on that key uses the quicker GLM 5.3 Flash.
 - **Hands-free hears the rest of your sentence.** If you paused and then went on talking, the reply to the first half could block the reply to the rest, so Clicky answered only part of what you said. A reply that is still on its way is now dropped the moment you speak again.
 
