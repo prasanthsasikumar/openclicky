@@ -4,6 +4,8 @@
 <dict>
 	<key>LSUIElement</key>
 	<true/>
+	<key>NSSupportsAutomaticTermination</key>
+	<false/>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>OpenClicky shows what Music or Spotify is playing on the island and lets you pause or skip.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
