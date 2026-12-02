@@ -97,7 +97,7 @@ public sealed class AnswerKeyTakePolisherTests
     [Fact]
     public void EveryKeyedAnswerSourceButTheBigTwoCanPolish()
     {
-        foreach (var source in new[] { AnswerSource.OpenRouter, AnswerSource.Gemini, AnswerSource.Groq, AnswerSource.Mistral, AnswerSource.Xai })
+        foreach (var source in new[] { AnswerSource.OpenRouter, AnswerSource.Gemini, AnswerSource.Groq, AnswerSource.Mistral, AnswerSource.Xai, AnswerSource.OpenCode })
         {
             var credentials = source switch
             {
@@ -105,10 +105,19 @@ public sealed class AnswerKeyTakePolisherTests
                 AnswerSource.Gemini => new ProviderCredentials(null, null, null, geminiKey: "k"),
                 AnswerSource.Groq => new ProviderCredentials(null, null, null, groqKey: "k"),
                 AnswerSource.Mistral => new ProviderCredentials(null, null, null, mistralKey: "k"),
-                _ => new ProviderCredentials(null, null, null, xaiKey: "k"),
+                AnswerSource.Xai => new ProviderCredentials(null, null, null, xaiKey: "k"),
+                _ => new ProviderCredentials(null, null, null, openCodeKey: "k"),
             };
             Assert.Equal(source, AnswerKeyTakePolisher.FirstAvailable(credentials)?.Source);
         }
+    }
+
+    [Fact]
+    public void AnOpenCodeZenKeyPolishesLast()
+    {
+        Assert.Equal(AnswerSource.OpenCode, AnswerKeyTakePolisher.SourcesInOrder[^1]);
+        var credentials = new ProviderCredentials(null, null, null, xaiKey: "x", openCodeKey: "z");
+        Assert.Equal(AnswerSource.Xai, AnswerKeyTakePolisher.FirstAvailable(credentials)?.Source);
     }
 
     [Fact]
@@ -119,6 +128,7 @@ public sealed class AnswerKeyTakePolisherTests
     {
         Assert.Equal("openai/gpt-4.1-mini", AnswerKeyTakePolisher.PolishModel(AnswerSource.OpenRouter));
         Assert.Equal("mistral-small-latest", AnswerKeyTakePolisher.PolishModel(AnswerSource.Mistral));
+        Assert.Equal("glm-5.3-flash", AnswerKeyTakePolisher.PolishModel(AnswerSource.OpenCode));
         Assert.Null(AnswerKeyTakePolisher.PolishModel(AnswerSource.Groq));
     }
 

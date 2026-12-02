@@ -15,6 +15,12 @@ release page shows each platform under its own heading once that platform's file
 (`scripts/update-release-page.sh`, run by the Windows and Linux release workflows), followed by a
 downloads table. Under a platform heading, don't start bullets with "Windows:" again.
 
+## Unreleased
+
+### Windows
+
+- **Answers with your OpenCode Zen key.** Paste a key from [opencode.ai/zen](https://opencode.ai/zen) in Settings → Account → Your keys and Clicky answers through Zen, straight from your PC. It asks Kimi K3, which can see your screen; set another Zen model under `answerModels` → `openCode` in `%USERPROFILE%\.openclicky\shell.json`, as long as it reads images. Dictation clean-up on that key uses the quicker GLM 5.3 Flash.
+
 ## 0.13.2
 
 ### Mac

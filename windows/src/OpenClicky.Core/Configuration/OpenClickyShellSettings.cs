@@ -61,6 +61,8 @@ public sealed class OpenClickyShellSettings
     [JsonPropertyName("groqApiKey")] public string? GroqApiKey { get; set; }
     [JsonPropertyName("mistralApiKey")] public string? MistralApiKey { get; set; }
     [JsonPropertyName("xaiApiKey")] public string? XaiApiKey { get; set; }
+    /// <summary>OpenCode Zen (opencode.ai/zen).</summary>
+    [JsonPropertyName("openCodeApiKey")] public string? OpenCodeApiKey { get; set; }
 
     /// <summary>Models on this PC or the person's own server, through their OpenAI-compatible API: Ollama
     /// ("http://localhost:11434"), LM Studio ("http://localhost:1234"), and any other endpoint (vLLM, llama.cpp,

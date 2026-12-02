@@ -149,7 +149,7 @@ public static class WordsPageSentences
 /// <summary>A provider a key can be saved for (Keys & Account): where it lives in shell.json and how its row reads.</summary>
 public enum ProviderKey
 {
-    OpenAI, Anthropic, OpenRouter, Gemini, Groq, Mistral, Xai, Sarvam, ElevenLabs, GoogleCloud, AmazonPolly, Spotify,
+    OpenAI, Anthropic, OpenRouter, Gemini, Groq, Mistral, Xai, OpenCode, Sarvam, ElevenLabs, GoogleCloud, AmazonPolly, Spotify,
 }
 
 public static class ProviderKeys
@@ -165,6 +165,7 @@ public static class ProviderKeys
         ProviderKey.Groq => "Groq",
         ProviderKey.Mistral => "Mistral",
         ProviderKey.Xai => "xAI (Grok)",
+        ProviderKey.OpenCode => "OpenCode Zen",
         ProviderKey.Sarvam => "Sarvam",
         ProviderKey.ElevenLabs => "ElevenLabs",
         ProviderKey.GoogleCloud => L.T("Google Cloud voice"),
@@ -181,6 +182,7 @@ public static class ProviderKeys
         ProviderKey.Groq => L.T("Very fast answers on open models."),
         ProviderKey.Mistral => L.T("Mistral’s own models."),
         ProviderKey.Xai => L.T("Grok, from xAI."),
+        ProviderKey.OpenCode => L.T("Your OpenCode Zen key: Kimi, GLM, DeepSeek and more. From opencode.ai/zen."),
         ProviderKey.Sarvam => L.T("Speaks answers in a natural voice (Bulbul), and the Sarvam dictation engine for Indian languages."),
         ProviderKey.ElevenLabs => L.T("Speaks answers in ElevenLabs’ voice, on your own ElevenLabs account."),
         ProviderKey.GoogleCloud => L.T("Speaks answers. A Google Cloud API key with the Text-to-Speech API switched on; an AI Studio key won’t do."),
@@ -197,6 +199,7 @@ public static class ProviderKeys
         ProviderKey.Groq => "gsk_…",
         ProviderKey.Mistral => L.T("Mistral key"),
         ProviderKey.Xai => "xai-…",
+        ProviderKey.OpenCode => "sk-…",
         ProviderKey.Sarvam => L.T("Sarvam key"),
         ProviderKey.ElevenLabs => "sk_…",
         ProviderKey.GoogleCloud => "AIza…",
@@ -213,6 +216,7 @@ public static class ProviderKeys
         ProviderKey.Groq => shell.GroqApiKey,
         ProviderKey.Mistral => shell.MistralApiKey,
         ProviderKey.Xai => shell.XaiApiKey,
+        ProviderKey.OpenCode => shell.OpenCodeApiKey,
         ProviderKey.Sarvam => shell.SarvamKey,
         ProviderKey.ElevenLabs => shell.ElevenLabsApiKey,
         ProviderKey.GoogleCloud => shell.GoogleCloudApiKey,
@@ -231,6 +235,7 @@ public static class ProviderKeys
             case ProviderKey.Groq: shell.GroqApiKey = key; break;
             case ProviderKey.Mistral: shell.MistralApiKey = key; break;
             case ProviderKey.Xai: shell.XaiApiKey = key; break;
+            case ProviderKey.OpenCode: shell.OpenCodeApiKey = key; break;
             case ProviderKey.Sarvam: shell.SarvamKey = key; break;
             case ProviderKey.ElevenLabs: shell.ElevenLabsApiKey = key; break;
             case ProviderKey.GoogleCloud: shell.GoogleCloudApiKey = key; break;
@@ -259,6 +264,7 @@ public static class ProviderKeys
         ProviderKey.Groq => Providers.AnswerSource.Groq,
         ProviderKey.Mistral => Providers.AnswerSource.Mistral,
         ProviderKey.Xai => Providers.AnswerSource.Xai,
+        ProviderKey.OpenCode => Providers.AnswerSource.OpenCode,
         _ => null,
     };
 

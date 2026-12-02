@@ -224,7 +224,7 @@ public sealed class SettingsCatalog
             Item("clicky.answerYesNoFirst", "Yes or no first", "A yes-or-no question gets yes or no first, then why. Clicky also turns this on when you ask it to.",
                 ["yes", "no", "first", "straight", "direct", "answer", "style", "remember"]),
             Item("clicky.answerSource", L.T("Answers come from"), L.T("Automatic uses your own keys first, then plans you switched on, then the free credits."),
-                ["provider", "model", "openai", "anthropic", "claude", "openrouter", "gemini", "groq", "mistral", "grok", "codex", "subscription", "plan", "answers"]),
+                ["provider", "model", "openai", "anthropic", "claude", "openrouter", "gemini", "groq", "mistral", "grok", "opencode", "codex", "subscription", "plan", "answers"]),
             Item("clicky.model", L.T("Claude model"), L.T("When Claude answers: Sonnet is quicker, Opus thinks harder."),
                 ["model", "claude", "sonnet", "opus", "smarter", "quicker"]),
             Item("clicky.pointerColor", L.T("Pointer colour"), L.T("The colour it flies and glows in."),
@@ -522,7 +522,7 @@ public sealed class SettingsCatalog
             Title = L.T("Your keys"), Detail = L.T("Keys from AI providers (they answer, clean up and speak) and voice services."),
             Keywords = ["api key", "byok", "own key", "provider", "add key", "openai", "openaiApiKey", "anthropic", "claude",
                         "anthropicApiKey", "openrouter", "llama", "deepseek", "gemini", "google", "ai studio", "groq",
-                        "mistral", "xai", "grok", "sarvam", "saaras", "elevenlabs", "polly", "google cloud", "voice", "test"],
+                        "mistral", "xai", "grok", "opencode", "zen", "kimi", "sarvam", "saaras", "elevenlabs", "polly", "google cloud", "voice", "test"],
         },
         new()
         {

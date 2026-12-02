@@ -300,7 +300,7 @@ public sealed class OpenAIChatAnswerProvider(AnswerSource source, string apiKey,
     /// OpenAI's reasoning models (gpt-5…, o1/o3/o4…) refuse `max_tokens` and want
     /// `max_completion_tokens`, which OpenAI's other current models accept too; so every request to
     /// OpenAI itself sends `max_completion_tokens`. The compatible services (Groq, Mistral, xAI,
-    /// OpenRouter) are sent the classic `max_tokens`, which all of them take.
+    /// OpenRouter, OpenCode Zen) are sent the classic `max_tokens`, which all of them take.
     /// Note: on a reasoning model the limit also covers its hidden reasoning, so a small limit can
     /// leave no room for the visible answer.
     /// </summary>
