@@ -70,6 +70,12 @@ public interface IRealtimeWireDialect
     /// (so the screen goes up when speech starts instead of when the utterance is committed).</summary>
     bool RespondsWithoutRequest { get; }
 
+    /// <summary>Hands-free: the vendor cancels the reply it is making the moment the person speaks, so a
+    /// `response.cancel` from here would find nothing ("Cancellation failed: no active response found").
+    /// OpenAI does, because the session asks for `interrupt_response`. Gemini interrupts too, but its
+    /// dialect needs the cancel to drop the rest of that turn's calls.</summary>
+    bool CancelsItsOwnReplyWhenThePersonSpeaks { get; }
+
     /// <summary>A connection is replaced before this age, ahead of the vendor's own cap.</summary>
     TimeSpan MaximumConnectionAge { get; }
 
@@ -86,6 +92,7 @@ public sealed class OpenAIWireDialect : IRealtimeWireDialect
     public string ProviderName => "OpenAI";
     public bool ClientSpeaksFirst => false;
     public bool RespondsWithoutRequest => false;
+    public bool CancelsItsOwnReplyWhenThePersonSpeaks => true;
     /// <summary>OpenAI cuts a session at 60 minutes.</summary>
     public TimeSpan MaximumConnectionAge => TimeSpan.FromMinutes(50);
     public IReadOnlyList<JsonObject> Outgoing(JsonObject clientEvent) => [clientEvent];
@@ -107,6 +114,7 @@ public sealed class GeminiLiveDialect(int sampleRate, string? resumptionHandle, 
     public string ProviderName => "Gemini";
     public bool ClientSpeaksFirst => true;
     public bool RespondsWithoutRequest => true;
+    public bool CancelsItsOwnReplyWhenThePersonSpeaks => false;
     /// <summary>Gemini closes a connection after about ten minutes (it says so with `goAway` first);
     /// the session itself carries on through the resumption handle.</summary>
     public TimeSpan MaximumConnectionAge => TimeSpan.FromMinutes(9);
