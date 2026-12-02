@@ -109,12 +109,23 @@ enum VoiceOverAnnouncer {
     static func announce(_ text: String, priority: NSAccessibilityPriorityLevel = .high) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        // Announcements are posted for the app; an accessory app has no main window to post them on.
-        let element: Any = NSApp.mainWindow ?? NSApp as Any
-        NSAccessibility.post(element: element, notification: .announcementRequested, userInfo: [
-            .announcement: trimmed,
-            .priority: priority.rawValue,
-        ])
+        // VoiceOver only speaks an app's announcements once it has seen one of that app's windows
+        // appear while VoiceOver was running; OpenClicky's own windows (the pointer overlay, the
+        // island) were all up before VoiceOver started, so every answer was dropped. The anchor
+        // (below) is that window. Found by recording VoiceOver through the Mac's mic, 2026-12-02.
+        let anchor = VoiceOverAnnouncementAnchor.shared
+        let post = {
+            NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [
+                .announcement: trimmed,
+                .priority: priority.rawValue,
+            ])
+        }
+        anchor.show()
+        // VoiceOver needs a moment to notice the window before it takes announcements; every piece
+        // waits for the same moment, so they still go out in order.
+        let wait = anchor.secondsUntilReady
+        if wait <= 0 { post() } else { DispatchQueue.main.asyncAfter(deadline: .now() + wait) { post() } }
+        AppLog.append("voiceover: announcing \(trimmed.count) chars (\(priority == .high ? "high" : "medium"))")
     }
 
     /// Roughly how long VoiceOver takes to say `text`, so whatever waits on an answer being said
@@ -159,5 +170,69 @@ final class VoiceOverAnswerVoice {
         VoiceOverAnnouncer.announce(text, priority: piecesSaid == 0 ? .high : .medium)
         piecesSaid += 1
         try await Task.sleep(nanoseconds: UInt64(VoiceOverAnnouncer.estimatedSpeakingSeconds(for: text) * 1_000_000_000))
+    }
+}
+
+/// The tiny window VoiceOver needs before it speaks OpenClicky's announcements: VoiceOver ignores
+/// an app's announcements until it has seen one of its windows appear while VoiceOver runs (a
+/// window that was already up when VoiceOver started doesn't count; one marked "not an
+/// accessibility element" doesn't either). 2×2 px, black at 2 % opacity, at the top centre of the
+/// screen with the notch, never taking clicks or focus, named "OpenClicky" so VoiceOver says that
+/// once when it appears. Shown a few seconds after VoiceOver starts, hidden when it stops.
+@MainActor
+final class VoiceOverAnnouncementAnchor {
+    static let shared = VoiceOverAnnouncementAnchor()
+    private(set) var window: NSPanel?
+    private var shownAt: Date?
+    private var pendingShow: DispatchWorkItem?
+
+    /// How long until VoiceOver has noticed the window (0 once it has, or when it isn't shown).
+    var secondsUntilReady: TimeInterval {
+        guard let shownAt else { return 0 }
+        return max(0, 1.0 - Date().timeIntervalSince(shownAt))
+    }
+
+    /// VoiceOver started (`justStarted`) or was already running when the app launched.
+    func voiceOverIsRunning(_ running: Bool, justStarted: Bool) {
+        pendingShow?.cancel()
+        pendingShow = nil
+        guard running else { hide(); return }
+        hide()
+        guard justStarted else { show(); return }
+        // Let VoiceOver finish starting, or it misses the window appearing.
+        let work = DispatchWorkItem { [weak self] in self?.show() }
+        pendingShow = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3, execute: work)
+    }
+
+    func show() {
+        if window?.isVisible == true { return }
+        let screen = NSScreen.screens.first { $0.safeAreaInsets.top > 0 } ?? NSScreen.main ?? NSScreen.screens.first
+        guard let frame = screen?.frame else { return }
+        let panel = NSPanel(contentRect: NSRect(x: frame.midX - 1, y: frame.maxY - 4, width: 2, height: 2),
+                            styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
+        panel.level = .statusBar
+        panel.backgroundColor = .black
+        panel.isOpaque = true
+        panel.hasShadow = false
+        panel.ignoresMouseEvents = true
+        panel.alphaValue = 0.02
+        panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
+        panel.isReleasedWhenClosed = false
+        // Named, with a plain window role: VoiceOver says "OpenClicky, window" when it appears
+        // instead of "system has new system dialog".
+        panel.setAccessibilityTitle("OpenClicky")
+        panel.setAccessibilityLabel("OpenClicky")
+        panel.setAccessibilityRole(.window)
+        panel.setAccessibilitySubrole(.floatingWindow)
+        panel.orderFrontRegardless()
+        window = panel
+        shownAt = Date()
+    }
+
+    func hide() {
+        window?.orderOut(nil)
+        window = nil
+        shownAt = nil
     }
 }
