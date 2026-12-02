@@ -146,7 +146,7 @@ public class SpeechVoicesTests
     /// <summary>The account's free voice (/tts, relayed to ElevenLabs) and an own ElevenLabs key ask for the
     /// same model and settings, from one body builder.</summary>
     [Fact]
-    public void TheFreeVoiceAndAnOwnElevenLabsKeySendTheSameBody()
+    public void AnOwnElevenLabsKeySendsFlashWithTheseSettings()
     {
         var body = JsonNode.Parse(CloudVoiceRequests.ElevenLabsSpeechBody("hi"))!.AsObject();
         Assert.Equal("hi", (string?)body["text"]);
