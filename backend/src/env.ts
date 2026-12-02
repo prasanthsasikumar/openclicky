@@ -39,6 +39,8 @@ export type Env = {
   ELEVENLABS_API_KEY?: string;
   ELEVENLABS_VOICE_ID?: string;
   ELEVENLABS_BASE_URL?: string;
+  /** Characters the free voice may speak on ElevenLabs per UTC day, all accounts together (default 1,000,000). */
+  ELEVENLABS_DAILY_CHARS?: string;
   OPENAI_TTS_MODEL?: string;
   OPENAI_TTS_VOICE?: string;
   /** `GET /music/search` (the app's play_music lookup): a Spotify app's client credentials. Without them the route answers 503. */
@@ -72,7 +74,6 @@ export type Env = {
   ACCOUNT_DAILY_USD?: string;
   GLOBAL_MONTHLY_BUDGET_USD?: string;
   ACCOUNT_MONTHLY_TTS_CHARS?: string;
-  TTS_GLOBAL_MARGIN?: string;
   MAX_ACCOUNTS?: string;
   /** "true" opens self-serve sign-up; anything else keeps it closed (existing accounts still work). */
   ACCOUNTS_OPEN?: string;

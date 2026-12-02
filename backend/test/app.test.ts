@@ -405,17 +405,15 @@ describe("app", () => {
       const urls: string[] = [];
       vi.stubGlobal("fetch", vi.fn(async (url: any) => {
         urls.push(String(url));
-        return String(url).includes("/v1/user/subscription")
-          ? new Response(JSON.stringify({ character_count: 0, character_limit: 1_000_000 }))
-          : new Response(new Uint8Array([1]), { headers: { "content-type": "audio/mpeg" } });
+        return new Response(new Uint8Array([1]), { headers: { "content-type": "audio/mpeg" } });
       }));
       const tenv = { ...grantEnv, ELEVENLABS_API_KEY: "xi", ELEVENLABS_BASE_URL: "http://eleven.test", OPENAI_BASE_URL: "http://openai.test/v1", BYOK_OPENAI_BASE_URL: "http://openai.test/v1" };
       try {
         const token = await jwt();
         const grant = await billed.request("/tts", json({ text: "Click Battery." }, token), tenv);
         expect(grant.status).toBe(200);
-        expect(urls.some((u) => u.includes("/v1/user/subscription"))).toBe(true);
-        expect(urls.some((u) => u.startsWith("http://eleven.test/v1/text-to-speech"))).toBe(true);
+        expect(urls).toHaveLength(1);
+        expect(urls[0].startsWith("http://eleven.test/v1/text-to-speech")).toBe(true);
 
         urls.length = 0;
         const own = await billed.request("/tts", { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json", "x-openclicky-openai-key": "sk-own" }, body: JSON.stringify({ text: "Click Battery." }) }, tenv);
