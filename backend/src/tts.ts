@@ -89,8 +89,9 @@ export async function speakOnGrant(c: Context, ledger: SpendLedger): Promise<Res
   return (await speakWithOpenAI(env, text)) ?? c.json({ error: "tts_budget" }, 402);
 }
 
-/** Reply languages ElevenLabs' multilingual model does not speak; Flash reads them, as it always has. */
-const FLASH_ONLY_LANGUAGES = new Set(["te", "bn", "mr", "kn", "ml"]);
+/** Reply languages ElevenLabs' multilingual model does not speak; Flash reads them, as it always has.
+ *  Urdu is offered on Windows. */
+const FLASH_ONLY_LANGUAGES = new Set(["te", "bn", "mr", "kn", "ml", "ur"]);
 
 /** The model for the free voice: the more natural multilingual one (about 0.2 s slower to a whole
  *  piece, twice the credits; the grant covers it), Flash where only Flash will do. A missing or

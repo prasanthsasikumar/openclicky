@@ -243,7 +243,7 @@ describe("the free voice's chosen voice and model", () => {
   });
 
   it("picks Flash only for the languages the multilingual model does not speak", () => {
-    for (const code of ["te", "bn", "mr", "kn", "ml"]) expect(accountSpeechModel(code)).toBe("eleven_flash_v2_5");
+    for (const code of ["te", "bn", "mr", "kn", "ml", "ur"]) expect(accountSpeechModel(code)).toBe("eleven_flash_v2_5");
     for (const code of ["en", "hi", "ta", "zh", undefined, "xx", 7]) expect(accountSpeechModel(code)).toBe("eleven_multilingual_v2");
   });
 });

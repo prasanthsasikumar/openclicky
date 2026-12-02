@@ -260,6 +260,14 @@ describe("app", () => {
     await el.arrayBuffer();
     expect(seen.at(-1)!.url).toBe("/v1/text-to-speech/voice1");
     expect(seen.at(-1)!.body.text).toBe("hi");
+    // The free-voice gallery's choice and language reach a backend without a ledger (local or self-hosted) too.
+    const elevenLabs = { ELEVENLABS_API_KEY: "xi-key", ELEVENLABS_VOICE_ID: "voice1", ELEVENLABS_BASE_URL: upstreamUrl };
+    await (await call("/tts", json({ text: "hi", voice_id: "JBFqnCBsd6RMkjVDRZzb", language: "en" }, token), elevenLabs)).arrayBuffer();
+    expect(seen.at(-1)!.url).toBe("/v1/text-to-speech/JBFqnCBsd6RMkjVDRZzb");
+    expect(seen.at(-1)!.body.model_id).toBe("eleven_multilingual_v2");
+    await (await call("/tts", json({ text: "hi", voice_id: "not-on-list", language: "ml" }, token), elevenLabs)).arrayBuffer();
+    expect(seen.at(-1)!.url).toBe("/v1/text-to-speech/voice1");
+    expect(seen.at(-1)!.body.model_id).toBe("eleven_flash_v2_5");
     expect((await call("/tts", json({}, token))).status).toBe(400);
 
     expect((await call("/transcribe-token", { method: "POST", headers: { authorization: `Bearer ${token}` } })).status).toBe(501);
