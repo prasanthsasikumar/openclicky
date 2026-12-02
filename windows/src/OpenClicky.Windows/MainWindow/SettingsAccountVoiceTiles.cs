@@ -103,6 +103,7 @@ internal static class AccountVoiceTiles
             Template = Ui.TransparentButtonTemplate(),
             Padding = new Thickness(0),
             Margin = new Thickness(0, 0, 8, 8),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
             ToolTip = $"{voice.Name}, {voice.Trait}",
         };
