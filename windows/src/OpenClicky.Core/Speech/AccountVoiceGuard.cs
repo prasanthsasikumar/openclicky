@@ -21,8 +21,9 @@ namespace OpenClicky.Core.Speech;
 /// <summary>How long an account piece may take before the local voice speaks instead.</summary>
 public static class AccountVoiceDeadline
 {
-    /// <summary>The first piece is what the person waits for in silence after "thinking…".</summary>
-    public static readonly TimeSpan FirstPiece = TimeSpan.FromSeconds(2.5);
+    /// <summary>The first piece is what the person waits for in silence after "thinking…". Fetched whole, it
+    /// takes about 2 s from India to the US server (measured 2026-12-03); 2.5 s was too close.</summary>
+    public static readonly TimeSpan FirstPiece = TimeSpan.FromSeconds(4);
     /// <summary>Later pieces are fetched while earlier ones play, so they have room before anyone hears a gap.</summary>
     public static readonly TimeSpan LaterPiece = TimeSpan.FromSeconds(6);
 

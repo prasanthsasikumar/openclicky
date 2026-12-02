@@ -21,6 +21,7 @@ downloads table. Under a platform heading, don't start bullets with "Windows:" a
 
 - **Pick the free voice.** Settings → Clicky → Voice now shows 16 free voices as tiles, each with a short sample: tap one to hear it, and answers use it from the next question. Picking one also makes the free voice the one that speaks.
 - **A more natural free voice, and more of it.** The free voice now uses ElevenLabs' more natural model (Flash still reads Telugu, Bengali, Marathi, Kannada and Malayalam), and it lasts longer: 500,000 characters a month for an account and 60,000 before a guest confirms their email.
+- **The free voice speaks instead of handing over to the local voice.** The server no longer checks the ElevenLabs plan before each answer, and the app now waits up to 4 seconds (was 2.5) for the first sentence. Before, an answer often started in the free voice's place with Kokoro or the system voice.
 
 ## 0.14.1
 

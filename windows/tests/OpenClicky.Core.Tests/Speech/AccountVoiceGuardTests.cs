@@ -59,6 +59,15 @@ public class AnswerVoiceSessionTests
         Assert.Equal(0, harness.TroubledAnswers);
     }
 
+    /// <summary>A whole first piece takes about 2 s from India to the US server even when the server is quick
+    /// (measured 2026-12-03), so 2.5 s sent most answers to the local voice; 4 s leaves room.</summary>
+    [Fact]
+    public void TheFirstPieceHasFourSecondsAndLaterPiecesSix()
+    {
+        Assert.Equal(TimeSpan.FromSeconds(4), AccountVoiceDeadline.For(0));
+        Assert.Equal(TimeSpan.FromSeconds(6), AccountVoiceDeadline.For(1));
+    }
+
     /// <summary>The first piece is the silence after "thinking…": past its deadline the local voice speaks it.</summary>
     [Fact]
     public async Task ALateFirstPieceIsSpokenByTheLocalVoiceAndSoIsTheRest()

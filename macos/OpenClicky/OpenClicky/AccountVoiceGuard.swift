@@ -15,8 +15,9 @@ import Foundation
 
 /// How long an account piece may take before the local voice speaks instead.
 enum AccountVoiceDeadline {
-    /// The first piece is what the person waits for in silence after "thinking…".
-    static let firstPieceSeconds: TimeInterval = 2.5
+    /// The first piece is what the person waits for in silence after "thinking…". Fetched whole, it
+    /// takes about 2 s from India to the US server (measured 2026-12-03); 2.5 s was too close.
+    static let firstPieceSeconds: TimeInterval = 4
     /// Later pieces are fetched while earlier ones play, so they have room before anyone hears a gap.
     static let laterPieceSeconds: TimeInterval = 6
 
