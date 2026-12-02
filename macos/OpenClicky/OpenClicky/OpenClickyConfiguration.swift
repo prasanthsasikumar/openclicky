@@ -89,6 +89,9 @@ struct OpenClickyShellSettings: Codable {
     var spotifyCredentials: String? = nil
     /// The Kokoro speaker picked in Settings (its id in the model); nil → the language's default.
     var kokoroSpeaker: Int? = nil
+    /// The free voice picked in Settings' gallery (an ElevenLabs voice id from AccountVoices); nil
+    /// or a voice no longer on the list → the default.
+    var accountVoiceID: String? = nil
     /// The Mac voice picked in Settings (an AVSpeechSynthesisVoice identifier); nil → the best one
     /// installed for the reply language.
     var macVoiceIdentifier: String? = nil
@@ -144,6 +147,7 @@ extension OpenClickyShellSettings {
         emailApp = try container.decodeIfPresent(String.self, forKey: .emailApp)
         spotifyCredentials = try container.decodeIfPresent(String.self, forKey: .spotifyCredentials)
         kokoroSpeaker = try container.decodeIfPresent(Int.self, forKey: .kokoroSpeaker)
+        accountVoiceID = try container.decodeIfPresent(String.self, forKey: .accountVoiceID)
         refreshToken = try container.decodeIfPresent(String.self, forKey: .refreshToken)
         tokenExpiresAt = try container.decodeIfPresent(Double.self, forKey: .tokenExpiresAt)
         accountEmail = try container.decodeIfPresent(String.self, forKey: .accountEmail)

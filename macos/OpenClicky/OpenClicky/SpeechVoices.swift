@@ -229,6 +229,12 @@ enum CloudVoiceRequests {
         ])
     }
 
+    /// The free voice's /tts body: the text, the gallery voice and the reply language. The backend
+    /// picks the model from the language and refuses a voice off its list.
+    static func accountSpeechBody(text: String, voiceID: String, languageCode: String) throws -> Data {
+        try JSONSerialization.data(withJSONObject: ["text": text, "voice_id": voiceID, "language": languageCode])
+    }
+
     // MARK: Google Cloud Text-to-Speech
 
     /// The region each reply language is spoken in, and a Neural2 voice where one is chosen; other
