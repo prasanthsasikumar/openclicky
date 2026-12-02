@@ -113,6 +113,9 @@ struct CompanionShortcutRecognizer {
     /// Without per-key device bits (synthetic events), whether the dictation key's modifier was
     /// already down from its other-side twin when the key went down.
     private var twinModifierWasDownAtPress = false
+    /// Whether a recorded non-modifier dictation key (F13) is physically down: its autorepeat key
+    /// downs arrive while it is held.
+    private var nonModifierKeyIsDown = false
 
     init(dictationKey: DictationHotkey = .fn) {
         self.dictationKey = dictationKey
@@ -125,7 +128,18 @@ struct CompanionShortcutRecognizer {
         modifierFlags rawModifierFlags: NSEvent.ModifierFlags,
         at time: TimeInterval
     ) -> [CompanionShortcutEvent] {
-        switch eventKind {
+        // A recorded dictation key that is not a modifier (F13) arrives as keyDown/keyUp: its own
+        // presses go through the same bookkeeping as a modifier's flagsChanged below; autorepeat
+        // key downs while it is held change nothing.
+        var isOwnKeyEvent = false
+        if dictationKey.isNonModifierKey, keyCode == dictationKey.keyCode, eventKind != .flagsChanged {
+            let down = eventKind == .keyDown
+            if down == nonModifierKeyIsDown { return [] }
+            nonModifierKeyIsDown = down
+            isOwnKeyEvent = true
+        }
+
+        switch isOwnKeyEvent ? .flagsChanged : eventKind {
         case .keyDown, .keyUp:
             // With control held, macOS follows each release of fn with a key down and up of the
             // Globe key's own key code. That is fn itself, not another key: counting it as one
@@ -275,6 +289,7 @@ struct CompanionShortcutRecognizer {
     /// comes up; the device bit says which one did.
     private func dictationKeyIsDown(keyCode: UInt16, rawModifierFlags: NSEvent.ModifierFlags, trackedFlags: NSEvent.ModifierFlags) -> Bool? {
         guard keyCode == dictationKey.keyCode else { return nil }
+        if dictationKey.isNonModifierKey { return nonModifierKeyIsDown }
         if let deviceBits = dictationKey.deviceBits, rawModifierFlags.rawValue & (deviceBits.own | deviceBits.twin) != 0 {
             return rawModifierFlags.rawValue & deviceBits.own != 0
         }
@@ -308,6 +323,7 @@ struct CompanionShortcutRecognizer {
         keyEventDuringDictationHold = false
         keyWentDownDuringDictationHold = false
         twinModifierWasDownAtPress = false
+        nonModifierKeyIsDown = false
     }
 
     mutating func reset() {
