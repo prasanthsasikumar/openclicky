@@ -338,7 +338,7 @@ public sealed class AnswerProviderKeyCompletion : IAnswerKeyCompletion
 
 /// <summary>
 /// Polish and edits on any other answer key the person added (OpenRouter, Gemini, Groq, Mistral,
-/// xAI), straight to that vendor. A quick model where the default answer model is a slow one: the
+/// xAI, OpenCode Zen), straight to that vendor. A quick model where the default answer model is a slow one: the
 /// clean-up gives up after `TakeFormatter.ModelTimeout`. The two plans are left out: starting
 /// their CLI alone takes longer than that.
 /// </summary>
@@ -350,13 +350,14 @@ public sealed class AnswerKeyTakePolisher(AnswerSource source, ProviderCredentia
 
     /// <summary>The keys that can polish, in the order they are tried; the fast ones first.</summary>
     public static IReadOnlyList<AnswerSource> SourcesInOrder { get; } =
-        [AnswerSource.Groq, AnswerSource.Gemini, AnswerSource.Mistral, AnswerSource.OpenRouter, AnswerSource.Xai];
+        [AnswerSource.Groq, AnswerSource.Gemini, AnswerSource.Mistral, AnswerSource.OpenRouter, AnswerSource.Xai, AnswerSource.OpenCode];
 
     /// <summary>The model asked to tidy a take, where it differs from the answer model.</summary>
     public static string? PolishModel(AnswerSource source) => source switch
     {
         AnswerSource.OpenRouter => "openai/gpt-4.1-mini",
         AnswerSource.Mistral => "mistral-small-latest",
+        AnswerSource.OpenCode => "glm-5.3-flash",
         _ => null,
     };
 

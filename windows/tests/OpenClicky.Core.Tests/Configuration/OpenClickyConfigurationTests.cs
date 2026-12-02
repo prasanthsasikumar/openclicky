@@ -233,10 +233,11 @@ public sealed class OpenClickyConfigurationTests : IDisposable
     [Fact]
     public void TheFileUsesTheMacsKeyNames()
     {
-        var settings = new OpenClickyShellSettings { OpenaiApiKey = "o", XaiApiKey = "x", UseClaudeCodePlan = true, TokenExpiresAt = 12.5 };
+        var settings = new OpenClickyShellSettings { OpenaiApiKey = "o", XaiApiKey = "x", OpenCodeApiKey = "z", UseClaudeCodePlan = true, TokenExpiresAt = 12.5 };
         var jsonObject = JsonNode.Parse(settings.Encode())!.AsObject();
         Assert.Equal("o", (string?)jsonObject["openaiApiKey"]);
         Assert.Equal("x", (string?)jsonObject["xaiApiKey"]);
+        Assert.Equal("z", (string?)jsonObject["openCodeApiKey"]);
         Assert.True((bool?)jsonObject["useClaudeCodePlan"]);
         Assert.Equal(12.5, (double?)jsonObject["tokenExpiresAt"]);
         Assert.False(jsonObject.ContainsKey("anthropicApiKey")); // null is left out, as Swift's encoder does

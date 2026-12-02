@@ -4,7 +4,7 @@
 // grounding and the tour's demo all go through `ClaudeAPI.AnalyzeImageStreamingAsync`; when
 // ProviderRouter picks one of these sources, ClaudeAPI hands the same request to an
 // `IAnswerProvider`:
-//   - OpenAI-compatible chat (OpenAIChatAnswerProvider): OpenAI, OpenRouter, Groq, Mistral, xAI
+//   - OpenAI-compatible chat (OpenAIChatAnswerProvider): OpenAI, OpenRouter, Groq, Mistral, xAI, OpenCode Zen
 //   - Google Gemini (GeminiAnswerProvider)
 //   - the Claude Code CLI on the person's Claude plan (ClaudeCodeAnswerProvider)
 //   - Codex on the person's ChatGPT plan (CodexAnswerProvider)

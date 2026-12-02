@@ -75,6 +75,19 @@ public sealed class ProviderRouteTests
         Assert.Equal(ProviderRoute.Backend, ProviderRouter.Route(ProviderCapability.Claude, new(null, null, account)));
     }
 
+    /// <summary>An OpenCode Zen key sits after the other own keys and before the self-hosted models and the plans.</summary>
+    [Fact]
+    public void AnOpenCodeZenKeyAnswersAfterTheOtherOwnKeysAndBeforeThePlans()
+    {
+        var credentials = new ProviderCredentials(null, null, "t", groqKey: "q", openCodeKey: " sk-zen ", codexPlanOn: true, ollamaUrl: "http://localhost:11434");
+        Assert.Equal([AnswerSource.Groq, AnswerSource.OpenCode, AnswerSource.Ollama, AnswerSource.CodexPlan, AnswerSource.OpenClickyAccount],
+                     credentials.AnswerSourcesInOrder);
+        Assert.Equal("sk-zen", credentials.Key(AnswerSource.OpenCode));
+        var onlyZen = new ProviderCredentials(null, null, null, openCodeKey: "sk-zen");
+        Assert.Equal(ProviderRoute.AnswerProvider(AnswerSource.OpenCode), ProviderRouter.Route(ProviderCapability.Claude, onlyZen));
+        Assert.Equal("sk-zen", ProviderCredentials.FromSettings(new OpenClicky.Core.Configuration.OpenClickyShellSettings { OpenCodeApiKey = "sk-zen" }).OpenCodeKey);
+    }
+
     [Fact]
     public void APickedSourceWinsWhenItCanAnswer()
     {
