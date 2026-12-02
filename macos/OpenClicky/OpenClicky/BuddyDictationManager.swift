@@ -20,6 +20,8 @@ enum BuddyPushToTalkShortcut {
         case none
         case pressed
         case released
+        /// Another key joined the talk keys: the hold was a shortcut; drop what was heard, quietly.
+        case cancelled
     }
 }
 

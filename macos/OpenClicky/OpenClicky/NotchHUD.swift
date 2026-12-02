@@ -1279,7 +1279,7 @@ final class NotchHUDManager {
                 guard companionManager?.dictationSettings.haptics ?? true else { return }
                 NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
             }
-            model.reduceMotionProvider = { [settings = companionManager.dictationSettings] in settings.reduceAnimation }
+            model.reduceMotionProvider = { [settings = companionManager.dictationSettings] in MotionPreference.isReduced(appSetting: settings.reduceAnimation) }
             model.setBusy(isBusy)
             model.setSpeaking(isSpeaking)
             model.setGuideStep(companionManager.guideStepUnderWay)
@@ -1402,7 +1402,7 @@ final class NotchHUDManager {
         companionManager.dictationSettings.$reduceAnimation
             .removeDuplicates()
             .sink { [weak self] reduceMotion in
-                self?.instances.forEach { $0.model.reduceMotionProvider = { reduceMotion } }
+                self?.instances.forEach { $0.model.reduceMotionProvider = { MotionPreference.isReduced(appSetting: reduceMotion) } }
             }
             .store(in: &busyCancellables)
         NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)

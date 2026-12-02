@@ -761,6 +761,29 @@ struct BlueCursorView: View {
             ?? navigationPointerPhrases.randomElement()
             ?? "right here!"
 
+        // The landing is silent to someone who can't see it: VoiceOver says what it points at.
+        // Medium priority, so it waits behind the answer VoiceOver may be saying.
+        if VoiceOverAnnouncer.isVoiceOverRunning,
+           let announcement = VoiceOverAnnouncer.pointerLandingAnnouncement(label: companionManager.detectedElementBubbleText) {
+            VoiceOverAnnouncer.announce(announcement, priority: .medium)
+        }
+
+        if MotionPreference.isReduced(appSetting: companionManager.dictationSettings.reduceAnimation) {
+            // No bounce and no letter-by-letter: the words are there at once.
+            navigationBubbleScale = 1.0
+            navigationBubbleText = pointerPhrase
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
+                guard self.buddyNavigationMode == .pointingAtTarget, self.pointingGeneration == generation else { return }
+                guard !self.companionManager.pointerStaysOnTarget else { return }
+                self.navigationBubbleOpacity = 0.0
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                    guard self.buddyNavigationMode == .pointingAtTarget, self.pointingGeneration == generation else { return }
+                    self.startFlyingBackToCursor()
+                }
+            }
+            return
+        }
+
         streamNavigationBubbleCharacter(phrase: pointerPhrase, characterIndex: 0) {
             // All characters streamed — hold for 3 seconds, then fly back (unless retargeted since)
             DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {

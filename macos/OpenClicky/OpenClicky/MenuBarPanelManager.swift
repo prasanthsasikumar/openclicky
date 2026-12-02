@@ -134,7 +134,7 @@ private struct StatusMenuHeader: View {
                 Spacer()
                 Text(statusText).font(.system(size: 13)).foregroundStyle(.secondary)
             }
-            Text("Hold ⌃⌥ to talk · hold \(dictationKey) to dictate").font(.system(size: 12)).foregroundStyle(.secondary)
+            Text("Hold \(TalkShortcut.current.keycapLabel) to talk · hold \(dictationKey) to dictate").font(.system(size: 12)).foregroundStyle(.secondary)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 6)
