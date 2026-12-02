@@ -17,6 +17,10 @@ downloads table. Under a platform heading, don't start bullets with "Windows:" a
 
 ## Unreleased
 
+### Mac
+
+- **Only one OpenClicky runs at a time.** Opening it again while it is already running brings the running one forward instead of starting a second copy that spoke every answer twice. macOS also no longer quits it for having no window open.
+
 ### Windows
 
 - **Answers with your OpenCode Zen key.** Paste a key from [opencode.ai/zen](https://opencode.ai/zen) in Settings → Account → Your keys and Clicky answers through Zen, straight from your PC. It asks Kimi K3, which can see your screen; set another Zen model under `answerModels` → `openCode` in `%USERPROFILE%\.openclicky\shell.json`, as long as it reads images. Dictation clean-up on that key uses the quicker GLM 5.3 Flash.
