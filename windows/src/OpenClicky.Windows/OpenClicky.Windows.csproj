@@ -28,6 +28,7 @@
   <ItemGroup>
     <!-- RecordedVoice: the fixed lines recorded in the answering voice (copied from the Mac bundle). -->
     <Content Include="Assets\RecordedVoice\*.mp3" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\AccountVoices\*" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\OpenClicky.ico" CopyToOutputDirectory="PreserveNewest" />
     <!-- Urdu in Nastaliq for the Urdu screens (Noto Nastaliq Urdu, SIL Open Font License: the licence ships beside it). -->
     <Content Include="Assets\Fonts\*" CopyToOutputDirectory="PreserveNewest" />
