@@ -1473,12 +1473,15 @@ final class CompanionManager: ObservableObject {
         }
         // VoiceOver can be switched on and off at any time (⌘F5): the talk keys and the ⌃ double
         // tap follow it.
+        // Already running when the app starts: VoiceOver sees the anchor appear now.
+        if isVoiceOverRunning { VoiceOverAnnouncementAnchor.shared.voiceOverIsRunning(true, justStarted: false) }
         voiceOverObservation = NSWorkspace.shared.observe(\.isVoiceOverEnabled, options: [.new]) { [weak self] _, _ in
             DispatchQueue.main.async {
                 guard let self else { return }
                 let running = VoiceOverAnnouncer.isVoiceOverRunning
                 guard running != self.isVoiceOverRunning else { return }
                 self.isVoiceOverRunning = running
+                VoiceOverAnnouncementAnchor.shared.voiceOverIsRunning(running, justStarted: running)
                 AppLog.append("voiceover: \(running ? "on" : "off")")
             }
         }
