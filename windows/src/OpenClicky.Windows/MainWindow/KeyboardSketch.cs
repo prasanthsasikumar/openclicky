@@ -54,6 +54,7 @@ internal sealed class KeyboardSketch : FrameworkElement
         DictationHotkey.LeftControl => "Left Ctrl is the bottom-left key, left of Fn and Win.",
         DictationHotkey.RightAlt => "Right Alt (AltGr on many keyboards) is the key just right of the space bar.",
         DictationHotkey.RightShift => "Right Shift is the long key above the arrows, under Enter.",
+        DictationHotkey.Custom => $"Your key: {key.KeycapLabel()}",
         _ => "Caps Lock sits on the left, above Shift.",
     };
 
@@ -115,6 +116,8 @@ internal sealed class KeyboardSketch : FrameworkElement
         DictationHotkey.LeftControl => (4, 0),
         DictationHotkey.RightAlt => (4, 5),
         DictationHotkey.RightShift => (3, UpperRows[3].Length - 1),
+        // A recorded key (an F-key, Home…) isn't on the sketch: nothing is pressed.
+        DictationHotkey.Custom => (-1, -1),
         _ => (2, 0),
     };
 
