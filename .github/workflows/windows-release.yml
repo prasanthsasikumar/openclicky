@@ -49,6 +49,23 @@ jobs:
             echo "created $TAG with latest off"
           fi
 
+      - name: Wait until the release list shows it
+        # vpk finds the release to merge into by listing releases, and GitHub's list can lag a new
+        # release by many minutes (v0.14.0: about 13). Uploading before then makes vpk create a second,
+        # draft release with the same tag and fail publishing it ("tag_name already_exists").
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          for i in $(seq 1 120); do
+            n=$(gh api "repos/${{ github.repository }}/releases?per_page=100" \
+              -q "[.[] | select(.tag_name == \"$TAG\" and .draft == false)] | length")
+            if [ "$n" = 1 ]; then echo "listed after $((i * 15 - 15)) s"; exit 0; fi
+            sleep 15
+          done
+          echo "::error::$TAG still missing from the release list after 30 minutes; rerun later"
+          exit 1
+
   windows:
     needs: prepare
     # Forks publish their own builds by hand; only the canonical repo uploads here.
