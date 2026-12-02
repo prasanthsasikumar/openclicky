@@ -67,7 +67,11 @@ enum DictationSettingsPage: String, CaseIterable, Identifiable {
     /// The page's header card: one line on what lives here.
     var subtitle: String {
         switch self {
-        case .dictation: return "Hold fn, speak, and the words land at your cursor."
+        case .dictation:
+            let defaults = UserDefaults.standard
+            let key = DictationHotkey(storageValue: defaults.string(forKey: "dictation.key") ?? "",
+                                      customKeyCode: defaults.object(forKey: "dictation.customKeyCode") as? Int) ?? .fn
+            return "Hold \(key.keycapLabel), speak, and the words land at your cursor."
         case .clicky: return "Hold \(TalkShortcut.current.keycapLabel) and ask about what’s on screen."
         case .island: return "What lives around the notch."
         case .account: return "Your own keys come first. An account is optional."

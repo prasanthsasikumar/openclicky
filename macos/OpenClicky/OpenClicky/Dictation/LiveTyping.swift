@@ -263,6 +263,10 @@ enum LiveTypingModifierGuard {
         case .rightOption: return .maskAlternate
         case .rightCommand: return .maskCommand
         case .rightControl: return .maskControl
+        case .custom(let key):
+            if key.keyCode == 58 { return .maskAlternate }   // Left ⌥
+            if key.keyCode == 60 { return .maskShift }       // Right ⇧
+            return []
         }
     }
 

@@ -38,6 +38,8 @@ public sealed class MainWindowServices
     public required IAudioPlayer AudioPlayer { get; init; }
     public required IClipboard Clipboard { get; init; }
     public required ITextInserter TextInserter { get; init; }
+    /// <summary>The keyboard hook's shortcuts, for "Record a key…" (null in a detached window: recording is unavailable).</summary>
+    public global::OpenClicky.Windows.Companion.GlobalShortcutMonitor? Shortcuts { get; init; }
 
     /// <summary>
     /// The window over real Core objects and this PC's services, with the stand-ins for what isn't

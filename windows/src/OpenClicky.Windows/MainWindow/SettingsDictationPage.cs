@@ -26,8 +26,83 @@ internal sealed partial class SettingsRowFactory
         DictationHotkey.LeftControl => L.T("Left Ctrl"),
         DictationHotkey.RightAlt => L.T("Right Alt (AltGr)"),
         DictationHotkey.RightShift => L.T("Right Shift"),
+        DictationHotkey.Custom => key.KeycapLabel(),
         _ => L.T("Caps Lock"),
     };
+
+    // MARK: - the dictation key, and "Record a key…"
+
+    private readonly RecordDictationKeyModel keyRecorder = new();
+    private System.Windows.Threading.DispatcherTimer? keyRecordingTimeout;
+
+    /// <summary>The key picker: the presets, the recorded key once there is one, and "Record a key…". While recording,
+    /// the row says what to press (or why a key was refused) and offers Cancel.</summary>
+    private LiveContent DictationKeyRow(SettingsItem item, string query)
+    {
+        var content = new LiveContent(() =>
+        {
+            if (keyRecorder.IsRecording)
+            {
+                return Ui.Card(Ui.Row(item.Title, keyRecorder.Message, query, Ui.Button(L.T("Cancel"), () => keyRecorder.Cancel())));
+            }
+            var options = DictationHotkeys.AllCases.Select(key => ((DictationHotkey?)key, DictationKeyTitle(key))).ToList();
+            if (Settings.CustomKey is not null) options.Add((DictationHotkey.Custom, DictationKeyTitle(DictationHotkey.Custom)));
+            if (services.Shortcuts is not null)
+            {
+                options.Add((null, Settings.CustomKey is null ? L.T("Record a key…") : L.T("Record a different key…")));
+            }
+            return Ui.Card(Ui.Row(item.Title, SettingsCatalog.DictationKeyDetail(Settings.DictationKey), query,
+                Ui.Picker(options, (DictationHotkey?)Settings.DictationKey, key =>
+                {
+                    if (key is { } picked) Settings.DictationKey = picked;
+                    else StartRecordingDictationKey();
+                }, 170)));
+        }, Changes.Of(Settings), Changes.Event(handler => keyRecorder.Changed += handler, handler => keyRecorder.Changed -= handler));
+        // Leaving the page ends a recording, so the hook goes back to the shortcuts.
+        content.Unloaded += (_, _) => keyRecorder.Cancel();
+        return content;
+    }
+
+    private void StartRecordingDictationKey()
+    {
+        if (services.Shortcuts is not { } shortcuts || keyRecorder.IsRecording) return;
+        keyRecorder.Changed -= OnKeyRecorderChanged;
+        keyRecorder.Changed += OnKeyRecorderChanged;
+        keyRecorder.Chosen -= OnDictationKeyRecorded;
+        keyRecorder.Chosen += OnDictationKeyRecorded;
+        keyRecorder.Begin();
+        shortcuts.KeyDownWhileRecording = virtualKey => keyRecorder.Received(virtualKey);
+        keyRecordingTimeout?.Stop();
+        keyRecordingTimeout = new System.Windows.Threading.DispatcherTimer { Interval = RecordDictationKeyModel.Timeout };
+        keyRecordingTimeout.Tick += (_, _) =>
+        {
+            keyRecordingTimeout?.Stop();
+            keyRecorder.TimedOut();
+        };
+        keyRecordingTimeout.Start();
+    }
+
+    /// <summary>Recording ended (a key, a preset, Esc, Cancel): the hook's keys go back to the shortcuts.</summary>
+    private void OnKeyRecorderChanged()
+    {
+        if (keyRecorder.IsRecording) return;
+        keyRecordingTimeout?.Stop();
+        if (services.Shortcuts is { } shortcuts) shortcuts.KeyDownWhileRecording = null;
+    }
+
+    private void OnDictationKeyRecorded(CustomDictationKeyChoice choice)
+    {
+        switch (choice)
+        {
+            case CustomDictationKeyChoice.Key key:
+                AppLog.Write($"shortcuts: recorded vk 0x{key.Value.VirtualKey:X2} ({key.Value.Label}) as the dictation key");
+                Settings.UseCustomKey(key.Value);
+                break;
+            case CustomDictationKeyChoice.Preset preset:
+                Settings.DictationKey = preset.Value;
+                break;
+        }
+    }
 
     /// <summary>The language the "Pin one" choice comes back to (same key the Mac's Styles page used).</summary>
     private const string LastPinnedLanguageKey = "dictation.lastPinnedLanguage";
@@ -42,8 +117,7 @@ internal sealed partial class SettingsRowFactory
         switch (item.Id)
         {
             case "keyboard.dictationKey":
-                return LiveSettingsCard(() => Ui.Row(item.Title, SettingsCatalog.DictationKeyDetail(Settings.DictationKey), query,
-                    Ui.Picker(DictationHotkeys.AllCases.Select(key => (key, DictationKeyTitle(key))), Settings.DictationKey, key => Settings.DictationKey = key, 170)));
+                return DictationKeyRow(item, query);
             case "keyboard.tapKeepsListening":
                 return LiveSettingsCard(() => Ui.Row(item.Title, item.Detail, query,
                     Ui.Toggle(Settings.TapKeepsListening, isOn => Settings.TapKeepsListening = isOn)));

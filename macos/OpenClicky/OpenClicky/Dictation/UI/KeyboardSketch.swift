@@ -32,6 +32,7 @@ struct KeyboardSketch: View {
         case .rightCommand: return 5
         case .rightOption: return 6
         case .rightControl: return nil
+        case .custom(let key): return key.keyCode == 58 ? 2 : nil   // Left ⌥
         }
     }
 
@@ -41,6 +42,7 @@ struct KeyboardSketch: View {
         case .rightCommand: return "Right ⌘ is the key just right of the space bar."
         case .rightOption: return "Right ⌥ is two keys right of the space bar, after ⌘."
         case .rightControl: return "A MacBook’s own keyboard has no right ⌃. Choose it for an external keyboard."
+        case .custom(let key): return "Your key: \(key.label)."
         }
     }
 

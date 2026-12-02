@@ -246,7 +246,10 @@ final class DictationSettings: ObservableObject {
         if defaults.object(forKey: Keys.polishOfflineTakes) != nil, defaults.object(forKey: Keys.polishOfflineTakesChosen) == nil {
             defaults.set(true, forKey: Keys.polishOfflineTakesChosen)
         }
-        dictationKey = DictationHotkey(rawValue: defaults.string(forKey: Keys.dictationKey) ?? "") ?? .fn
+        dictationKey = DictationHotkey(
+            storageValue: defaults.string(forKey: Keys.dictationKey) ?? "",
+            customKeyCode: defaults.object(forKey: Keys.dictationCustomKeyCode) as? Int
+        ) ?? .fn
         talkShortcut = TalkShortcut(rawValue: defaults.string(forKey: Keys.talkShortcut) ?? "") ?? .automatic
         voiceOverReadsAnswers = defaults.object(forKey: Keys.voiceOverReadsAnswers) == nil ? true : defaults.bool(forKey: Keys.voiceOverReadsAnswers)
         orbVisible = defaults.object(forKey: Keys.orbVisible) == nil ? true : defaults.bool(forKey: Keys.orbVisible)
@@ -294,6 +297,7 @@ final class DictationSettings: ObservableObject {
         /// Set once the person flips "also polish takes heard on this mac" themselves.
         static let polishOfflineTakesChosen = "dictation.polishOfflineTakesChosen"
         static let dictationKey = "dictation.key"
+        static let dictationCustomKeyCode = "dictation.customKeyCode"
         static let talkShortcut = TalkShortcut.defaultsKey
         static let voiceOverReadsAnswers = "companion.voiceOverReadsAnswers"
         static let orbVisible = "dictation.orb.visible"
@@ -380,7 +384,12 @@ final class DictationSettings: ObservableObject {
 
     // MARK: keys
 
-    @Published var dictationKey: DictationHotkey { didSet { defaults.set(dictationKey.rawValue, forKey: Keys.dictationKey) } }
+    @Published var dictationKey: DictationHotkey {
+        didSet {
+            defaults.set(dictationKey.storageValue, forKey: Keys.dictationKey)
+            if let key = dictationKey.customKey { defaults.set(Int(key.keyCode), forKey: Keys.dictationCustomKeyCode) }
+        }
+    }
     /// The keys held to ask Clicky (automatic: ⌃⌥, or ⌥⇧ while VoiceOver runs).
     @Published var talkShortcut: TalkShortcut { didSet { defaults.set(talkShortcut.rawValue, forKey: Keys.talkShortcut) } }
     /// While VoiceOver runs, answers go to VoiceOver instead of OpenClicky's own voice.
