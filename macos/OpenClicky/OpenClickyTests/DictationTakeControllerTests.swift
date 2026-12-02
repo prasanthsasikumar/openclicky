@@ -255,9 +255,11 @@ struct DictationTakeControllerTests {
     }
 
     @Test @MainActor func aCancelledTakeNeverPastesIntoTheNextOne() async throws {
+        // Waits are generous: on a loaded CI runner every test here took ~15 s, and these two waits
+        // (5 s, 8 s) ran out before the controller got there. They return as soon as it does.
         let h = try Harness(polisher: SlowPolisher(seconds: 0.4, answer: "Old words, polished."))
         h.controller.handle(.dictationPressed)
-        await h.waitUntil { h.controller.state == .listening }
+        await h.waitUntil(20) { h.controller.state == .listening }
         h.controller.handle(.dictationReleased(wasTap: false))
         h.capture.deliverFinal("old words")
         await h.settle()
@@ -265,7 +267,7 @@ struct DictationTakeControllerTests {
         h.controller.handle(.escapePressed)
         #expect(h.controller.state == .idle)
         h.controller.handle(.dictationPressed)
-        await h.waitUntil { h.controller.state == .listening }
+        await h.waitUntil(20) { h.controller.state == .listening }
         #expect(h.controller.state == .listening)
         #expect(h.capture.starts == 2)
         await h.settle(0.6)
@@ -274,7 +276,7 @@ struct DictationTakeControllerTests {
         #expect(h.controller.state == .listening)
         h.controller.handle(.dictationReleased(wasTap: false))
         h.capture.deliverFinal("new words")
-        await h.waitUntil(8) { !h.pasted.texts.isEmpty }
+        await h.waitUntil(30) { !h.pasted.texts.isEmpty }
         // The slow polisher answers the same for any input; what matters is that only the second take pasted.
         #expect(h.pasted.texts == ["Old words, polished."])
     }
