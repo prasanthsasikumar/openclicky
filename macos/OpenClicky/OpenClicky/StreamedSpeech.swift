@@ -31,9 +31,10 @@ actor StreamedPCM {
 
     nonisolated static let sampleRate: Double = 24_000
     nonisolated static let contentTypePrefix = "audio/pcm"
-    /// The fetch returns once this much is in (0.1 s of audio) or the piece has ended: enough to
-    /// start playing without a gap right after the first sound.
-    nonisolated static let firstAudioBytes = 4_800
+    /// The fetch returns once this much is in (0.3 s of audio) or the piece has ended: a cushion so
+    /// a short hiccup on a weak link is not heard as a gap mid-word (PCM is ~384 kbit/s). It arrives
+    /// several times faster than real time, so it costs well under 0.1 s of waiting.
+    nonisolated static let firstAudioBytes = 14_400
 
     private var chunks: [Data] = []
     private var bufferedBytes = 0
@@ -41,6 +42,7 @@ actor StreamedPCM {
     private var failure: Error?
     private var reader: Task<Void, Never>?
     private var waiter: (id: Int, continuation: CheckedContinuation<Void, Never>)?
+    private var downloadWaiters: [CheckedContinuation<Void, Never>] = []
     private var nextWaiterID = 0
 
     init() {}
@@ -68,6 +70,15 @@ actor StreamedPCM {
         isFinished = true
         failure = error
         wakeWaiter()
+        let downloaded = downloadWaiters
+        downloadWaiters = []
+        downloaded.forEach { $0.resume() }
+    }
+
+    /// Returns once the download has ended, however it ended (done, failed, cancelled).
+    func waitUntilDownloaded() async {
+        guard !isFinished else { return }
+        await withCheckedContinuation { downloadWaiters.append($0) }
     }
 
     /// Stops the download and ends the piece; a player waiting on it stops with CancellationError.
@@ -252,7 +263,9 @@ nonisolated final class StreamedPCMPlayer: @unchecked Sendable {
                     for index in samples.indices { channel[index] = Float(samples[index]) / 32768 }
                     buffer.frameLength = AVAudioFrameCount(samples.count)
                     node.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { _ in onPlayed() }
-                    if !node.isPlaying { node.play() }
+                    // The output device can change between the check above and here; playing a node on
+                    // a stopped engine raises an Objective-C exception, so look again.
+                    if !node.isPlaying, self.engine?.isRunning == true { node.play() }
                     continuation.resume()
                 } catch {
                     continuation.resume(throwing: error)

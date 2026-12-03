@@ -142,11 +142,14 @@ final class SpeechQueue {
         while pieceFetches.count <= lastPieceIndexWithinReach {
             let pieceText = pieceTexts[pieceFetches.count]
             let fetchAudio = self.fetchAudio
-            // At most two requests at once (ElevenLabs caps concurrent requests on smaller plans): a
-            // piece waits for the fetch two places ahead of it before starting its own.
+            // At most two requests at once (ElevenLabs caps concurrent requests, and the free voice's
+            // key is shared by everyone): a piece waits for the piece two places ahead of it, and for
+            // a streamed one until its download has ended, not only its first audio.
             let fetchTwoPlacesAhead = pieceFetches.count >= 2 ? pieceFetches[pieceFetches.count - 2] : nil
             pieceFetches.append(Task {
-                _ = try? await fetchTwoPlacesAhead?.value
+                if case .streamed(let earlier)? = try? await fetchTwoPlacesAhead?.value {
+                    await earlier.waitUntilDownloaded()
+                }
                 try Task.checkCancellation()
                 return try await fetchAudio(pieceText)
             })

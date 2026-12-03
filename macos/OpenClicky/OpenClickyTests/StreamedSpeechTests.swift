@@ -116,6 +116,35 @@ struct StreamedSpeechTests {
         for stream in streams.prefix(fetched) {
             await #expect(throws: CancellationError.self) { _ = try await stream.nextChunk(stallSeconds: 1) }
         }
+        // The third waited for the first one's download (atMostTwoPiecesDownloadAtOnceWhenTheyStream)
+        // and was cancelled before it started.
+        #expect(fetched == 2)
+    }
+
+    /// A streamed fetch returns at its first audio while its download goes on: the next-but-one
+    /// piece must wait for that download, or three ElevenLabs requests run at once on the shared key.
+    @Test @MainActor func atMostTwoPiecesDownloadAtOnceWhenTheyStream() async throws {
+        let streams = [StreamedPCM(), StreamedPCM(), StreamedPCM()]
+        var fetched = 0
+        let queue = SpeechQueue(
+            fetchSpokenAudio: { _ in
+                defer { fetched += 1 }
+                await streams[fetched].append(Data([0, 0]))
+                return .streamed(streams[fetched])
+            },
+            playSpokenAudio: { _ in try await Task.sleep(nanoseconds: 10_000_000_000) }
+        )
+        queue.enqueue("one.")
+        queue.enqueue("two.")
+        queue.enqueue("three.")
+        let run = Task { try await queue.run(onFirstAudio: {}) }
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        #expect(fetched == 2)
+        await streams[0].finish()
+        try? await Task.sleep(nanoseconds: 300_000_000)
         #expect(fetched == 3)
+        queue.cancel()
+        run.cancel()
+        _ = try? await run.value
     }
 }
