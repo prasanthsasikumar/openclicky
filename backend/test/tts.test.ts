@@ -90,7 +90,7 @@ describe("speakOnGrant", () => {
 
   it("answers tts_budget without upstream text or the key when text-to-speech throws", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
-    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    vi.stubGlobal("fetch", vi.fn(async (_url: string) => {
       throw new Error("upstream said xi leaked");
     }));
     const res = await say(app(new MemorySpendLedger()));
