@@ -8,6 +8,10 @@
 //   --openclicky-mic-smoke <seconds> [engine]      records the microphone, prints its level, saves a WAV and transcribes it
 //   --openclicky-check-source <source>             Settings' Test button for one answer source
 //   --openclicky-answer-smoke                      one real question (a red square) through ClaudeAPI
+//   --openclicky-free-voice-smoke [--stop-after <s>] [--record <wav>] [--out <txt>]
+//                                                  a three-sentence answer in the account's free voice, streamed and
+//                                                  played as the app plays it; times the first sound, optionally stops
+//                                                  mid-answer and records what the PC played (WASAPI loopback)
 //   --openclicky-reveal-smoke <file> [<file>…]     selects each file in Explorer in turn, in the window already on its folder
 //   --openclicky-teacher-smoke [sketch | picture:<words> | lesson:<question>] [--shot <png>]
 //                                                  draws a Teacher lesson on the cursor's screen (Plugins/Teacher/TeacherSmoke)
@@ -18,6 +22,7 @@
 
 using System.Diagnostics;
 using System.IO;
+using NAudio.CoreAudioApi;
 using NAudio.Wave;
 using NAudio.Wave.SampleProviders;
 using OpenClicky.Core.Agent;
@@ -99,6 +104,13 @@ internal static class SmokeCommands
                 }
                 return failed == 0 ? 0 : 1;
             }).GetAwaiter().GetResult();
+        }
+        if (args.Contains("--openclicky-free-voice-smoke"))
+        {
+            ConsoleAttachment.Attach();
+            var stopAfter = double.TryParse(Argument("--stop-after"), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out var stopSeconds) ? stopSeconds : (double?)null;
+            return Task.Run(() => FreeVoiceSmokeAsync(stopAfter, Argument("--record"), Argument("--out"))).GetAwaiter().GetResult();
         }
         if (args.Contains("--openclicky-answer-smoke"))
         {
@@ -301,6 +313,78 @@ internal static class SmokeCommands
         Console.WriteLine($"transcribe: raw \"{raw}\" in {stopwatch.Elapsed.TotalSeconds:0.0} s");
         Console.WriteLine($"transcribe: formatted \"{TakeFormatter.FormatLocally(raw, context).Text}\"");
         return raw.Trim().Length > 0 ? 0 : 2;
+    }
+
+    /// <summary>The free voice end to end as an answer speaks it: AnswerVoiceSession → SpeechQueue → the real player.</summary>
+    private static async Task<int> FreeVoiceSmokeAsync(double? stopAfterSeconds, string? recordPath, string? outPath)
+    {
+        void Say(string line)
+        {
+            Console.WriteLine($"free-voice-smoke: {line}");
+            if (outPath is not null) File.AppendAllText(outPath, $"{line}{Environment.NewLine}");
+        }
+        _ = new HeadlessPlatform();
+        var player = new AnswerVoicePlayer(new AudioPlayer(), () => $"{OpenClickyConfiguration.BackendBaseUrl}/tts")
+        {
+            CurrentVoice = () => SpeechVoiceChoice.Account,
+        };
+        player.WarmUpConnection();
+        await Task.Delay(1500); // the warm-up has opened the connection, as it does while the person talks
+        WasapiLoopbackCapture? capture = null;
+        WaveFileWriter? recording = null;
+        if (recordPath is not null)
+        {
+            capture = new WasapiLoopbackCapture();
+            recording = new WaveFileWriter(recordPath, capture.WaveFormat);
+            capture.DataAvailable += (_, e) => recording.Write(e.Buffer, 0, e.BytesRecorded);
+            capture.StartRecording();
+        }
+        var session = player.MakeAnswerSession();
+        var queue = new SpeechQueue(session.AudioAsync, (audio, token) => player.PlayToCompletionAsync(audio, token));
+        var clock = Stopwatch.StartNew();
+        foreach (var sentence in new[]
+                 {
+                     "Sure, here is how to change the size of the text on your screen.",
+                     "Open Settings, then choose Display on the left, and look for the Scale option.",
+                     "Pick a bigger number, and everything on the screen grows right away.",
+                 })
+        {
+            queue.Enqueue(sentence);
+        }
+        queue.Finish();
+        using var cancellation = new CancellationTokenSource();
+        var run = queue.RunAsync(() => Say($"first sound after {clock.Elapsed.TotalSeconds:0.00} s"), cancellation.Token);
+        var exitCode = 0;
+        if (stopAfterSeconds is { } stopAfter)
+        {
+            await Task.Delay(TimeSpan.FromSeconds(stopAfter));
+            var stopAt = clock.Elapsed;
+            queue.Cancel();
+            player.StopPlayback();
+            cancellation.Cancel();
+            while (player.IsPlaying && clock.Elapsed - stopAt < TimeSpan.FromSeconds(5)) await Task.Delay(10);
+            Say($"stopped at {stopAt.TotalSeconds:0.00} s; playing ended {(clock.Elapsed - stopAt).TotalMilliseconds:0} ms later (IsPlaying={player.IsPlaying})");
+        }
+        try
+        {
+            await run;
+            Say($"done in {clock.Elapsed.TotalSeconds:0.00} s");
+        }
+        catch (OperationCanceledException)
+        {
+            Say("the answer was stopped");
+        }
+        catch (SpeechQueueFailure failure)
+        {
+            Say($"fell back: {failure.UnspokenText.Count} pieces unsaid ({failure.UnderlyingError.GetType().Name}: {failure.UnderlyingError.Message})");
+            exitCode = 1;
+        }
+        await Task.Delay(1000);
+        capture?.StopRecording();
+        await Task.Delay(300);
+        recording?.Dispose();
+        capture?.Dispose();
+        return exitCode;
     }
 
     private static async Task<int> VoiceSmokeAsync(string voiceName, bool play)
