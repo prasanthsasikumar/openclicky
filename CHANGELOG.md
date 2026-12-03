@@ -15,11 +15,11 @@ release page shows each platform under its own heading once that platform's file
 (`scripts/update-release-page.sh`, run by the Windows and Linux release workflows), followed by a
 downloads table. Under a platform heading, don't start bullets with "Windows:" again.
 
-## Unreleased
+## 0.15.1
 
 ### All platforms
 
-- **The free voice starts sooner.** It now plays while the sentence is still arriving instead of after it has downloaded, and the connection to our server opens while you are still talking. On a Mac in India the first word came after about 1.2 s instead of 1.6–3.4 s.
+- **The free voice starts sooner.** It now plays while the sentence is still arriving instead of after it has downloaded, and the connection to our server opens while you are still talking. From India the first word now comes after about 1.1–1.2 s on Mac and Windows, instead of 1.6–3.4 s.
 
 ## 0.15.0
 
