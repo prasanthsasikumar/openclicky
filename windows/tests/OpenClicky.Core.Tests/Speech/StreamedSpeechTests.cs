@@ -147,8 +147,9 @@ public class StreamedSpeechTests
         using var runCancellation = new CancellationTokenSource();
         var run = queue.RunAsync(() => { }, runCancellation.Token);
         var deadline = DateTime.UtcNow.AddSeconds(10);
-        while (streams.Count < 3 && DateTime.UtcNow < deadline) await Task.Delay(20);
-        Assert.Equal(3, streams.Count);
+        // The third piece waits for the first stream's download to end (at most two downloads at once), so two are open.
+        while (streams.Count < 2 && DateTime.UtcNow < deadline) await Task.Delay(20);
+        Assert.Equal(2, streams.Count);
         queue.Cancel();
         runCancellation.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run.WaitAsync(TimeSpan.FromSeconds(10)));
@@ -275,5 +276,102 @@ public class StreamedSpeechTests
         Assert.Equal("RIFF", Encoding.ASCII.GetString(bytes, 0, 4));
         Assert.Equal(48, bytes.Length);
         Assert.Equal(new byte[] { 1, 2, 3, 4 }, bytes[44..]);
+    }
+
+    /// <summary>Playback starts with 0.3 s buffered (jitter on weak links), not 0.1 s.</summary>
+    [Fact]
+    public void TheFirstAudioIsAThirdOfASecond() => Assert.Equal(24_000 * 2 * 3 / 10, StreamedPcm.FirstAudioBytes);
+
+    /// <summary>At most two ElevenLabs requests at once: a streamed fetch returns at its first audio while its download is
+    /// still open, so the piece two places on waits for that download to end, not for the fetch to return.</summary>
+    [Fact]
+    public async Task AThirdPieceWaitsForTheFirstStreamsDownloadToEnd()
+    {
+        var streams = new ConcurrentDictionary<string, StreamedPcm>();
+        var queue = new SpeechQueue(
+            (string text, CancellationToken _) =>
+            {
+                var stream = new StreamedPcm();
+                stream.Append([1, 2]);
+                streams[text] = stream;
+                return Task.FromResult<SpokenAudio>(new SpokenAudio.Streamed(stream));
+            },
+            async (SpokenAudio _, CancellationToken token) => await Task.Delay(TimeSpan.FromSeconds(30), token));
+        using var runCancellation = new CancellationTokenSource();
+        var run = queue.RunAsync(() => { }, runCancellation.Token);
+        queue.Enqueue("one.");
+        queue.Enqueue("two.");
+        queue.Enqueue("three.");
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (streams.Count < 2 && DateTime.UtcNow < deadline) await Task.Delay(20);
+        await Task.Delay(300);
+        Assert.False(streams.ContainsKey("three."));
+        streams["one."].Finish();
+        deadline = DateTime.UtcNow.AddSeconds(10);
+        while (!streams.ContainsKey("three.") && DateTime.UtcNow < deadline) await Task.Delay(20);
+        Assert.True(streams.ContainsKey("three."));
+        queue.Cancel();
+        runCancellation.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run.WaitAsync(TimeSpan.FromSeconds(10)));
+    }
+
+    [Fact]
+    public async Task AStreamSaysWhenItsDownloadHasEndedForAnyReason()
+    {
+        var finished = new StreamedPcm();
+        Assert.False(finished.Ended.IsCompleted);
+        finished.Finish();
+        await finished.Ended.WaitAsync(TimeSpan.FromSeconds(10));
+        var failed = new StreamedPcm();
+        failed.Finish(new Refused());
+        await failed.Ended.WaitAsync(TimeSpan.FromSeconds(10));
+        var cancelled = new StreamedPcm();
+        cancelled.Cancel();
+        await cancelled.Ended.WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
+    /// <summary>A stream that never ends its body, until the read is cancelled.</summary>
+    private sealed class EndlessStream : Stream
+    {
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => 0; set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return 0;
+        }
+    }
+
+    /// <summary>The piece's own download limit is a failure the local voice recovers from, never an esc.</summary>
+    [Fact]
+    public async Task ADownloadThatRunsOutOfTimeFailsWithATimeoutNotAStop()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+        using var download = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
+        var stream = new StreamedPcm();
+        stream.SetReader(download);
+        await StreamedPcm.ReadAsync(new EndlessStream(), stream, null, download.Token, timeout.Token).WaitAsync(TimeSpan.FromSeconds(10));
+        await Assert.ThrowsAsync<TimeoutException>(() => stream.NextChunkAsync(TimeSpan.FromSeconds(10)));
+    }
+
+    [Fact]
+    public async Task AStoppedDownloadIsStillAStop()
+    {
+        using var timeout = new CancellationTokenSource();
+        using var download = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
+        var stream = new StreamedPcm();
+        stream.SetReader(download);
+        var reading = StreamedPcm.ReadAsync(new EndlessStream(), stream, null, download.Token, timeout.Token);
+        stream.Cancel();
+        await reading.WaitAsync(TimeSpan.FromSeconds(10));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => stream.NextChunkAsync(TimeSpan.FromSeconds(10)));
     }
 }

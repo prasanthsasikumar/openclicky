@@ -40,9 +40,10 @@ public sealed class StreamedPcm
 
     public const int SampleRate = 24_000;
     public const string ContentTypePrefix = "audio/pcm";
-    /// <summary>The fetch returns once this much is in (0.1 s of audio) or the piece has ended: enough to start playing
-    /// without a gap right after the first sound.</summary>
-    public const int FirstAudioBytes = 4_800;
+    /// <summary>The fetch returns once this much is in (0.3 s of audio: 24 kHz × 2 bytes × 0.3) or the piece has ended. PCM
+    /// is ~384 kbit/s, so on a weak link the arrival jitters; 0.3 s in hand keeps a gap from opening right after the first
+    /// sound.</summary>
+    public const int FirstAudioBytes = 14_400;
     /// <summary>The reader hands over at most this much at a time (50 ms of audio).</summary>
     public const int ReadChunkBytes = 2_400;
     /// <summary>How long a playing piece may wait for its next audio before it is given up on.</summary>
@@ -57,6 +58,7 @@ public sealed class StreamedPcm
     private CancellationTokenSource? reader;
     /// <summary>Completed (and replaced) on every append and at the end, waking whoever waits.</summary>
     private TaskCompletionSource changed = NewSignal();
+    private readonly TaskCompletionSource ended = NewSignal();
 
     public StreamedPcm() { }
 
@@ -77,6 +79,10 @@ public sealed class StreamedPcm
     {
         get { lock (stateLock) return isFinished; }
     }
+
+    /// <summary>Completes when the piece's download has ended, for any reason (all arrived, failed, cancelled); never faults.
+    /// SpeechQueue waits on it to keep at most two downloads open at once.</summary>
+    public Task Ended => ended.Task;
 
     /// <summary>The reader's cancellation, cancelled by <see cref="Cancel"/> (at once when the piece has already been cancelled).</summary>
     public void SetReader(CancellationTokenSource readerCancellation)
@@ -115,6 +121,7 @@ public sealed class StreamedPcm
             wake = TakeSignal();
         }
         wake.TrySetResult();
+        ended.TrySetResult();
     }
 
     /// <summary>Stops the download and ends the piece; a player waiting on it stops with OperationCanceledException.</summary>
@@ -187,9 +194,13 @@ public sealed class StreamedPcm
     /// <summary>
     /// Copies <paramref name="source"/> into <paramref name="into"/> as it arrives, then ends the piece (with the error when
     /// the download failed). <paramref name="owner"/> (the HTTP response) is disposed when the reading ends. Run as the
-    /// stream's reader, with the token <see cref="SetReader"/> was given.
+    /// stream's reader, with the token <see cref="SetReader"/> was given. <paramref name="timeoutToken"/> is the download's
+    /// own time limit (linked into <paramref name="cancellationToken"/>): when it is what stopped the reading, the piece
+    /// fails with a TimeoutException, so the queue hands the rest of the answer to another voice rather than taking it
+    /// for a stop.
     /// </summary>
-    public static async Task ReadAsync(Stream source, StreamedPcm into, IDisposable? owner, CancellationToken cancellationToken)
+    public static async Task ReadAsync(Stream source, StreamedPcm into, IDisposable? owner, CancellationToken cancellationToken,
+                                       CancellationToken timeoutToken = default)
     {
         try
         {
@@ -204,7 +215,11 @@ public sealed class StreamedPcm
         }
         catch (Exception error)
         {
-            into.Finish(cancellationToken.IsCancellationRequested ? new OperationCanceledException("the streamed piece was stopped", error) : error);
+            Exception ending;
+            if (timeoutToken.IsCancellationRequested && !into.IsCancelled) ending = new TimeoutException("the free voice's download ran out of time", error);
+            else if (cancellationToken.IsCancellationRequested) ending = new OperationCanceledException("the streamed piece was stopped", error);
+            else ending = error;
+            into.Finish(ending);
         }
         finally
         {

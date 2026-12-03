@@ -219,7 +219,15 @@ public sealed class SpeechQueue
             {
                 if (fetchTwoPlacesAhead is not null)
                 {
-                    try { await fetchTwoPlacesAhead.ConfigureAwait(false); }
+                    try
+                    {
+                        // A streamed piece's fetch returns at its first audio while its download stays open: wait
+                        // for that download to end too (Ended never faults).
+                        if (await fetchTwoPlacesAhead.ConfigureAwait(false) is SpokenAudio.Streamed streamed)
+                        {
+                            await streamed.Stream.Ended.WaitAsync(token).ConfigureAwait(false);
+                        }
+                    }
                     catch (Exception) { }
                 }
                 token.ThrowIfCancellationRequested();

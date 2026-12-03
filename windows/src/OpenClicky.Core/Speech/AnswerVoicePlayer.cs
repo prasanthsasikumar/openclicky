@@ -111,8 +111,10 @@ public sealed class AnswerVoicePlayer(IAudioPlayer audioPlayer, Func<string> cur
     /// </summary>
     private async Task<SpokenAudio> FetchAccountAudioAsync(string text, bool stream, CancellationToken cancellationToken)
     {
-        // The download's own lifetime (the Mac's 60 s resource timeout); a streamed piece keeps it after this returns.
-        var download = new CancellationTokenSource(ResourceTimeout);
+        // The download's own lifetime (the Mac's 60 s resource timeout); a streamed piece keeps it after this returns. The
+        // limit has its own source so the reader can tell it from a stop.
+        var timeLimit = new CancellationTokenSource(ResourceTimeout);
+        var download = CancellationTokenSource.CreateLinkedTokenSource(timeLimit.Token);
         HttpResponseMessage? response = null;
         var handedToReader = false;
         try
@@ -142,9 +144,9 @@ public sealed class AnswerVoicePlayer(IAudioPlayer audioPlayer, Func<string> cur
             var pcm = new StreamedPcm();
             pcm.SetReader(download);
             var body = await response.Content.ReadAsStreamAsync(download.Token).ConfigureAwait(false);
-            var owned = new ReaderResources(response, download);
+            var owned = new ReaderResources(response, download, timeLimit);
             handedToReader = true;
-            _ = Task.Run(() => StreamedPcm.ReadAsync(body, pcm, owned, download.Token), CancellationToken.None);
+            _ = Task.Run(() => StreamedPcm.ReadAsync(body, pcm, owned, download.Token, timeLimit.Token), CancellationToken.None);
             try
             {
                 await pcm.WaitForFirstAudioAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
@@ -162,17 +164,19 @@ public sealed class AnswerVoicePlayer(IAudioPlayer audioPlayer, Func<string> cur
             {
                 response?.Dispose();
                 download.Dispose();
+                timeLimit.Dispose();
             }
         }
     }
 
     /// <summary>What a streamed piece's reader holds open and lets go of when the reading ends.</summary>
-    private sealed class ReaderResources(HttpResponseMessage response, CancellationTokenSource download) : IDisposable
+    private sealed class ReaderResources(HttpResponseMessage response, CancellationTokenSource download, CancellationTokenSource timeLimit) : IDisposable
     {
         public void Dispose()
         {
             response.Dispose();
             download.Dispose();
+            timeLimit.Dispose();
         }
     }
 
