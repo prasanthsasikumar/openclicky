@@ -1,0 +1,121 @@
+//
+//  StreamedSpeechTests.swift
+//  OpenClickyTests
+//
+//  The free voice's streamed pieces: samples split across chunks come out whole, a piece that stops
+//  arriving while it plays is given up on, the first audio is waited for before a fetch returns,
+//  a cancelled stream stops its download, and pieces fetched ahead of a cancelled answer are dropped.
+//
+
+import Foundation
+import Testing
+@testable import OpenClicky
+
+struct StreamedSpeechTests {
+    @Test func aSampleSplitAcrossChunksComesOutWhole() {
+        var reassembler = PCM16Reassembler()
+        // 0x1234 and -2 (0xFFFE), little-endian, cut after the first and third byte.
+        #expect(reassembler.samples(from: Data([0x34])) == [])
+        #expect(reassembler.samples(from: Data([0x12, 0xFE])) == [0x1234])
+        #expect(reassembler.samples(from: Data([0xFF])) == [-2])
+    }
+
+    @Test func chunksComeOutInOrderThenTheEnd() async throws {
+        let stream = StreamedPCM()
+        await stream.append(Data([1, 2]))
+        await stream.append(Data([3, 4]))
+        await stream.finish()
+        #expect(try await stream.nextChunk(stallSeconds: 1) == Data([1, 2]))
+        #expect(try await stream.nextChunk(stallSeconds: 1) == Data([3, 4]))
+        #expect(try await stream.nextChunk(stallSeconds: 1) == nil)
+    }
+
+    @Test func aPieceThatStopsArrivingWhilePlayingIsGivenUpOn() async throws {
+        let stream = StreamedPCM()
+        await stream.append(Data([1, 2]))
+        _ = try await stream.nextChunk(stallSeconds: 0.2)
+        await #expect(throws: StreamedPCM.Stalled.self) {
+            _ = try await stream.nextChunk(stallSeconds: 0.2)
+        }
+    }
+
+    @Test func aChunkArrivingWithinTheStallTimeIsPlayed() async throws {
+        let stream = StreamedPCM()
+        Task {
+            try? await Task.sleep(nanoseconds: 100_000_000)
+            await stream.append(Data([9, 9]))
+        }
+        #expect(try await stream.nextChunk(stallSeconds: 5) == Data([9, 9]))
+    }
+
+    @Test func theFetchWaitsForTheFirstAudioOrTheEnd() async throws {
+        let stream = StreamedPCM()
+        let waited = Task { try await stream.waitForFirstAudio(minimumBytes: 4) }
+        await stream.append(Data([1, 2]))
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        await stream.append(Data([3, 4]))
+        try await waited.value
+
+        let short = StreamedPCM()
+        await short.append(Data([1, 2]))
+        await short.finish()
+        try await short.waitForFirstAudio(minimumBytes: 4_800) // a piece shorter than the minimum still plays
+    }
+
+    @Test func aStreamThatFailsBeforeAnyAudioFailsTheFetch() async {
+        struct Refused: Error {}
+        let stream = StreamedPCM()
+        await stream.finish(throwing: Refused())
+        await #expect(throws: Refused.self) { try await stream.waitForFirstAudio() }
+    }
+
+    @Test func cancellingAStreamStopsItsDownloadAndItsPlayer() async {
+        let stream = StreamedPCM()
+        let reader = Task<Void, Never> {
+            while !Task.isCancelled { try? await Task.sleep(nanoseconds: 10_000_000) }
+        }
+        await stream.setReader(reader)
+        let waiting = Task { try await stream.nextChunk(stallSeconds: 10) }
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        await stream.cancel()
+        #expect(reader.isCancelled)
+        await #expect(throws: CancellationError.self) { _ = try await waiting.value }
+    }
+
+    @Test func theReaderCutsBytesIntoChunksAndEnds() async throws {
+        let bytes = AsyncStream<UInt8> { continuation in
+            for byte in 0..<5_000 { continuation.yield(UInt8(byte % 256)) }
+            continuation.finish()
+        }
+        let stream = StreamedPCM()
+        await StreamedPCM.read(bytes, into: stream)
+        var total = 0
+        while let chunk = try await stream.nextChunk(stallSeconds: 1) { total += chunk.count }
+        #expect(total == 5_000)
+    }
+
+    @Test @MainActor func piecesFetchedAheadOfACancelledAnswerAreDropped() async throws {
+        let streams = [StreamedPCM(), StreamedPCM(), StreamedPCM()]
+        var fetched = 0
+        let queue = SpeechQueue(
+            fetchSpokenAudio: { _ in
+                defer { fetched += 1 }
+                return .streamed(streams[fetched])
+            },
+            playSpokenAudio: { _ in try await Task.sleep(nanoseconds: 10_000_000_000) }
+        )
+        queue.enqueue("one.")
+        queue.enqueue("two.")
+        queue.enqueue("three.")
+        let run = Task { try await queue.run(onFirstAudio: {}) }
+        try? await Task.sleep(nanoseconds: 200_000_000)
+        queue.cancel()
+        run.cancel()
+        _ = try? await run.value
+        try? await Task.sleep(nanoseconds: 200_000_000)
+        for stream in streams.prefix(fetched) {
+            await #expect(throws: CancellationError.self) { _ = try await stream.nextChunk(stallSeconds: 1) }
+        }
+        #expect(fetched == 3)
+    }
+}

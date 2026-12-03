@@ -1213,6 +1213,8 @@ final class CompanionManager: ObservableObject {
                     self.voiceState = .processing
                 } else if isRecording {
                     self.voiceState = .listening
+                    // The free voice's connection opens while the person talks, not after.
+                    self.answerVoicePlayer.warmUpConnection()
                 } else if isPreparing {
                     self.voiceState = .processing
                 } else {
@@ -2602,8 +2604,8 @@ final class CompanionManager: ObservableObject {
         let answerVoiceSession = answerVoicePlayer.makeAnswerSession()
         return StreamingAnswerSpeaker(
             speechQueue: SpeechQueue(
-                fetchAudio: { pieceText in try await answerVoiceSession.audio(for: pieceText) },
-                playAudio: { [answerVoicePlayer] audioData in try await answerVoicePlayer.playToCompletion(audioData) }
+                fetchSpokenAudio: { pieceText in try await answerVoiceSession.audio(for: pieceText) },
+                playSpokenAudio: { [answerVoicePlayer] audio in try await answerVoicePlayer.playToCompletion(audio) }
             ),
             onVoiceStarts: onVoiceStarts,
             onPointTag: onPointTag

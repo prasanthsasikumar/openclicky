@@ -21,14 +21,14 @@ final class SpeechQueue {
         let underlyingError: Error
     }
 
-    private let fetchAudio: (String) async throws -> Data
-    private let playAudio: (Data) async throws -> Void
+    private let fetchAudio: (String) async throws -> SpokenAudio
+    private let playAudio: (SpokenAudio) async throws -> Void
 
     private var pieceTexts: [String] = []
     /// What the caller named each piece (the drawing stage's line number); its index when it gave none.
     private var pieceTags: [Int] = []
     /// The fetches started so far, in piece order (a prefix of `pieceTexts`).
-    private var pieceFetches: [Task<Data, Error>] = []
+    private var pieceFetches: [Task<SpokenAudio, Error>] = []
     /// The piece `run` is waiting for or playing; fetches reach `piecesFetchedAhead` beyond it.
     private var currentPieceIndex = 0
     private static let piecesFetchedAhead = 2
@@ -41,9 +41,20 @@ final class SpeechQueue {
     /// Resumed when a piece is enqueued or the queue is finished, so `run` can stop waiting.
     private var waitingForMorePieces: CheckedContinuation<Void, Never>?
 
-    init(fetchAudio: @escaping (String) async throws -> Data, playAudio: @escaping (Data) async throws -> Void) {
-        self.fetchAudio = fetchAudio
-        self.playAudio = playAudio
+    /// For voices that may stream (the free voice): each piece is whole bytes or a live stream.
+    init(fetchSpokenAudio: @escaping (String) async throws -> SpokenAudio,
+         playSpokenAudio: @escaping (SpokenAudio) async throws -> Void) {
+        self.fetchAudio = fetchSpokenAudio
+        self.playAudio = playSpokenAudio
+    }
+
+    /// For voices whose pieces always arrive whole.
+    convenience init(fetchAudio: @escaping (String) async throws -> Data, playAudio: @escaping (Data) async throws -> Void) {
+        self.init(fetchSpokenAudio: { .whole(try await fetchAudio($0)) },
+                  playSpokenAudio: { audio in
+                      guard case .whole(let data) = audio else { return }
+                      try await playAudio(data)
+                  })
     }
 
     func enqueue(_ pieceText: String) {
@@ -142,8 +153,13 @@ final class SpeechQueue {
         }
     }
 
+    /// Cancels fetches still running and stops the download of any piece that streams: a piece
+    /// fetched ahead keeps arriving otherwise, after nobody will hear it.
     private func cancelPendingFetches() {
-        pieceFetches.forEach { $0.cancel() }
+        pieceFetches.forEach { fetch in
+            fetch.cancel()
+            Task { await (try? await fetch.value)?.discard() }
+        }
     }
 
     private func wakeRunLoop() {

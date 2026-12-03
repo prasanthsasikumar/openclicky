@@ -15,8 +15,11 @@ import Testing
 struct AnswerVoiceSessionTests {
     private struct VoiceRefused: Error {}
 
-    private static func audio(_ voice: String, _ text: String) -> Data { Data("\(voice):\(text)".utf8) }
-    private static func spoken(_ data: Data) -> String { String(decoding: data, as: UTF8.self) }
+    private static func audio(_ voice: String, _ text: String) -> SpokenAudio { .whole(Data("\(voice):\(text)".utf8)) }
+    private static func spoken(_ audio: SpokenAudio) -> String {
+        guard case .whole(let data) = audio else { return "streamed" }
+        return String(decoding: data, as: UTF8.self)
+    }
 
     /// Records what the session reports, and makes the session. The deadlines are generous: on a
     /// busy CI runner the main actor can stall for seconds, and a piece that answers at once then
