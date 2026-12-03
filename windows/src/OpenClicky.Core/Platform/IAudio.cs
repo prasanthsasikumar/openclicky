@@ -134,6 +134,9 @@ public interface IStreamingPcmPlayer : IDisposable
 
     bool IsPlaybackActive { get; }
 
+    /// <summary>Audio queued but not yet handed to the device. Outputs that cannot tell report none once idle.</summary>
+    TimeSpan BufferedDuration => IsPlaybackActive ? TimeSpan.MaxValue : TimeSpan.Zero;
+
     /// <summary>True when the first chunk starts, false when the queue runs dry or is flushed (raised on a background thread).</summary>
     event Action<bool>? PlaybackActiveChanged;
 }

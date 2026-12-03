@@ -282,8 +282,10 @@ public sealed class Pcm16Reassembler
 /// <summary>Plays a <see cref="StreamedPcm"/> through an <see cref="IStreamingPcmPlayer"/> (the platform's buffered output).</summary>
 public static class StreamedPcmPlayback
 {
-    /// <summary>What the output still holds after its buffer has emptied (the device's own buffers), waited out before returning.</summary>
-    public static readonly TimeSpan OutputTail = TimeSpan.FromMilliseconds(200);
+    /// <summary>A piece returns once the output holds no more than this: the next piece's audio then follows it in
+    /// the same output without a gap. Waiting for silence plus a 200 ms tail added ~0.25 s between sentences
+    /// (heard in a loopback recording on the PC, 2026-12-03).</summary>
+    public static readonly TimeSpan HandOver = TimeSpan.FromMilliseconds(60);
 
     /// <summary>
     /// Plays <paramref name="stream"/> to its end and returns once it has been heard. Throws
@@ -302,9 +304,8 @@ public static class StreamedPcmPlayback
                 var whole = reassembler.WholeSampleBytes(chunk);
                 if (whole.Length > 0) output.Enqueue(whole);
             }
-            // Every chunk is queued; wait for the last to be heard.
-            while (output.IsPlaybackActive) await Task.Delay(20, cancellationToken).ConfigureAwait(false);
-            await Task.Delay(OutputTail, cancellationToken).ConfigureAwait(false);
+            // Every chunk is queued; hand over while the last few milliseconds still play.
+            while (output.IsPlaybackActive && output.BufferedDuration > HandOver) await Task.Delay(10, cancellationToken).ConfigureAwait(false);
         }
         catch
         {

@@ -214,6 +214,35 @@ public class StreamedSpeechTests
         public void Dispose() { }
     }
 
+    /// <summary>An output still playing, holding <see cref="Buffered"/> of audio.</summary>
+    private sealed class BufferingOutput : IStreamingPcmPlayer
+    {
+        public TimeSpan Buffered { get; set; }
+        public int SampleRate => StreamedPcm.SampleRate;
+        public bool IsPlaybackActive => true;
+        public TimeSpan BufferedDuration => Buffered;
+        public event Action<bool>? PlaybackActiveChanged { add { } remove { } }
+        public void Start() { }
+        public void Enqueue(ReadOnlySpan<byte> pcm16) { }
+        public void Flush() { }
+        public void Stop() { }
+        public void Dispose() { }
+    }
+
+    /// <summary>The next sentence joins the output while the last ~60 ms still play, so sentences meet with only
+    /// their own pause (the PC played ~0.25 s extra between sentences when each waited for silence plus 0.2 s).</summary>
+    [Fact]
+    public async Task APieceHandsOverWhileItsLastFewMillisecondsStillPlay()
+    {
+        var stream = new StreamedPcm([[1, 2]], finished: true);
+        var output = new BufferingOutput { Buffered = TimeSpan.FromMilliseconds(500) };
+        var playing = StreamedPcmPlayback.PlayToCompletionAsync(stream, output);
+        await Task.Delay(300);
+        Assert.False(playing.IsCompleted);
+        output.Buffered = TimeSpan.FromMilliseconds(50);
+        await playing.WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
     [Fact]
     public async Task AStreamPlaysToItsEndInWholeSamples()
     {

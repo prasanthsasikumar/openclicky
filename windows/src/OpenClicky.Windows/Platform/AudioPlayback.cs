@@ -25,7 +25,9 @@ public sealed class AudioPlayer : IAudioPlayer
 
     public bool IsPlaying
     {
-        get { lock (playbackLock) return currentOutput?.PlaybackState == PlaybackState.Playing || streamsPlaying > 0; }
+        // A streamed piece returns while its last ~60 ms still play (StreamedPcmPlayback.HandOver): the output says
+        // whether anything is still being heard.
+        get { lock (playbackLock) return currentOutput?.PlaybackState == PlaybackState.Playing || streamsPlaying > 0 || streamOutput?.IsPlaybackActive == true; }
     }
 
     public async Task PlayPcm16StreamToCompletionAsync(StreamedPcm stream, CancellationToken cancellationToken = default)
@@ -163,6 +165,11 @@ public sealed class StreamingPcmPlayer : IStreamingPcmPlayer
     public bool IsPlaybackActive
     {
         get { lock (stateLock) return isPlaybackActive; }
+    }
+
+    public TimeSpan BufferedDuration
+    {
+        get { lock (stateLock) return buffer?.BufferedDuration ?? TimeSpan.Zero; }
     }
 
     public void Start()
