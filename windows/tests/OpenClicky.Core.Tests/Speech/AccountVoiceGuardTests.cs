@@ -15,6 +15,7 @@ public class AnswerVoiceSessionTests
 
     private static byte[] Audio(string voice, string text) => Encoding.UTF8.GetBytes($"{voice}:{text}");
     private static string Spoken(byte[] audio) => Encoding.UTF8.GetString(audio);
+    private static string Spoken(SpokenAudio audio) => audio is SpokenAudio.Whole whole ? Spoken(whole.Audio) : "streamed";
 
     /// <summary>
     /// Records what the session reports, and makes the session. Every race is won by seconds, never by a fraction of one:

@@ -99,6 +99,20 @@ public interface IAudioPlayer
     /// <summary>Raw PCM16 mono at <paramref name="sampleRate"/>.</summary>
     Task PlayPcm16ToCompletionAsync(byte[] pcm16, int sampleRate, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// The free voice's PCM16 mono 24 kHz as it arrives (<see cref="Speech.StreamedPcm"/>): returns once the last of it has been
+    /// heard; throws <see cref="Speech.StreamedPcm.StalledException"/> when it stops arriving; cancelling stops the audio at once.
+    /// A player that cannot play as it arrives waits for the whole piece and plays that.
+    /// </summary>
+    Task PlayPcm16StreamToCompletionAsync(Speech.StreamedPcm stream, CancellationToken cancellationToken = default) =>
+        PlayWholeWhenArrivedAsync(this, stream, cancellationToken);
+
+    private static async Task PlayWholeWhenArrivedAsync(IAudioPlayer player, Speech.StreamedPcm stream, CancellationToken cancellationToken)
+    {
+        var pcm16 = await Speech.StreamedPcmPlayback.CollectAsync(stream, cancellationToken).ConfigureAwait(false);
+        await player.PlayPcm16ToCompletionAsync(pcm16, Speech.StreamedPcm.SampleRate, cancellationToken).ConfigureAwait(false);
+    }
+
     bool IsPlaying { get; }
 
     void StopPlayback();

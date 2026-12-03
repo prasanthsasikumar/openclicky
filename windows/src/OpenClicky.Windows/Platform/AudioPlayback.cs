@@ -2,21 +2,72 @@ using System.IO;
 using NAudio.Wave;
 using NAudio.Wave.SampleProviders;
 using OpenClicky.Core.Platform;
+using OpenClicky.Core.Speech;
 
 namespace OpenClicky.Windows.Platform;
 
 /// <summary>
 /// One answer at a time to the default output (AVAudioPlayer + AnswerVoicePlayer.playToCompletion):
-/// WAV through WaveFileReader, MP3 through Mp3FileReader, anything else through Media Foundation.
+/// WAV through WaveFileReader, MP3 through Mp3FileReader, anything else through Media Foundation. The free
+/// voice's streamed pieces play as they arrive through a StreamingPcmPlayer (24 kHz) of their own, kept open
+/// between pieces and let go after <see cref="StreamIdleRelease"/> with nothing to play.
 /// </summary>
 public sealed class AudioPlayer : IAudioPlayer
 {
+    /// <summary>The stream output is let go after this long with nothing to play, so it does not hold the device.</summary>
+    public static readonly TimeSpan StreamIdleRelease = TimeSpan.FromSeconds(30);
+
     private readonly object playbackLock = new();
     private WaveOutEvent? currentOutput;
+    private StreamingPcmPlayer? streamOutput;
+    private int streamsPlaying;
+    private Timer? streamRelease;
 
     public bool IsPlaying
     {
-        get { lock (playbackLock) return currentOutput?.PlaybackState == PlaybackState.Playing; }
+        get { lock (playbackLock) return currentOutput?.PlaybackState == PlaybackState.Playing || streamsPlaying > 0; }
+    }
+
+    public async Task PlayPcm16StreamToCompletionAsync(StreamedPcm stream, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        StopWholePlayback();
+        StreamingPcmPlayer output;
+        lock (playbackLock)
+        {
+            streamRelease?.Dispose();
+            streamRelease = null;
+            output = streamOutput ??= new StreamingPcmPlayer(StreamedPcm.SampleRate);
+            streamsPlaying++;
+        }
+        try
+        {
+            await StreamedPcmPlayback.PlayToCompletionAsync(stream, output, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            lock (playbackLock)
+            {
+                streamsPlaying--;
+                if (streamsPlaying == 0 && ReferenceEquals(streamOutput, output))
+                {
+                    streamRelease?.Dispose();
+                    streamRelease = new Timer(_ => ReleaseIdleStreamOutput(output), null, StreamIdleRelease, Timeout.InfiniteTimeSpan);
+                }
+            }
+        }
+    }
+
+    private void ReleaseIdleStreamOutput(StreamingPcmPlayer output)
+    {
+        lock (playbackLock)
+        {
+            if (streamsPlaying > 0 || !ReferenceEquals(streamOutput, output)) return;
+            streamOutput = null;
+            streamRelease?.Dispose();
+            streamRelease = null;
+        }
+        output.Dispose();
     }
 
     public Task PlayToCompletionAsync(byte[] audio, CancellationToken cancellationToken = default) =>
@@ -26,6 +77,14 @@ public sealed class AudioPlayer : IAudioPlayer
         PlayAsync(() => new RawSourceWaveStream(new MemoryStream(pcm16), new WaveFormat(sampleRate, 16, 1)), cancellationToken);
 
     public void StopPlayback()
+    {
+        StopWholePlayback();
+        StreamingPcmPlayer? stream;
+        lock (playbackLock) stream = streamOutput;
+        stream?.Flush();
+    }
+
+    private void StopWholePlayback()
     {
         WaveOutEvent? output;
         lock (playbackLock) output = currentOutput;

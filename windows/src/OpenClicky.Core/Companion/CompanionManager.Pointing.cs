@@ -270,7 +270,7 @@ public sealed partial class CompanionManager
                 // Said in the answering voice; quietly skipped when no voice route is set up.
                 try
                 {
-                    var audio = await answerVoicePlayer.FetchAudioAsync(parseResult.SpokenText);
+                    var audio = await answerVoicePlayer.FetchSpokenAudioAsync(parseResult.SpokenText);
                     await answerVoicePlayer.PlayToCompletionAsync(audio);
                 }
                 catch (Exception error)
