@@ -15,6 +15,14 @@ release page shows each platform under its own heading once that platform's file
 (`scripts/update-release-page.sh`, run by the Windows and Linux release workflows), followed by a
 downloads table. Under a platform heading, don't start bullets with "Windows:" again.
 
+## Unreleased
+
+### Mac
+
+- **Saying yes to one of the day's jobs no longer blames the backend when the agent can't run.**
+  Without the `openclicky` command-line tool on the Mac, OpenClicky now says so; when the agent
+  itself fails, it says the details are in the log (where they now are) instead of "check the backend".
+
 ## 0.14.1
 
 ### Mac
