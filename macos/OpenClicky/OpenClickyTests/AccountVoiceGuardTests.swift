@@ -60,6 +60,13 @@ struct AnswerVoiceSessionTests {
         #expect(harness.troubledAnswers == 0)
     }
 
+    /// A whole first piece takes about 2 s from India to the US server even when the server is quick
+    /// (measured 2026-12-03), so 2.5 s sent most answers to the local voice; 4 s leaves room.
+    @Test func theFirstPieceHasFourSecondsAndLaterPiecesSix() {
+        #expect(AccountVoiceDeadline.seconds(forPieceNumber: 0) == 4)
+        #expect(AccountVoiceDeadline.seconds(forPieceNumber: 1) == 6)
+    }
+
     /// The first piece is the silence after "thinking…": past its deadline the local voice speaks it.
     @Test func aLateFirstPieceIsSpokenByTheLocalVoiceAndSoIsTheRest() async throws {
         let harness = Harness()

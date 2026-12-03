@@ -6,50 +6,37 @@ import { accountVoiceId } from "./accountVoices.js";
 
 /** The most one /tts call may speak. The app splits answers into pieces well under this (about 350). */
 export const SPOKEN_CHARS = 400;
-const CACHE_MS = 10 * 60_000;
-/** A failed lookup is remembered this long: long enough that a long answer does not re-ask ElevenLabs
- *  for every piece, short enough that the real voice comes back within a minute once it recovers. */
-const FAILURE_CACHE_MS = 60_000;
-let cached: { at: number; remaining: number; ttl: number } | undefined;
-export function resetElevenLabsCache() { cached = undefined; }
-const fresh = (now: number) => (cached && now - cached.at < cached.ttl ? cached.remaining : undefined);
-/** Spend from the cached remainder so accounts together cannot overspend the plan between refreshes. */
-const spendCached = (characters: number) => { if (cached) cached = { ...cached, remaining: Math.max(0, cached.remaining - characters) }; };
-const remember = (at: number, remaining: number, ttl = CACHE_MS) => { cached = { at, remaining, ttl }; };
+/** How many characters the free voice may speak on ElevenLabs in one UTC day, all accounts together.
+ *  It replaced asking ElevenLabs for the plan's remainder before speaking: that lookup took about
+ *  1.2 s from the VPS and pushed first pieces past the app's deadline. The grant is far larger than
+ *  real use, so the default is deliberately generous; ELEVENLABS_DAILY_CHARS overrides it. */
+const DEFAULT_DAILY_CHARS = 1_000_000;
+let today: { day: number; spoken: number } = { day: -1, spoken: 0 };
+export function resetDailyVoiceCount() { today = { day: -1, spoken: 0 }; }
+const utcDay = (now: number) => Math.floor(now / 86_400_000);
+const dailyCap = (env: Env) => {
+  const n = Number(env.ELEVENLABS_DAILY_CHARS || NaN);
+  return Number.isFinite(n) && n >= 0 ? n : DEFAULT_DAILY_CHARS;
+};
+
+/** What ElevenLabs may still speak today. Counted in memory: a restart starts the day again, which
+ *  costs at most one more day's limit. */
+export function elevenLabsDailyRemaining(env: Env, now = Date.now()): number {
+  const spoken = today.day === utcDay(now) ? today.spoken : 0;
+  return Math.max(0, dailyCap(env) - spoken);
+}
+function spendToday(characters: number, now = Date.now()) {
+  const day = utcDay(now);
+  today = { day, spoken: (today.day === day ? today.spoken : 0) + characters };
+}
 
 const base = (env: Env) => (env.ELEVENLABS_BASE_URL || "https://api.elevenlabs.io").replace(/\/$/, "");
-
-/** What is left on the ElevenLabs plan this period, minus a safety margin; cached so every answer is not a lookup.
- *  A failed or unreadable lookup counts as nothing left, so the app falls back to the system voice; it is
- *  logged (otherwise every account silently loses the real voice) and remembered for a minute. */
-export async function elevenLabsCharsRemaining(env: Env, now = Date.now()): Promise<number> {
-  const hit = fresh(now);
-  if (hit !== undefined) return hit;
-  const failed = (why: string) => {
-    console.error(`tts: ElevenLabs subscription lookup failed (${why}); speaking with the Mac voice for the next minute`);
-    remember(now, 0, FAILURE_CACHE_MS);
-    return 0;
-  };
-  try {
-    const res = await fetch(`${base(env)}/v1/user/subscription`, { headers: { "xi-api-key": env.ELEVENLABS_API_KEY ?? "" } });
-    if (!res.ok) return failed(`HTTP ${res.status}`);
-    const sub = (await res.json()) as { character_count?: number; character_limit?: number };
-    const limit = Number(sub.character_limit ?? 0);
-    const margin = Math.ceil(limit * Number(env.TTS_GLOBAL_MARGIN ?? 0.05));
-    const remaining = Math.max(0, limit - Number(sub.character_count ?? 0) - margin);
-    if (!Number.isFinite(remaining)) return failed("unreadable numbers");
-    remember(now, remaining);
-    return remaining;
-  } catch (e) {
-    return failed(e instanceof SyntaxError ? "not JSON" : "network error");
-  }
-}
 
 /** What the reservation is told is left when OpenAI speaks: no shared plan to run out of, only the
  *  per-account limits (and the guest limit) the ledger enforces. Fits Postgres' integer. */
 const OPENAI_SPEECH_GLOBAL_CHARS = 1_000_000_000;
 
-/** The free voice. ElevenLabs while its shared plan has room, then OpenAI speech on the backend's key
+/** The free voice. ElevenLabs while today's shared limit has room, then OpenAI speech on the backend's key
  *  (the free ElevenLabs plan is 10,000 characters a month for everyone together, and the first real
  *  user ran past it in an evening); OpenAI also takes over when an ElevenLabs request fails. Each
  *  account's own character limits apply whichever voice speaks. */
@@ -68,7 +55,7 @@ export async function speakOnGrant(c: Context, ledger: SpendLedger): Promise<Res
     return c.json({ error: "text_too_long" }, 413);
   }
   const account = c.get("account" as never) as AccountContext;
-  const elevenLabsRemaining = env.ELEVENLABS_API_KEY ? await elevenLabsCharsRemaining(env) : 0;
+  const elevenLabsRemaining = env.ELEVENLABS_API_KEY ? elevenLabsDailyRemaining(env) : 0;
   const useElevenLabs = elevenLabsRemaining >= text.length;
   if (!useElevenLabs && !canUseOpenAI) return c.json({ error: "tts_budget" }, 402); // the app falls back to the Mac's voice, silently
   let reserved: Awaited<ReturnType<SpendLedger["reserveCharacters"]>>;
@@ -81,7 +68,7 @@ export async function speakOnGrant(c: Context, ledger: SpendLedger): Promise<Res
   }
   if (!reserved.ok) return c.json({ error: "tts_budget" }, 402);
   if (useElevenLabs) {
-    spendCached(text.length);
+    spendToday(text.length);
     const spoken = await speakWithElevenLabs(env, text, accountVoiceId(req.voice_id), accountSpeechModel(req.language));
     if (spoken) return spoken;
     if (!canUseOpenAI) return c.json({ error: "tts_budget" }, 402);
@@ -89,8 +76,9 @@ export async function speakOnGrant(c: Context, ledger: SpendLedger): Promise<Res
   return (await speakWithOpenAI(env, text)) ?? c.json({ error: "tts_budget" }, 402);
 }
 
-/** Reply languages ElevenLabs' multilingual model does not speak; Flash reads them, as it always has. */
-const FLASH_ONLY_LANGUAGES = new Set(["te", "bn", "mr", "kn", "ml"]);
+/** Reply languages ElevenLabs' multilingual model does not speak; Flash reads them, as it always has.
+ *  Urdu is offered on Windows. */
+const FLASH_ONLY_LANGUAGES = new Set(["te", "bn", "mr", "kn", "ml", "ur"]);
 
 /** The model for the free voice: the more natural multilingual one (about 0.2 s slower to a whole
  *  piece, twice the credits; the grant covers it), Flash where only Flash will do. A missing or

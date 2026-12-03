@@ -104,8 +104,11 @@ final class AnswerVoicePlayer {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("audio/mpeg", forHTTPHeaderField: "Accept")
         OpenClickyConfiguration.authorize(&request)
-        // The backend relays this body to ElevenLabs as it is, the same body an own ElevenLabs key sends.
-        request.httpBody = try CloudVoiceRequests.elevenLabsSpeechBody(text: text)
+        // The gallery voice and the reply language; the backend picks the model and keeps the voice on its list.
+        request.httpBody = try CloudVoiceRequests.accountSpeechBody(
+            text: text,
+            voiceID: AccountVoices.resolved(OpenClickyConfiguration.settings.accountVoiceID).id,
+            languageCode: ReplyLanguage.currentCode)
 
         let (data, response) = try await BackendSignIn.send(request) { [session] in try await session.data(for: $0) }
         return try Self.audio(from: data, response: response)

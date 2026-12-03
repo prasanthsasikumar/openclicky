@@ -92,8 +92,9 @@ public sealed class AnswerVoicePlayer(IAudioPlayer audioPlayer, Func<string> cur
         var request = new HttpRequestMessage(HttpMethod.Post, ProxyUrl);
         request.SetHeader("Accept", "audio/mpeg");
         OpenClickyConfiguration.Authorize(request);
-        // The backend relays this body to ElevenLabs as it is, the same body an own ElevenLabs key sends.
-        request.Content = DirectProviderRequests.JsonContent(CloudVoiceRequests.ElevenLabsSpeechBody(text));
+        // The gallery voice and the reply language; the backend picks the model and keeps the voice on its list.
+        request.Content = DirectProviderRequests.JsonContent(CloudVoiceRequests.AccountSpeechBody(
+            text, AccountVoices.Bundled.Resolved(OpenClickyConfiguration.Settings.AccountVoiceId).Id, ReplyLanguage.CurrentCode));
         using var response = await BackendSignIn.SendAsync(request, sent => HttpClients.Shared.SendAsync(sent, timeout.Token)).ConfigureAwait(false);
         var data = await response.Content.ReadAsByteArrayAsync(timeout.Token).ConfigureAwait(false);
         var status = (int)response.StatusCode;

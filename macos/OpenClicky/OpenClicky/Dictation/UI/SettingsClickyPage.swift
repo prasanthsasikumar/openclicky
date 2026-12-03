@@ -474,6 +474,9 @@ private struct SpeechVoiceRows: View {
                 .pointerCursor()
             }
             .onAppear { billing.refresh() }
+            if AccountVoiceGallery.isShown(hasAccount: OpenClickyConfiguration.hasAccountToken, speaking: SpeechVoiceChoice.current()) {
+                AccountVoiceGallery(chosenID: AccountVoices.resolved(settings.accountVoiceID).id, freeVoiceSpeaks: true)
+            }
             // Also while the automatic download runs, so it can be watched or cancelled.
             if picked == .kokoro || kokoro.state.isBusy { KokoroRows() }
             if SpeechVoiceChoice.current() == .mac || picked == .mac { MacVoiceRow() }

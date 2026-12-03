@@ -302,6 +302,15 @@ public static class CloudVoiceRequests
         ["voice_settings"] = new JsonObject { ["stability"] = 0.5, ["similarity_boost"] = 0.75 },
     }.ToJsonString());
 
+    /// <summary>The free voice's /tts body: the text, the gallery voice and the reply language. The backend picks the model
+    /// from the language and refuses a voice off its list.</summary>
+    public static byte[] AccountSpeechBody(string text, string voiceId, string languageCode) => Encoding.UTF8.GetBytes(new JsonObject
+    {
+        ["text"] = text,
+        ["voice_id"] = voiceId,
+        ["language"] = languageCode,
+    }.ToJsonString());
+
     // MARK: Google Cloud Text-to-Speech
 
     /// <summary>The region each reply language is spoken in, and a Neural2 voice where one is chosen; other

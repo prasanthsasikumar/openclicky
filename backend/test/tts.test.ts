@@ -1,18 +1,14 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { Hono } from "hono";
-import { speakOnGrant, elevenLabsCharsRemaining, resetElevenLabsCache, accountSpeechModel } from "../src/tts.js";
+import { speakOnGrant, elevenLabsDailyRemaining, resetDailyVoiceCount, accountSpeechModel } from "../src/tts.js";
 import { requireAccount } from "../src/account.js";
 import { MemorySpendLedger } from "../src/ledger.js";
 
-beforeEach(() => resetElevenLabsCache());
+beforeEach(() => resetDailyVoiceCount());
 afterEach(() => vi.unstubAllGlobals());
 
-function stub(subscription: { character_count: number; character_limit: number }) {
-  const f = vi.fn(async (url: string) =>
-    url.includes("/v1/user/subscription")
-      ? new Response(JSON.stringify(subscription), { headers: { "content-type": "application/json" } })
-      : new Response(new Uint8Array([1, 2, 3]), { headers: { "content-type": "audio/mpeg" } }),
-  );
+function stub() {
+  const f = vi.fn(async (_url: string) => new Response(new Uint8Array([1, 2, 3]), { headers: { "content-type": "audio/mpeg" } }));
   vi.stubGlobal("fetch", f);
   return f;
 }
@@ -27,39 +23,34 @@ function app(ledger: MemorySpendLedger) {
 const env = { ELEVENLABS_API_KEY: "xi" };
 const say = (a: Hono, text = "Click Battery.") => a.request("/tts", { method: "POST", body: JSON.stringify({ text }) }, env);
 
-describe("elevenLabsCharsRemaining", () => {
-  it("is the plan's remainder minus a 5% margin", async () => {
-    stub({ character_count: 1000, character_limit: 10_000 });
-    expect(await elevenLabsCharsRemaining(env)).toBe(10_000 - 1000 - 500);
-  });
-
-  it("is 0 when the subscription lookup throws", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("network down"); }));
-    expect(await elevenLabsCharsRemaining(env)).toBe(0);
-  });
-
-  it("logs a failed lookup and remembers it for a minute instead of asking ElevenLabs on every piece", async () => {
-    const log = vi.spyOn(console, "error").mockImplementation(() => {});
-    const f = vi.fn(async () => new Response("unauthorized", { status: 401 }));
-    vi.stubGlobal("fetch", f);
-    expect(await elevenLabsCharsRemaining(env, 1_000)).toBe(0);
-    expect(await elevenLabsCharsRemaining(env, 30_000)).toBe(0);
+describe("the free voice's daily limit", () => {
+  it("never asks ElevenLabs for the plan before speaking: that lookup made first pieces late", async () => {
+    const f = stub();
+    expect((await say(app(new MemorySpendLedger()))).status).toBe(200);
+    expect(f.mock.calls.some(([url]) => String(url).includes("/v1/user/subscription"))).toBe(false);
     expect(f).toHaveBeenCalledTimes(1);
-    expect(JSON.stringify(log.mock.calls)).toContain("401");
-    stub({ character_count: 0, character_limit: 10_000 });
-    expect(await elevenLabsCharsRemaining(env, 62_000)).toBe(10_000 - 500);
-    log.mockRestore();
   });
 
-  it("is 0 when the subscription lookup returns non-JSON", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => new Response("<html>oops</html>", { status: 200 })));
-    expect(await elevenLabsCharsRemaining(env)).toBe(0);
+  it("is a million characters a day unless ELEVENLABS_DAILY_CHARS says otherwise", () => {
+    expect(elevenLabsDailyRemaining({}, Date.UTC(2026, 11, 3))).toBe(1_000_000);
+    expect(elevenLabsDailyRemaining({ ELEVENLABS_DAILY_CHARS: "5000" }, Date.UTC(2026, 11, 3))).toBe(5_000);
+  });
+
+  it("counts what was spoken today and starts again at midnight UTC", async () => {
+    stub();
+    const capped = { ...env, ELEVENLABS_DAILY_CHARS: "1000" };
+    const res = await app(new MemorySpendLedger()).request("/tts", { method: "POST", body: JSON.stringify({ text: "a".repeat(300) }) }, capped);
+    expect(res.status).toBe(200);
+    const today = Date.now();
+    expect(elevenLabsDailyRemaining(capped, today)).toBe(700);
+    const tomorrow = new Date(today); tomorrow.setUTCHours(24, 0, 0, 1);
+    expect(elevenLabsDailyRemaining(capped, tomorrow.getTime())).toBe(1000);
   });
 });
 
 describe("speakOnGrant", () => {
   it("speaks with ElevenLabs and counts characters", async () => {
-    stub({ character_count: 0, character_limit: 1_000_000 });
+    stub();
     const ledger = new MemorySpendLedger();
     const res = await say(app(ledger));
     expect(res.headers.get("content-type")).toBe("audio/mpeg");
@@ -67,15 +58,15 @@ describe("speakOnGrant", () => {
     expect(s.ttsCharsMonth).toBe("Click Battery.".length);
   });
 
-  it("answers tts_budget when ElevenLabs' allowance is used up", async () => {
-    stub({ character_count: 9_999, character_limit: 10_000 });
-    const res = await say(app(new MemorySpendLedger()), "A long answer.");
+  it("answers tts_budget when the day's ElevenLabs allowance is used up", async () => {
+    stub();
+    const res = await app(new MemorySpendLedger()).request("/tts", { method: "POST", body: JSON.stringify({ text: "A long answer." }) }, { ...env, ELEVENLABS_DAILY_CHARS: "10" });
     expect(res.status).toBe(402);
     expect(await res.json()).toEqual({ error: "tts_budget" });
   });
 
   it("answers 413 text_too_long for 600 characters of Hindi, never 200 with partial audio, and spends nothing", async () => {
-    const f = stub({ character_count: 0, character_limit: 1_000_000 });
+    const f = stub();
     const ledger = new MemorySpendLedger();
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const hindi = "नमस्ते दुनिया ".repeat(43).slice(0, 600);
@@ -90,24 +81,16 @@ describe("speakOnGrant", () => {
   });
 
   it("speaks a piece of exactly 400 characters whole", async () => {
-    const f = stub({ character_count: 0, character_limit: 1_000_000 });
+    const f = stub();
     const res = await say(app(new MemorySpendLedger()), "a".repeat(400));
     expect(res.status).toBe(200);
     const ttsCall = f.mock.calls.find(([url]) => String(url).includes("text-to-speech"))!;
     expect(JSON.parse((ttsCall as unknown as [string, RequestInit])[1].body as string).text.length).toBe(400);
   });
 
-  it("answers tts_budget, not 500, when the subscription lookup throws", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("boom"); }));
-    const res = await say(app(new MemorySpendLedger()));
-    expect(res.status).toBe(402);
-    expect(await res.json()).toEqual({ error: "tts_budget" });
-  });
-
   it("answers tts_budget without upstream text or the key when text-to-speech throws", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
-    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
-      if (url.includes("/v1/user/subscription")) return new Response(JSON.stringify({ character_count: 0, character_limit: 1_000_000 }));
+    vi.stubGlobal("fetch", vi.fn(async (_url: string) => {
       throw new Error("upstream said xi leaked");
     }));
     const res = await say(app(new MemorySpendLedger()));
@@ -120,7 +103,7 @@ describe("speakOnGrant", () => {
   });
 
   it("answers tts_budget, not 500, when the ledger reservation rejects", async () => {
-    stub({ character_count: 0, character_limit: 1_000_000 });
+    stub();
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const ledger = new MemorySpendLedger();
     vi.spyOn(ledger, "reserveCharacters").mockRejectedValue(new Error("rpc down xi"));
@@ -131,27 +114,25 @@ describe("speakOnGrant", () => {
     log.mockRestore();
   });
 
-  it("spends the cached plan remainder so accounts together cannot overspend between refreshes", async () => {
-    stub({ character_count: 250, character_limit: 1000 });
+  it("holds all accounts together to the daily limit", async () => {
+    stub();
     const a = app(new MemorySpendLedger());
     const text = "a".repeat(300);
-    expect((await say(a, text)).status).toBe(200);
-    expect((await say(a, text)).status).toBe(200);
-    const third = await say(a, text);
+    const capped = { ...env, ELEVENLABS_DAILY_CHARS: "750" };
+    const sayCapped = () => a.request("/tts", { method: "POST", body: JSON.stringify({ text }) }, capped);
+    expect((await sayCapped()).status).toBe(200);
+    expect((await sayCapped()).status).toBe(200);
+    const third = await sayCapped();
     expect(third.status).toBe(402);
     expect(await third.json()).toEqual({ error: "tts_budget" });
   });
 
-  it("speaks with OpenAI once ElevenLabs' shared plan is used up, and still counts the characters", async () => {
-    const f = vi.fn(async (url: string) =>
-      url.includes("/v1/user/subscription")
-        ? new Response(JSON.stringify({ character_count: 9_999, character_limit: 10_000 }))
-        : new Response(new Uint8Array([4, 5, 6]), { headers: { "content-type": "audio/mpeg" } }),
-    );
+  it("speaks with OpenAI once the day's ElevenLabs allowance is used up, and still counts the characters", async () => {
+    const f = vi.fn(async (_url: string) => new Response(new Uint8Array([4, 5, 6]), { headers: { "content-type": "audio/mpeg" } }));
     vi.stubGlobal("fetch", f);
     const ledger = new MemorySpendLedger();
     const res = await app(ledger).request("/tts", { method: "POST", body: JSON.stringify({ text: "A long answer." }) },
-      { ...env, OPENAI_API_KEY: "sk-test", OPENAI_TTS_MODEL: "gpt-4o-mini-tts", OPENAI_TTS_VOICE: "marin" });
+      { ...env, ELEVENLABS_DAILY_CHARS: "10", OPENAI_API_KEY: "sk-test", OPENAI_TTS_MODEL: "gpt-4o-mini-tts", OPENAI_TTS_VOICE: "marin" });
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("audio/mpeg");
     const speech = f.mock.calls.find(([url]) => String(url).endsWith("/audio/speech"))!;
@@ -165,7 +146,6 @@ describe("speakOnGrant", () => {
   it("speaks with OpenAI when an ElevenLabs request fails", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const f = vi.fn(async (url: string) => {
-      if (url.includes("/v1/user/subscription")) return new Response(JSON.stringify({ character_count: 0, character_limit: 1_000_000 }));
       if (url.includes("text-to-speech")) return new Response("busy", { status: 503 });
       return new Response(new Uint8Array([7]), { headers: { "content-type": "audio/mpeg" } });
     });
@@ -185,10 +165,7 @@ describe("speakOnGrant", () => {
   });
 
   it("still holds each account to its own character limit when OpenAI speaks", async () => {
-    vi.stubGlobal("fetch", vi.fn(async (url: string) =>
-      url.includes("/v1/user/subscription")
-        ? new Response(JSON.stringify({ character_count: 10_000, character_limit: 10_000 }))
-        : new Response(new Uint8Array([9]), { headers: { "content-type": "audio/mpeg" } })));
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(new Uint8Array([9]), { headers: { "content-type": "audio/mpeg" } })));
     const ledger = new MemorySpendLedger();
     const a = new Hono();
     a.use("*", async (c, next) => { c.set("principal" as never, { sub: "u1", via: "supabase" } as never); await next(); });
@@ -199,7 +176,7 @@ describe("speakOnGrant", () => {
       await next();
     });
     a.post("/tts", (c) => speakOnGrant(c, ledger));
-    const res = await a.request("/tts", { method: "POST", body: JSON.stringify({ text: "More than ten characters." }) }, { ...env, OPENAI_API_KEY: "sk-test" });
+    const res = await a.request("/tts", { method: "POST", body: JSON.stringify({ text: "More than ten characters." }) }, { ...env, ELEVENLABS_DAILY_CHARS: "0", OPENAI_API_KEY: "sk-test" });
     expect(res.status).toBe(402);
   });
 });
@@ -213,7 +190,7 @@ describe("the free voice's chosen voice and model", () => {
   };
 
   it("speaks in the picked voice on the multilingual model", async () => {
-    const f = stub({ character_count: 0, character_limit: 1_000_000 });
+    const f = stub();
     await ask({ text: "hi", voice_id: "JBFqnCBsd6RMkjVDRZzb", language: "en" });
     const { url, body } = speechCall(f);
     expect(url.endsWith("/v1/text-to-speech/JBFqnCBsd6RMkjVDRZzb")).toBe(true);
@@ -221,7 +198,7 @@ describe("the free voice's chosen voice and model", () => {
   });
 
   it("speaks Sarah on the multilingual model for a released app that sends only text", async () => {
-    const f = stub({ character_count: 0, character_limit: 1_000_000 });
+    const f = stub();
     await ask({ text: "hi" });
     const { url, body } = speechCall(f);
     expect(url.endsWith("/v1/text-to-speech/EXAVITQu4vr4xnSDxMaL")).toBe(true);
@@ -229,7 +206,7 @@ describe("the free voice's chosen voice and model", () => {
   });
 
   it("refuses a voice off the list and uses Flash for Malayalam", async () => {
-    const f = stub({ character_count: 0, character_limit: 1_000_000 });
+    const f = stub();
     await ask({ text: "hi", voice_id: "not-on-list", language: "ml" });
     const { url, body } = speechCall(f);
     expect(url.endsWith("/v1/text-to-speech/EXAVITQu4vr4xnSDxMaL")).toBe(true);
@@ -237,13 +214,13 @@ describe("the free voice's chosen voice and model", () => {
   });
 
   it("ignores ELEVENLABS_VOICE_ID: the list owns the free voice", async () => {
-    const f = stub({ character_count: 0, character_limit: 1_000_000 });
+    const f = stub();
     await ask({ text: "hi" }, { ELEVENLABS_VOICE_ID: "21m00Tcm4TlvDq8ikWAM" });
     expect(speechCall(f).url.endsWith("/v1/text-to-speech/EXAVITQu4vr4xnSDxMaL")).toBe(true);
   });
 
   it("picks Flash only for the languages the multilingual model does not speak", () => {
-    for (const code of ["te", "bn", "mr", "kn", "ml"]) expect(accountSpeechModel(code)).toBe("eleven_flash_v2_5");
+    for (const code of ["te", "bn", "mr", "kn", "ml", "ur"]) expect(accountSpeechModel(code)).toBe("eleven_flash_v2_5");
     for (const code of ["en", "hi", "ta", "zh", undefined, "xx", 7]) expect(accountSpeechModel(code)).toBe("eleven_multilingual_v2");
   });
 });

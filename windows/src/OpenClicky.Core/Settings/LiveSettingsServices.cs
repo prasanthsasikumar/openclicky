@@ -150,6 +150,8 @@ public sealed class LiveSettingsServices(IModelDownload kokoro, IModelDownload p
         };
     }
 
+    public void PickAccountVoice(AccountVoice voice) => OpenClickyConfiguration.Update(shell => AccountVoiceChoice.Apply(voice, shell));
+
     public void PickVoice(string voiceId)
     {
         var choice = SpeechVoiceChoices.FromStored(voiceId);

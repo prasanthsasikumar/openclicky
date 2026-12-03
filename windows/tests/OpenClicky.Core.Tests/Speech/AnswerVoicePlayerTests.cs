@@ -1,5 +1,5 @@
 // AnswerVoicePlayer: a malformed /tts URL falls back to the hosted backend, and the account's free
-// voice is one POST to /tts with the ElevenLabs body (through a fake handler, no network).
+// voice is one POST to /tts with the text, the chosen voice and the reply language (through a fake handler, no network).
 
 using System.Net;
 using System.Text.Json.Nodes;
@@ -30,7 +30,7 @@ public class AnswerVoicePlayerTests
     }
 
     [Fact]
-    public async Task TheFreeVoiceIsOnePostToTtsWithTheElevenLabsBody()
+    public async Task TheFreeVoiceIsOnePostToTtsWithTheChosenVoiceAndLanguage()
     {
         HttpRequestMessage? sent = null;
         string? sentBody = null;
@@ -51,7 +51,9 @@ public class AnswerVoicePlayerTests
             Assert.Equal("application/json", sent.HeaderValue("Content-Type"));
             var body = JsonNode.Parse(sentBody!)!;
             Assert.Equal("hello there", (string?)body["text"]);
-            Assert.Equal(CloudVoiceRequests.ElevenLabsModel, (string?)body["model_id"]);
+            Assert.Equal(AccountVoices.Bundled.Resolved(OpenClickyConfiguration.Settings.AccountVoiceId).Id, (string?)body["voice_id"]);
+            Assert.Equal(ReplyLanguage.CurrentCode, (string?)body["language"]);
+            Assert.Null(body["model_id"]);
         }
         finally
         {
