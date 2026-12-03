@@ -534,6 +534,13 @@ final class CompanionManager: ObservableObject {
             speakWithSystemVoice(AccountLimitError.notOnPlan.message)
             return
         }
+        // No agent tool on this Mac (the downloaded app doesn't carry it): say so before starting,
+        // as the voice lane does by not routing there, instead of blaming the backend afterwards.
+        guard OpenClickyAgentClient.isToolInstalled else {
+            AppLog.append("agent: not started, the openclicky command-line tool isn't on this mac")
+            speakWithSystemVoice(OpenClickyAgentError.toolMissingMessage)
+            return
+        }
         interruptCurrentAnswer(includingAgentWork: true)
         if let threadId { lastAgentThreadId = threadId } else if startsNewThread { lastAgentThreadId = nil }
         lastTranscript = trimmedText
@@ -545,8 +552,17 @@ final class CompanionManager: ObservableObject {
             } catch is CancellationError {
             } catch {
                 print("⚠️ Agent follow-up error: \(error)")
+                AppLog.append("agent: failed (\(error.localizedDescription))")
                 agentActivityText = nil
-                speakCreditsErrorFallback()
+                // A failure of the agent tool is not the backend's: its stderr goes to the log, and
+                // the spoken sentence says where to look. Only another failure gets the backend one.
+                if let agentError = error as? OpenClickyAgentError {
+                    speakWithSystemVoice(agentError.message == OpenClickyAgentError.toolMissingMessage
+                        ? agentError.message
+                        : "the agent stopped with an error. the details are in openclicky's log.")
+                } else {
+                    speakCreditsErrorFallback()
+                }
             }
             await waitForSystemVoiceNoticeToEnd()
             if !Task.isCancelled {
