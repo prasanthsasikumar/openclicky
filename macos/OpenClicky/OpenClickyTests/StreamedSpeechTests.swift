@@ -12,6 +12,15 @@ import Testing
 @testable import OpenClicky
 
 struct StreamedSpeechTests {
+    /// Polls `condition` on the main actor for up to 20 s.
+    @MainActor private static func waitUntil(_ condition: () -> Bool) async -> Bool {
+        for _ in 0..<400 {
+            if condition() { return true }
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+        return condition()
+    }
+
     @Test func aSampleSplitAcrossChunksComesOutWhole() {
         var reassembler = PCM16Reassembler()
         // 0x1234 and -2 (0xFFFE), little-endian, cut after the first and third byte.
@@ -108,13 +117,14 @@ struct StreamedSpeechTests {
         queue.enqueue("two.")
         queue.enqueue("three.")
         let run = Task { try await queue.run(onFirstAudio: {}) }
-        try? await Task.sleep(nanoseconds: 200_000_000)
+        #expect(await Self.waitUntil { fetched == 2 })
         queue.cancel()
         run.cancel()
         _ = try? await run.value
-        try? await Task.sleep(nanoseconds: 200_000_000)
+        // The discard runs a moment later: a cancelled stream answers at once, one never cancelled
+        // stalls after 20 s and fails the expectation.
         for stream in streams.prefix(fetched) {
-            await #expect(throws: CancellationError.self) { _ = try await stream.nextChunk(stallSeconds: 1) }
+            await #expect(throws: CancellationError.self) { _ = try await stream.nextChunk(stallSeconds: 20) }
         }
         // The third waited for the first one's download (atMostTwoPiecesDownloadAtOnceWhenTheyStream)
         // and was cancelled before it started.
@@ -138,11 +148,12 @@ struct StreamedSpeechTests {
         queue.enqueue("two.")
         queue.enqueue("three.")
         let run = Task { try await queue.run(onFirstAudio: {}) }
+        // Waits for conditions, never short fixed sleeps: CI runners stall the main actor for seconds.
+        #expect(await Self.waitUntil { fetched == 2 })
         try? await Task.sleep(nanoseconds: 300_000_000)
         #expect(fetched == 2)
         await streams[0].finish()
-        try? await Task.sleep(nanoseconds: 300_000_000)
-        #expect(fetched == 3)
+        #expect(await Self.waitUntil { fetched == 3 })
         queue.cancel()
         run.cancel()
         _ = try? await run.value
