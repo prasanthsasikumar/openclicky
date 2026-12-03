@@ -224,3 +224,38 @@ describe("the free voice's chosen voice and model", () => {
     for (const code of ["en", "hi", "ta", "zh", undefined, "xx", 7]) expect(accountSpeechModel(code)).toBe("eleven_multilingual_v2");
   });
 });
+
+describe("the free voice played as it arrives", () => {
+  const ask = (body: object, extraEnv: Record<string, string> = {}) =>
+    app(new MemorySpendLedger()).request("/tts", { method: "POST", body: JSON.stringify(body) }, { ...env, ...extraEnv });
+
+  it("streams 24 kHz PCM from ElevenLabs when the app asks for a stream", async () => {
+    const f = stub();
+    const res = await ask({ text: "hi", voice_id: "JBFqnCBsd6RMkjVDRZzb", language: "en", stream: true });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("audio/pcm;rate=24000");
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
+    const url = String(f.mock.calls[0][0]);
+    expect(url).toBe("https://api.elevenlabs.io/v1/text-to-speech/JBFqnCBsd6RMkjVDRZzb/stream?output_format=pcm_24000");
+  });
+
+  it("answers a request without stream exactly as before: a whole MP3", async () => {
+    const f = stub();
+    const res = await ask({ text: "hi", voice_id: "JBFqnCBsd6RMkjVDRZzb" });
+    expect(res.headers.get("content-type")).toBe("audio/mpeg");
+    expect(String(f.mock.calls[0][0])).toBe("https://api.elevenlabs.io/v1/text-to-speech/JBFqnCBsd6RMkjVDRZzb");
+  });
+
+  it("asks OpenAI for PCM too when ElevenLabs fails during a stream request", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const f = vi.fn(async (url: string) =>
+      url.includes("text-to-speech") ? new Response("busy", { status: 503 }) : new Response(new Uint8Array([7, 8]), { headers: { "content-type": "audio/pcm" } }));
+    vi.stubGlobal("fetch", f);
+    const res = await ask({ text: "Hello.", stream: true }, { OPENAI_API_KEY: "sk-test" });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("audio/pcm;rate=24000");
+    const speech = f.mock.calls.find(([url]) => String(url).endsWith("/audio/speech"))!;
+    expect(JSON.parse((speech as unknown as [string, RequestInit])[1].body as string).response_format).toBe("pcm");
+    log.mockRestore();
+  });
+});

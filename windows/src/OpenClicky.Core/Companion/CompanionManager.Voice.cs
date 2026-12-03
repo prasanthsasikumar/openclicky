@@ -65,7 +65,12 @@ public sealed partial class CompanionManager
         // The answer pipeline manages .responding itself until it finishes.
         if (VoiceState == CompanionVoiceState.Responding) return;
         if (BuddyDictationManager.IsFinalizingTranscript) VoiceState = CompanionVoiceState.Processing;
-        else if (BuddyDictationManager.IsRecordingFromKeyboardShortcut) VoiceState = CompanionVoiceState.Listening;
+        else if (BuddyDictationManager.IsRecordingFromKeyboardShortcut)
+        {
+            VoiceState = CompanionVoiceState.Listening;
+            // The free voice's connection opens while the person talks, not after.
+            answerVoicePlayer.WarmUpConnection();
+        }
         else if (BuddyDictationManager.IsPreparingToRecord) VoiceState = CompanionVoiceState.Processing;
         else if (!UsesRealtimeVoice || VoiceState != CompanionVoiceState.Listening)
         {
