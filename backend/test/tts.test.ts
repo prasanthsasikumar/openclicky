@@ -128,7 +128,7 @@ describe("speakOnGrant", () => {
   });
 
   it("speaks with OpenAI once the day's ElevenLabs allowance is used up, and still counts the characters", async () => {
-    const f = vi.fn(async () => new Response(new Uint8Array([4, 5, 6]), { headers: { "content-type": "audio/mpeg" } }));
+    const f = vi.fn(async (_url: string) => new Response(new Uint8Array([4, 5, 6]), { headers: { "content-type": "audio/mpeg" } }));
     vi.stubGlobal("fetch", f);
     const ledger = new MemorySpendLedger();
     const res = await app(ledger).request("/tts", { method: "POST", body: JSON.stringify({ text: "A long answer." }) },
