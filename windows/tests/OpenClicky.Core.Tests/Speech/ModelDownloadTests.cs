@@ -1,6 +1,9 @@
 // The checked model download (ModelDownload.swift): the checksum, the install states Settings
 // shows, and the conditions an automatic download waits for.
 
+using System.Formats.Tar;
+using System.Text;
+using ICSharpCode.SharpZipLib.BZip2;
 using OpenClicky.Core.Platform;
 using OpenClicky.Core.Speech;
 
@@ -51,6 +54,86 @@ public class ModelDownloadTests
             Directory.Delete(folder, recursive: true);
         }
     }
+
+    /// <summary>tar, failing the way Windows 10's does on a .tar.bz2 (built without bzip2, it exits 1), after
+    /// leaving something half-made behind.</summary>
+    private sealed class FailingTar : IProcessRunner
+    {
+        public int Runs { get; private set; }
+
+        public string? ResolveExecutable(string command) => command;
+
+        public IRunningProcess Start(ProcessLaunchRequest request, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task<ProcessRunResult> RunAsync(ProcessLaunchRequest request, string? standardInput = null, TimeSpan? timeout = null, CancellationToken cancellationToken = default)
+        {
+            Runs++;
+            var target = request.Arguments[request.Arguments.ToList().IndexOf("-C") + 1];
+            File.WriteAllText(Path.Combine(target, "left-behind-by-tar"), "half made");
+            return Task.FromResult(new ProcessRunResult(1, "", "tar.exe: Error opening archive: Can't initialize filter; unable to run program \"bzip2 -d\"", false));
+        }
+    }
+
+    /// <summary>A real .tar.bz2 holding the-model/encoder.onnx and the-model/tokens.txt, plus whatever <paramref name="extra"/> adds.</summary>
+    private static string WriteArchive(string folder, Action<TarWriter>? extra = null)
+    {
+        var path = Path.Combine(folder, "the-model.tar.bz2");
+        using var file = File.Create(path);
+        using var bzip2 = new BZip2OutputStream(file);
+        using var tar = new TarWriter(bzip2, TarEntryFormat.Pax);
+        AddFile(tar, "the-model/encoder.onnx", "the encoder");
+        AddFile(tar, "the-model/tokens.txt", "tokens");
+        extra?.Invoke(tar);
+        return path;
+    }
+
+    private static void AddFile(TarWriter tar, string name, string text) =>
+        tar.WriteEntry(new PaxTarEntry(TarEntryType.RegularFile, name) { DataStream = new MemoryStream(Encoding.UTF8.GetBytes(text)) });
+
+    private static async Task InATemporaryFolder(Func<string, Task> body)
+    {
+        var folder = Path.Combine(Path.GetTempPath(), $"openclicky-unpack-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(folder);
+        try { await body(folder); }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+
+    /// <summary>Windows 10's tar.exe can't read bzip2, so every model download there ended in "tar exited with 1"
+    /// (issue #115): when tar fails, the app unpacks the archive itself.</summary>
+    [Fact]
+    public Task WhenTarFailsTheAppUnpacksTheArchiveItself() => InATemporaryFolder(async folder =>
+    {
+        var archive = WriteArchive(folder);
+        var tar = new FailingTar();
+        await ModelDownload.UnpackAsync(archive, folder, tar, CancellationToken.None);
+        Assert.Equal(1, tar.Runs);
+        Assert.Equal("the encoder", File.ReadAllText(Path.Combine(folder, "the-model", "encoder.onnx")));
+        Assert.Equal("tokens", File.ReadAllText(Path.Combine(folder, "the-model", "tokens.txt")));
+        Assert.False(File.Exists(Path.Combine(folder, "left-behind-by-tar")));
+        Assert.False(Directory.Exists(Path.Combine(folder, ".unpacking")));
+    });
+
+    [Fact]
+    public Task WhenNeitherTarNorTheAppCanUnpackItTheFailureNamesBothAndNothingIsLeft() => InATemporaryFolder(async folder =>
+    {
+        var archive = Path.Combine(folder, "the-model.tar.bz2");
+        File.WriteAllText(archive, "not an archive");
+        var error = await Assert.ThrowsAsync<ModelDownloadException>(() => ModelDownload.UnpackAsync(archive, folder, new FailingTar(), CancellationToken.None));
+        Assert.StartsWith("it couldn't be unpacked: tar exited with 1, and unpacking without it failed too (", error.Message);
+        Assert.Equal([archive], Directory.EnumerateFileSystemEntries(folder));
+    });
+
+    /// <summary>The archive is checksum-pinned, but an entry must still never land outside the model's folder.</summary>
+    [Fact]
+    public Task AnEntryThatWouldLandOutsideTheFolderIsRefused() => InATemporaryFolder(async folder =>
+    {
+        var models = Directory.CreateDirectory(Path.Combine(folder, "models")).FullName;
+        var archive = WriteArchive(folder, tar => AddFile(tar, "../../escaped.txt", "outside"));
+        await Assert.ThrowsAsync<ModelDownloadException>(() => ModelDownload.UnpackAsync(archive, models, new FailingTar(), CancellationToken.None));
+        Assert.False(File.Exists(Path.Combine(folder, "escaped.txt")));
+        Assert.False(File.Exists(Path.Combine(Path.GetDirectoryName(folder)!, "escaped.txt")));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(models));
+    });
 
     [Fact]
     public void TheChecksumIsLowerCaseHexSha256()
