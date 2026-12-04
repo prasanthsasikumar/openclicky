@@ -15,6 +15,12 @@ release page shows each platform under its own heading once that platform's file
 (`scripts/update-release-page.sh`, run by the Windows and Linux release workflows), followed by a
 downloads table. Under a platform heading, don't start bullets with "Windows:" again.
 
+## Unreleased
+
+### Windows
+
+- **Parakeet and the offline voice install on Windows 10.** Their downloads ended in "it couldn't be unpacked: tar exited with 1", because Windows 10's own unpacker can't read the archive. When that happens the app now unpacks it itself. Nothing changes on a PC where the download already worked.
+
 ## 0.15.1
 
 ### All platforms
