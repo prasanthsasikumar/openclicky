@@ -11,11 +11,11 @@ import SwiftUI
 /// A plugin: a glance at the Mac.
 struct SystemIslandComponent: IslandComponent {
     let id = IslandPluginRegistry.systemID
-    let title = "System"
+    let title = L.t("System")
     let symbolName = "gauge.with.dots.needle.33percent"
     let preferredHeight: CGFloat = 84
     let isPlugin = true
-    let settingsDetail: String? = "CPU, memory, disk and battery at a glance, sampled only while the island shows them."
+    let settingsDetail: String? = L.t("CPU, memory, disk and battery at a glance, sampled only while the island shows them.")
     func isAvailable(in context: IslandContext) -> Bool { true }
     @MainActor func makeView(companionManager: CompanionManager, model: NotchHUDModel) -> AnyView {
         AnyView(SystemIslandView(store: companionManager.notchHUDManager.systemStats))
@@ -41,12 +41,12 @@ struct SystemIslandView: View {
         let memoryFraction = snapshot.memoryTotal > 0 ? Double(snapshot.memoryUsed) / Double(snapshot.memoryTotal) : 0
         let diskFraction = snapshot.diskTotal > 0 ? 1 - Double(snapshot.diskFree) / Double(snapshot.diskTotal) : 0
         var tiles = [
-            SystemTile(id: "cpu", caption: "cpu", fraction: snapshot.cpu, short: SystemStatsFormatter.percent(snapshot.cpu), long: "\(SystemStatsFormatter.percent(snapshot.cpu)) busy", isWarning: SystemStatsTone.isWarning(fraction: snapshot.cpu)),
-            SystemTile(id: "memory", caption: "memory", fraction: memoryFraction, short: SystemStatsFormatter.percent(memoryFraction), long: SystemStatsFormatter.memory(used: snapshot.memoryUsed, total: snapshot.memoryTotal), isWarning: SystemStatsTone.isWarning(fraction: memoryFraction)),
-            SystemTile(id: "disk", caption: "disk", fraction: diskFraction, short: SystemStatsFormatter.percent(diskFraction), long: SystemStatsFormatter.disk(free: snapshot.diskFree), isWarning: SystemStatsTone.isWarning(fraction: diskFraction)),
+            SystemTile(id: "cpu", caption: L.t("cpu"), fraction: snapshot.cpu, short: SystemStatsFormatter.percent(snapshot.cpu), long: L.f("{0} busy", SystemStatsFormatter.percent(snapshot.cpu)), isWarning: SystemStatsTone.isWarning(fraction: snapshot.cpu)),
+            SystemTile(id: "memory", caption: L.t("memory"), fraction: memoryFraction, short: SystemStatsFormatter.percent(memoryFraction), long: SystemStatsFormatter.memory(used: snapshot.memoryUsed, total: snapshot.memoryTotal), isWarning: SystemStatsTone.isWarning(fraction: memoryFraction)),
+            SystemTile(id: "disk", caption: L.t("disk"), fraction: diskFraction, short: SystemStatsFormatter.percent(diskFraction), long: SystemStatsFormatter.disk(free: snapshot.diskFree), isWarning: SystemStatsTone.isWarning(fraction: diskFraction)),
         ]
         if let battery = snapshot.battery {
-            tiles.append(SystemTile(id: "battery", caption: "battery", fraction: battery.level, short: SystemStatsFormatter.percent(battery.level), long: SystemStatsFormatter.battery(level: battery.level, isCharging: battery.isCharging), isWarning: SystemStatsTone.isWarning(batteryLevel: battery.level)))
+            tiles.append(SystemTile(id: "battery", caption: L.t("battery"), fraction: battery.level, short: SystemStatsFormatter.percent(battery.level), long: SystemStatsFormatter.battery(level: battery.level, isCharging: battery.isCharging), isWarning: SystemStatsTone.isWarning(batteryLevel: battery.level)))
         }
         return tiles
     }
@@ -88,7 +88,7 @@ private struct SystemTileView: View {
         .frame(width: 72)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(tile.caption) \(tile.long)")
+        .accessibilityLabel(L.f("{0} {1}", tile.caption, tile.long))
     }
 
     private var ring: some View {

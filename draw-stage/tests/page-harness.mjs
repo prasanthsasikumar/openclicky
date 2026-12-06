@@ -18,7 +18,8 @@ export function openStage(options = {}) {
 
   class FakeNode {
     constructor(tagName) {
-      Object.assign(this, { tagName, attributes: {}, children: [], style: {}, parentNode: null, hidden: false, textContent: '', dataset: {}, disabled: false, className: '', offsetWidth: 0, offsetHeight: 0 });
+      const style = { setProperty(name, value) { this[name] = value; } };
+      Object.assign(this, { tagName, attributes: {}, children: [], style, parentNode: null, hidden: false, textContent: '', dataset: {}, disabled: false, className: '', offsetWidth: 0, offsetHeight: 0 });
       this.classList = { toggle() {}, add() {}, remove() {} };
     }
     setAttribute(name, value) { this.attributes[name] = String(value); }
@@ -39,8 +40,28 @@ export function openStage(options = {}) {
     addEventListener() {}
     setPointerCapture() {}
     descendants() { return this.children.flatMap(child => [child, ...child.descendants()]); }
-    querySelector(selector) { return this.querySelectorAll(selector)[0] || (selector.startsWith('.') ? new FakeNode('span') : null); }
-    querySelectorAll(selector) { return selector.includes('data-kind') ? this.descendants().filter(node => node.attributes['data-kind']) : []; }
+    querySelector(selector) { return this.querySelectorAll(selector)[0] || null; }
+    // Just enough of a selector engine for what the page asks: `tag`, `.class`, `[attr]`, `[attr="value"]` and a
+    // descendant chain of those ("[data-kind=\"card\"]", ".choices button", ".feedback", ".label").
+    querySelectorAll(selector) {
+      const steps = selector.trim().split(/\s+/).filter(step => step && step !== '>');
+      const matches = (node, step) => {
+        const attribute = /^\[([^\]=]+)(?:="([^"]*)")?\]$/.exec(step);
+        if (attribute) return attribute[2] == null ? attribute[1] in node.attributes || attribute[1] in node.dataset : node.attributes[attribute[1]] === attribute[2];
+        if (step.startsWith('.')) return node.className.split(/\s+/).includes(step.slice(1));
+        return node.tagName === step;
+      };
+      return this.descendants().filter(node => {
+        let at = node, depth = steps.length - 1;
+        if (!matches(at, steps[depth])) return false;
+        for (depth -= 1; depth >= 0; depth -= 1) {
+          at = at.parentNode;
+          while (at && !matches(at, steps[depth])) at = at.parentNode;
+          if (!at) return false;
+        }
+        return true;
+      });
+    }
     // Words are measured as half their font size a letter, from their anchor.
     getBBox() {
       const size = Number(this.attributes['font-size']) || 26, width = this.textContent.length * size * 0.5;
@@ -65,8 +86,11 @@ export function openStage(options = {}) {
   const document = {
     body,
     getElementById: id => byId[id] || null,
+    createElement: name => { const node = new FakeNode(name); page.made.push(node); return node; },
     createElementNS: (_, name) => { const node = new FakeNode(name); page.made.push(node); return node; }
   };
+  // The page's own words (window.drawStage.words) and its document, so a test can read the chrome it wrote.
+  page.document = document;
 
   const setTimer = (run, ms) => { timers.push({ id: ++timerId, at: page.time + Math.max(0, ms || 0) / 1000, run }); return timerId; };
   const clearTimer = id => { const at = timers.findIndex(timer => timer.id === id); if (at >= 0) timers.splice(at, 1); };
@@ -150,6 +174,7 @@ export function openStage(options = {}) {
     page.handle({ type: 'feed', code: program, done: true });
   };
   page.nodes = byId;
+  page.window = window;
   page.withClass = name => page.made.filter(node => node.attributes.class === name);
   // The animations that draw ink: a stroke's reveal (the path in its mask) and the sweep that uncovers words.
   page.inkAnimations = () => page.animations.filter(a => a.node.attributes.class === 'reveal' || (a.node.tagName === 'rect' && a.node.parentNode && a.node.parentNode.tagName === 'clipPath'));

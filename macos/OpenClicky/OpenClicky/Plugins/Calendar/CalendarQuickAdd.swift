@@ -29,7 +29,7 @@ struct CalendarQuickAddField: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                TextField("", text: $title, prompt: Text("New event").foregroundColor(.white.opacity(0.4)))
+                TextField("", text: $title, prompt: Text(L.t("New event")).foregroundColor(.white.opacity(0.4)))
                     .textFieldStyle(.plain)
                     .font(.system(size: 12, weight: .medium))
                     .foregroundColor(.white)
@@ -47,13 +47,13 @@ struct CalendarQuickAddField: View {
                     .pointerCursor()
             }
             HStack(spacing: 6) {
-                Text(errorText ?? "Return adds it · esc closes")
+                Text(errorText ?? L.t("Return adds it · esc closes"))
                     .font(.system(size: 10))
                     .foregroundColor(errorText == nil ? .white.opacity(0.45) : DS.Colors.warning)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                Button("Add", action: addEvent)
+                Button(L.t("Add"), action: addEvent)
                     .buttonStyle(IslandPillButtonStyle())
                     .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }

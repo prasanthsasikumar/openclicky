@@ -60,10 +60,10 @@ final class CalendarStore: ObservableObject {
 
         var errorDescription: String? {
             switch self {
-            case .emptyTitle: return "Give the event a name first."
-            case .noAccess: return "OpenClicky needs calendar access to add events."
-            case .noWritableCalendar: return "None of your calendars can take new events."
-            case .saveFailed(let reason): return "Calendar did not save it: \(reason)"
+            case .emptyTitle: return L.t("Give the event a name first.")
+            case .noAccess: return L.t("OpenClicky needs calendar access to add events.")
+            case .noWritableCalendar: return L.t("None of your calendars can take new events.")
+            case .saveFailed(let reason): return L.f("Calendar did not save it: {0}", reason)
             }
         }
     }
@@ -314,7 +314,7 @@ final class CalendarStore: ObservableObject {
             id: calendar.calendarIdentifier,
             title: calendar.title,
             color: CalendarColor(nsColor: calendar.color ?? .systemGray),
-            sourceTitle: calendar.source?.title ?? "Other",
+            sourceTitle: calendar.source?.title ?? L.t("Other"),
             allowsNewEvents: calendar.allowsContentModifications)
     }
 
@@ -327,7 +327,7 @@ final class CalendarStore: ObservableObject {
             id: "\(eventIdentifier ?? itemIdentifier)@\(start.timeIntervalSinceReferenceDate)",
             eventIdentifier: eventIdentifier,
             calendarItemIdentifier: itemIdentifier,
-            title: (event.title?.isEmpty == false ? event.title : nil) ?? "Untitled",
+            title: (event.title?.isEmpty == false ? event.title : nil) ?? L.t("Untitled"),
             start: start,
             end: end,
             isAllDay: event.isAllDay,

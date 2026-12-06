@@ -10,21 +10,21 @@ import SwiftUI
 extension SettingsCatalog {
     func timerSettingsItems() -> [SettingsItem] {
         let minuteRows: [SettingsItem] = [
-            minutesItem(id: "timer.focusMinutes", title: "Focus", detail: "How long each focus round lasts.",
+            minutesItem(id: "timer.focusMinutes", title: L.t("Focus"), detail: L.t("How long each focus round lasts."),
                         key: TimerSettings.focusMinutesKey, fallback: TimerSettings.defaultFocusMinutes),
-            minutesItem(id: "timer.breakMinutes", title: "Break", detail: "The short break after each focus round.",
+            minutesItem(id: "timer.breakMinutes", title: L.t("Break"), detail: L.t("The short break after each focus round."),
                         key: TimerSettings.breakMinutesKey, fallback: TimerSettings.defaultBreakMinutes),
-            minutesItem(id: "timer.longBreakMinutes", title: "Long break", detail: "The longer break after every fourth round.",
+            minutesItem(id: "timer.longBreakMinutes", title: L.t("Long break"), detail: L.t("The longer break after every fourth round."),
                         key: TimerSettings.longBreakMinutesKey, fallback: TimerSettings.defaultLongBreakMinutes),
         ]
-        return [pluginItem(IslandPluginRegistry.timerID, keywords: ["focus", "break", "stopwatch", "countdown", "rounds"])].compactMap { $0 }
+        return [pluginItem(IslandPluginRegistry.timerID, keywords: ["focus", "break", "stopwatch", "countdown", "rounds", "专注", "休息", "计时", "倒计时"])].compactMap { $0 }
             + minuteRows
     }
 
     private func minutesItem(id: String, title: String, detail: String, key: String, fallback: Int) -> SettingsItem {
         SettingsItem(
             id: id, title: title, detail: detail,
-            keywords: ["timer", "minutes", "focus", "break"],
+            keywords: ["timer", "minutes", "focus", "break", "计时器", "分钟", "专注", "休息"],
             view: AnyView(TimerMinutesRow(title: title, detail: detail, key: key, fallback: fallback)))
     }
 }
@@ -49,7 +49,7 @@ private struct TimerMinutesRow: View {
         SettingsRow(title: title, detail: detail) {
             Picker("", selection: $minutes) {
                 // A value stored outside the menu's steps still shows, rather than a blank menu.
-                ForEach(choices, id: \.self) { value in Text("\(value) min").tag(value) }
+                ForEach(choices, id: \.self) { value in Text(L.f("{0} min", value)).tag(value) }
             }
             .labelsHidden()
             .fixedSize()

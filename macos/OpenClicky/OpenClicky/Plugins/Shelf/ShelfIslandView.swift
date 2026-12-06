@@ -13,11 +13,11 @@ import SwiftUI
 /// A plugin: drop things on the island, reach for them later.
 struct ShelfIslandComponent: IslandComponent {
     let id = IslandPluginRegistry.shelfID
-    let title = "Shelf"
+    let title = L.t("Shelf")
     let symbolName = "tray"
     let preferredHeight: CGFloat = 84
     let isPlugin = true
-    let settingsDetail: String? = "Drop files, text or links on the island to keep them handy. Drag a tile out, or click it to copy."
+    let settingsDetail: String? = L.t("Drop files, text or links on the island to keep them handy. Drag a tile out, or click it to copy.")
     func isAvailable(in context: IslandContext) -> Bool { true }
     @MainActor func makeView(companionManager: CompanionManager, model: NotchHUDModel) -> AnyView {
         AnyView(ShelfIslandView(shelf: companionManager.notchHUDManager.shelf, model: model))
@@ -52,7 +52,7 @@ struct ShelfIslandView: View {
     var body: some View {
         Group {
             if shelf.items.isEmpty && !model.isDragHovering {
-                Text("drop files, text or links on the island to keep them handy")
+                Text(L.t("drop files, text or links on the island to keep them handy"))
                     .font(.system(size: 12))
                     .foregroundColor(DS.HUD.text3)
                     .multilineTextAlignment(.center)
@@ -83,7 +83,7 @@ struct ShelfIslandView: View {
                 .font(.system(size: 16, weight: .medium))
                 .foregroundColor(DS.HUD.text2)
                 .frame(width: 40, height: 40)
-            Text("drop to keep")
+            Text(L.t("drop to keep"))
                 .font(.system(size: 11))
                 .foregroundColor(DS.HUD.text3)
         }
@@ -97,7 +97,7 @@ struct ShelfIslandView: View {
             VStack(spacing: 4) {
                 ShelfTileIcon(item: item)
                     .frame(width: 40, height: 40)
-                Text(copiedID == item.id ? "copied" : item.title)
+                Text(copiedID == item.id ? L.t("copied") : item.title)
                     .font(.system(size: 11))
                     .foregroundColor(copiedID == item.id ? DS.HUD.text : DS.HUD.text2)
                     .lineLimit(1)
@@ -127,7 +127,7 @@ struct ShelfIslandView: View {
                 }
                 .buttonStyle(.plain)
                 .pointerCursor()
-                .help("remove from the shelf")
+                .help(L.t("remove from the shelf"))
                 .offset(x: 4, y: -4)
             }
         }

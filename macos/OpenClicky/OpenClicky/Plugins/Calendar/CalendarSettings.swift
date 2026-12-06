@@ -15,22 +15,22 @@ extension SettingsCatalog {
         var items: [SettingsItem] = [
             SettingsItem(
                 id: "calendar.enabled",
-                title: "Calendar", detail: "Your week and today's events on the open island.",
-                keywords: ["calendar", "events", "island", "week", "agenda", "schedule"],
+                title: L.t("Calendar"), detail: L.t("Your week and today's events on the open island."),
+                keywords: ["calendar", "events", "island", "week", "agenda", "schedule", "日历", "事件", "日程", "一周"],
                 view: AnyView(CalendarSwitchRow(
                     store: store, keyPath: \.isEnabled,
-                    title: "Calendar", detail: "Your week and today's events on the open island."))),
+                    title: L.t("Calendar"), detail: L.t("Your week and today's events on the open island.")))),
             SettingsItem(
                 id: "calendar.quickAdd",
-                title: "Add events from the island", detail: "A + beside the week to add an event without opening Calendar.",
-                keywords: ["calendar", "add", "new event", "quick add", "create"],
+                title: L.t("Add events from the island"), detail: L.t("A + beside the week to add an event without opening Calendar."),
+                keywords: ["calendar", "add", "new event", "quick add", "create", "日历", "添加", "新建事件", "快捷添加"],
                 view: AnyView(CalendarSwitchRow(
                     store: store, keyPath: \.isQuickAddEnabled,
-                    title: "Add events from the island", detail: "A + beside the week to add an event without opening Calendar."))),
+                    title: L.t("Add events from the island"), detail: L.t("A + beside the week to add an event without opening Calendar.")))),
             SettingsItem(
                 id: "calendar.access",
-                title: "Calendar access", detail: "OpenClicky reads your events only to show them on the island.",
-                keywords: ["calendar", "permission", "privacy", "allow", "access"],
+                title: L.t("Calendar access"), detail: L.t("OpenClicky reads your events only to show them on the island."),
+                keywords: ["calendar", "permission", "privacy", "allow", "access", "日历", "权限", "隐私", "允许"],
                 view: AnyView(CalendarAccessRow(store: store))),
         ]
 
@@ -41,8 +41,8 @@ extension SettingsCatalog {
         if sourceGroups.isEmpty {
             items.append(SettingsItem(
                 id: "calendar.calendars",
-                title: "Calendars", detail: "Choose which calendars the island shows.",
-                keywords: ["calendar", "calendars", "hide", "show", "account"],
+                title: L.t("Calendars"), detail: L.t("Choose which calendars the island shows."),
+                keywords: ["calendar", "calendars", "hide", "show", "account", "日历", "隐藏", "显示", "账户"],
                 view: AnyView(CalendarAllCalendarsList(store: store))))
         } else {
             for sourceGroup in sourceGroups {
@@ -81,25 +81,25 @@ private struct CalendarAccessRow: View {
 
     private var detail: String {
         switch store.access {
-        case .allowed: return "OpenClicky reads your events only to show them on the island."
-        case .notDetermined: return "macOS asks once; the island shows your events after you allow it."
-        case .writeOnly: return "OpenClicky may add events but not read them. Allow full access in System Settings."
-        case .denied, .restricted: return "Turned off for OpenClicky. Turn it on under Privacy & Security → Calendars."
+        case .allowed: return L.t("OpenClicky reads your events only to show them on the island.")
+        case .notDetermined: return L.t("macOS asks once; the island shows your events after you allow it.")
+        case .writeOnly: return L.t("OpenClicky may add events but not read them. Allow full access in System Settings.")
+        case .denied, .restricted: return L.t("Turned off for OpenClicky. Turn it on under Privacy & Security → Calendars.")
         }
     }
 
     var body: some View {
-        SettingsRow(title: "Calendar access", detail: detail) {
+        SettingsRow(title: L.t("Calendar access"), detail: detail) {
             if store.access == .allowed {
                 HStack(spacing: 4) {
                     Image(systemName: "checkmark.circle.fill")
                         .foregroundStyle(SettingsLook.success)
-                    Text("Allowed")
+                    Text(L.t("Allowed"))
                         .font(SettingsLook.caption)
                         .foregroundStyle(.secondary)
                 }
             } else {
-                Button(store.access.canPrompt ? "Allow" : "Open System Settings") {
+                Button(store.access.canPrompt ? L.t("Allow") : L.t("Open System Settings")) {
                     Task { await store.requestAccess() }
                 }
                 .pointerCursor()
@@ -142,11 +142,11 @@ private struct CalendarAllCalendarsList: View {
     var body: some View {
         Group {
             if store.access != .allowed {
-                SettingsRow(title: "Calendars", detail: "Allow calendar access to choose which calendars the island shows.") {
+                SettingsRow(title: L.t("Calendars"), detail: L.t("Allow calendar access to choose which calendars the island shows.")) {
                     EmptyView()
                 }
             } else if store.calendars.isEmpty {
-                SettingsRow(title: "Calendars", detail: "No calendars on this Mac yet.") { EmptyView() }
+                SettingsRow(title: L.t("Calendars"), detail: L.t("No calendars on this Mac yet.")) { EmptyView() }
             } else {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(CalendarSchedule.sourceGroups(store.calendars)) { sourceGroup in

@@ -49,7 +49,7 @@ struct ShelfItem: Codable, Identifiable, Equatable {
         case .image:
             let formatter = DateFormatter()
             formatter.dateFormat = "HH:mm"
-            return "image \(formatter.string(from: now))"
+            return L.f("image {0}", formatter.string(from: now))
         }
     }
 }

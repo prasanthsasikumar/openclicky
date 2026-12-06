@@ -79,7 +79,7 @@ struct PlateIslandCardView: View {
                 .padding(.top, 8)
             HStack(spacing: 10) {
                 Button(action: { controller.notNow() }) {
-                    Text("Later")
+                    Text(L.t("Later"))
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundColor(DS.HUD.text)
                         .frame(width: 132, height: 32)
@@ -89,7 +89,7 @@ struct PlateIslandCardView: View {
                 .buttonStyle(.plain)
                 .pointerCursor()
                 Button(action: { controller.openDeck() }) {
-                    Text(count == 1 ? "Show me" : "Show me all \(count)")
+                    Text(count == 1 ? L.t("Show me") : L.f("Show me all {0}", count))
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundColor(PlatePaper.ink)
                         .frame(width: 132, height: 32)
@@ -109,7 +109,7 @@ struct PlateIslandCardView: View {
                 Text(PlateSchedule.headline(count: count))
                     .font(.system(size: 14, weight: .bold))
                     .foregroundColor(DS.HUD.text)
-                Text("Rest on a card for its plan. Go ahead, change it, or bin it.")
+                Text(L.t("Rest on a card for its plan. Go ahead, change it, or bin it."))
                     .font(.system(size: 12))
                     .foregroundColor(DS.HUD.text2)
             }
@@ -124,7 +124,7 @@ struct PlateIslandCardView: View {
                 }
                 .buttonStyle(.plain)
                 .pointerCursor()
-                .accessibilityLabel("close the offers")
+                .accessibilityLabel(L.t("close the offers"))
                 .padding(.trailing, 16)
             }
         }
@@ -134,7 +134,7 @@ struct PlateIslandCardView: View {
     private var feedback: some View {
         ZStack(alignment: .topTrailing) {
             VStack(spacing: 10) {
-                Text("Were these worth offering?")
+                Text(L.t("Were these worth offering?"))
                     .font(.system(size: 14, weight: .bold))
                     .foregroundColor(DS.HUD.text)
                 HStack(spacing: 8) {
@@ -238,7 +238,7 @@ struct PlateCountdownRing: View {
             withAnimation(.linear(duration: 0.1)) { remaining = max(0, remaining - 0.1 / seconds) }
             if remaining <= 0 { onDone() }
         }
-        .accessibilityLabel("not now")
+        .accessibilityLabel(L.t("not now"))
     }
 }
 
@@ -249,15 +249,15 @@ private struct PlateTellView: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            Text("What would have been better?")
+            Text(L.t("What would have been better?"))
                 .font(.system(size: 14, weight: .bold))
                 .foregroundColor(DS.HUD.text)
             HStack(spacing: 8) {
-                PlateTextField(text: $comment, placeholder: "Smaller jobs, more about one project…", onSubmit: { controller.tell(comment) }, onEscape: { controller.tell("") })
+                PlateTextField(text: $comment, placeholder: L.t("Smaller jobs, more about one project…"), onSubmit: { controller.tell(comment) }, onEscape: { controller.tell("") })
                     .frame(height: 28)
                     .padding(.horizontal, 10)
                     .background(Capsule().fill(Color.white.opacity(0.95)))
-                Button(comment.trimmingCharacters(in: .whitespaces).isEmpty ? "Skip" : "Send") { controller.tell(comment) }
+                Button(comment.trimmingCharacters(in: .whitespaces).isEmpty ? L.t("Skip") : L.t("Send")) { controller.tell(comment) }
                     .buttonStyle(IslandPillButtonStyle())
             }
             .padding(.horizontal, 28)

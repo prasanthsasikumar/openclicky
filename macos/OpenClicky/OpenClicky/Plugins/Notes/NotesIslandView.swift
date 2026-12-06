@@ -11,11 +11,11 @@ import SwiftUI
 /// A plugin: a scratch pad that is always one hover away.
 struct NotesIslandComponent: IslandComponent {
     let id = IslandPluginRegistry.notesID
-    let title = "Notes"
+    let title = L.t("Notes")
     let symbolName = "note.text"
     let preferredHeight: CGFloat = 120
     let isPlugin = true
-    let settingsDetail: String? = "A quick notepad on the island. Click it to type; it saves on this Mac as you go and never leaves it."
+    let settingsDetail: String? = L.t("A quick notepad on the island. Click it to type; it saves on this Mac as you go and never leaves it.")
     func isAvailable(in context: IslandContext) -> Bool { true }
     @MainActor func makeView(companionManager: CompanionManager, model: NotchHUDModel) -> AnyView {
         AnyView(NotesIslandView(store: NotesStore.shared, hud: companionManager.notchHUDManager))
@@ -39,7 +39,7 @@ struct NotesIslandView: View {
             )
             if store.text.isEmpty {
                 // The text view's own inset puts the first line here.
-                Text("Click to jot something down")
+                Text(L.t("Click to jot something down"))
                     .font(.system(size: 13))
                     .foregroundColor(.white.opacity(0.35))
                     .padding(.horizontal, NotesTextEditor.inset.width + 5)
@@ -52,7 +52,7 @@ struct NotesIslandView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(.bottom, 10)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Notes")
+        .accessibilityLabel(L.t("Notes"))
     }
 }
 

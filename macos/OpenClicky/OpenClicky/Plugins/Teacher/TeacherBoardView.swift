@@ -32,6 +32,30 @@ enum TeacherInkPalette {
         }
         return .system(size: size, weight: .semibold, design: .rounded)
     }
+
+    /// The handwriting for `text`: Noteworthy has no CJK glyphs, so a Chinese label drawn with it
+    /// would fall back to whatever font the system picks. PingFang keeps the lesson's labels
+    /// legible in the same weight instead, and Latin text keeps Noteworthy's hand.
+    static func handwritingFont(size: CGFloat, for text: String) -> Font {
+        guard text.containsCJKScalar else { return handwritingFont(size: size) }
+        let preferredName = size >= 20 ? "PingFangSC-Semibold" : "PingFangSC-Regular"
+        if NSFont(name: preferredName, size: size) != nil { return .custom(preferredName, size: size) }
+        return .system(size: size, weight: .semibold, design: .rounded)
+    }
+}
+
+extension String {
+    /// True when the text has a Chinese, Japanese or Korean scalar: the ranges CJK fonts draw and
+    /// the Latin-only handwriting fonts do not (CJK Unified Ideographs, Extension A, CJK symbols
+    /// and punctuation, and the full-width forms).
+    var containsCJKScalar: Bool {
+        unicodeScalars.contains { scalar in
+            (0x4E00...0x9FFF).contains(scalar.value)
+                || (0x3400...0x4DBF).contains(scalar.value)
+                || (0x3000...0x303F).contains(scalar.value)
+                || (0xFF00...0xFFEF).contains(scalar.value)
+        }
+    }
 }
 
 struct TeacherBoardView: View {
@@ -78,12 +102,12 @@ struct TeacherPictureView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             if !picture.caption.isEmpty {
                 Text(picture.caption)
-                    .font(TeacherInkPalette.handwritingFont(size: 20))
+                    .font(TeacherInkPalette.handwritingFont(size: 20, for: picture.caption))
                     .foregroundStyle(Color(hex: "#2D3436"))
                     .lineLimit(2)
                     .multilineTextAlignment(.center)
             }
-            Text("from \(picture.credit)")
+            Text(L.f("from {0}", picture.credit))
                 .font(.system(size: 10))
                 .foregroundStyle(Color(hex: "#8A8F94"))
         }
@@ -136,10 +160,11 @@ enum TeacherStrokeRenderer {
         case .text(let words):
             guard let anchor = viewPoints.first else { return }
             let fontSize = layout.fontSize(weight: stroke.weight)
-            let full = graphics.resolve(Text(words).font(TeacherInkPalette.handwritingFont(size: fontSize)))
+            let full = graphics.resolve(Text(words).font(TeacherInkPalette.handwritingFont(size: fontSize, for: words)))
             let fullSize = full.measure(in: CGSize(width: 2000, height: 400))
             let shownCount = Int((CGFloat(words.count) * progress).rounded(.up))
-            let shown = graphics.resolve(Text(String(words.prefix(shownCount))).font(TeacherInkPalette.handwritingFont(size: fontSize)).foregroundColor(color))
+            let shownText = String(words.prefix(shownCount))
+            let shown = graphics.resolve(Text(shownText).font(TeacherInkPalette.handwritingFont(size: fontSize, for: shownText)).foregroundColor(color))
             // Written from the left so the letters already down never move; centred as a whole,
             // and never past the board's edge (the estimate that sized the board can be short).
             let wantedLeft = stroke.isLeftAligned ? anchor.x : anchor.x - fullSize.width / 2

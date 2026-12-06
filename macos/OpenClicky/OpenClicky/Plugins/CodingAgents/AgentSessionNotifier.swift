@@ -17,8 +17,8 @@ import Foundation
 @MainActor
 final class AgentSessionNotifier {
     static let enabledKey = "openclicky.agents.notices"
-    static let settingsTitle = "Tell me when a session finishes or needs me"
-    static let settingsDetail = "A notice on the island when Claude Code or Codex finishes in a terminal, or has sat on one step for a while and may be waiting for you. The second is a guess from the session's log."
+    static let settingsTitle = L.t("Tell me when a session finishes or needs me")
+    static let settingsDetail = L.t("A notice on the island when Claude Code or Codex finishes in a terminal, or has sat on one step for a while and may be waiting for you. The second is a guess from the session's log.")
     /// How long a session sits on one tool request before it may be waiting for the person.
     static let stalledAfterSeconds: TimeInterval = 45
     /// More notices than this from one look become a single one.
@@ -110,7 +110,7 @@ final class AgentSessionNotifier {
             let everySession = finishedSessions.map(\.session) + stalledSessions.map(\.session)
             var projectNames: [String] = []
             for session in everySession where !projectNames.contains(session.project) { projectNames.append(session.project) }
-            let title = stalledSessions.isEmpty ? "\(noticeCount) sessions finished" : "\(noticeCount) sessions finished or may be waiting"
+            let title = stalledSessions.isEmpty ? L.f("{0} sessions finished", noticeCount) : L.f("{0} sessions finished or may be waiting", noticeCount)
             let burstID = "agent-burst-" + (finishedSessions + stalledSessions).map(\.noticeID).joined(separator: "|")
             post(IslandNotice(id: burstID, tone: stalledSessions.isEmpty ? .done : .plain, title: title,
                               detail: projectNames.joined(separator: ", "), actionTitle: nil, seconds: 12), nil)
@@ -119,15 +119,15 @@ final class AgentSessionNotifier {
 
         for finished in finishedSessions {
             let session = finished.session
-            post(IslandNotice(id: finished.noticeID, tone: .done, title: "\(Self.noticeName(for: session.agent)) finished",
-                              detail: session.project, actionTitle: "Go to it", seconds: 10)) { [focusTerminal] in
+            post(IslandNotice(id: finished.noticeID, tone: .done, title: L.f("{0} finished", Self.noticeName(for: session.agent)),
+                              detail: session.project, actionTitle: L.t("Go to it"), seconds: 10)) { [focusTerminal] in
                 focusTerminal(session)
             }
         }
         for stalled in stalledSessions {
             let session = stalled.session
-            post(IslandNotice(id: stalled.noticeID, tone: .plain, title: "\(Self.noticeName(for: session.agent)) may be waiting for you",
-                              detail: "\(session.project) · \(session.activity.line)", actionTitle: "Go to it", seconds: 14)) { [focusTerminal] in
+            post(IslandNotice(id: stalled.noticeID, tone: .plain, title: L.f("{0} may be waiting for you", Self.noticeName(for: session.agent)),
+                              detail: "\(session.project) · \(session.activity.line)", actionTitle: L.t("Go to it"), seconds: 14)) { [focusTerminal] in
                 focusTerminal(session)
             }
         }

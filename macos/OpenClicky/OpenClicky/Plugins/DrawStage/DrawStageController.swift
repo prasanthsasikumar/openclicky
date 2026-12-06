@@ -77,13 +77,13 @@ final class DrawStageController {
         self.displayFrame = displayFrame
         show()
         send(DrawStageMessages.beginStream(canvasWidth: canvasWidth, canvasHeight: canvasHeight, pace: pace,
-                                           sound: soundsOn(), reduceMotion: reducesMotion()))
+                                           sound: soundsOn(), reduceMotion: reducesMotion(), lang: L.language))
     }
 
     /// A follow-up's program, run after the drawing on the stage, which stays.
     func continueDrawing() {
         show()
-        send(DrawStageMessages.continueStream(pace: .speech, sound: soundsOn(), reduceMotion: reducesMotion()))
+        send(DrawStageMessages.continueStream(pace: .speech, sound: soundsOn(), reduceMotion: reducesMotion(), lang: L.language))
     }
 
     func feed(_ programSoFar: String, done: Bool) {

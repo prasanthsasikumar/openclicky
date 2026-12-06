@@ -180,7 +180,7 @@ struct WindowSwitcherView: View {
             withAnimation(Motion.pop(reduceMotion: reduceMotion)) { hasAppeared = true }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Window switcher")
+        .accessibilityLabel(L.t("Window switcher"))
     }
 }
 
@@ -218,6 +218,6 @@ private struct WindowSwitcherCard: View {
                 .strokeBorder(Color.white.opacity(isInFront ? 0.55 : 0.12), lineWidth: isInFront ? 1.5 : 1)
         )
         .shadow(color: .black.opacity(isInFront ? 0.45 : 0.2), radius: isInFront ? 18 : 8, y: 6)
-        .accessibilityLabel("\(window.title), \(window.appName)")
+        .accessibilityLabel(L.f("{0}, {1}", window.title, window.appName))
     }
 }

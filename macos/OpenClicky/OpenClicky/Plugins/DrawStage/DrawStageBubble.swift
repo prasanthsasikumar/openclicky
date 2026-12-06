@@ -136,7 +136,7 @@ struct DrawStageBubbleView: View {
             .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             .onTapGesture { onRestore() }
             .pointerCursor()
-            .help("Bring the drawing back")
+            .help(L.t("Bring the drawing back"))
 
             if isHovering {
                 Button(action: onDiscard) {
@@ -149,7 +149,7 @@ struct DrawStageBubbleView: View {
                 .buttonStyle(.plain)
                 .pointerCursor()
                 .padding(4)
-                .help("Throw the drawing away")
+                .help(L.t("Throw the drawing away"))
             }
         }
         .padding(2)

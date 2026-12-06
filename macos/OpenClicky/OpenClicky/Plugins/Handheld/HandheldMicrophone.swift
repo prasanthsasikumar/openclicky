@@ -17,8 +17,8 @@ import Foundation
 @MainActor
 enum HandheldMicrophone {
     static let useDeviceMicrophoneKey = "openclicky.handheld.useDeviceMicrophone"
-    static let rowTitle = "Use its microphone while it is connected"
-    static let rowDetail = "For everything OpenClicky listens to: dictation, questions, fast voice and hands-free."
+    static let rowTitle = L.t("Use its microphone while it is connected")
+    static let rowDetail = L.t("For everything OpenClicky listens to: dictation, questions, fast voice and hands-free.")
 
     /// The microphone takes and questions record from: the handheld's while the plugin is on, the
     /// option is on, the device is connected and its microphone is present; otherwise the
