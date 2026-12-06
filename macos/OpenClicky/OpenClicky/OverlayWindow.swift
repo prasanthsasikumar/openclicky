@@ -214,15 +214,15 @@ struct BlueCursorView: View {
         let progress: Double
     }
 
-    private let fullWelcomeMessage = "Hi, I'm OpenClicky."
+    private let fullWelcomeMessage = L.t("Hi, I'm OpenClicky.")
 
     private let navigationPointerPhrases = [
-        "right here!",
-        "this one!",
-        "over here!",
-        "click this!",
-        "here it is!",
-        "found it!"
+        L.t("right here!"),
+        L.t("this one!"),
+        L.t("over here!"),
+        L.t("click this!"),
+        L.t("here it is!"),
+        L.t("found it!")
     ]
 
     var body: some View {
@@ -298,7 +298,7 @@ struct BlueCursorView: View {
             // to leave it: someone new to the guide had no idea it could be stopped. Left of the
             // pointer, so it never covers the answer caption on its right.
             if isCursorOnThisScreen && companionManager.guideStepUnderWay != nil && companionManager.voiceState == .idle {
-                Text("esc to stop")
+                Text(L.t("esc to stop"))
                     .font(.system(size: 10, weight: .medium))
                     .foregroundColor(.white.opacity(0.9))
                     .padding(.horizontal, 6)
@@ -759,7 +759,7 @@ struct BlueCursorView: View {
         // if available, otherwise fall back to a random pointer phrase
         let pointerPhrase = companionManager.detectedElementBubbleText
             ?? navigationPointerPhrases.randomElement()
-            ?? "right here!"
+            ?? L.t("right here!")
 
         // The landing is silent to someone who can't see it: VoiceOver says what it points at.
         // Medium priority, so it waits behind the answer VoiceOver may be saying.

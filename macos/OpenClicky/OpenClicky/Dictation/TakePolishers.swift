@@ -55,9 +55,9 @@ enum BackendPolishError: LocalizedError, Equatable {
 
     var errorDescription: String? {
         switch self {
-        case .invalidBackendURL: return "the openclicky backend address in settings isn't a valid url."
-        case .refused(let status, let message): return "openclicky refused the clean-up (\(status)): \(message)"
-        case .unreadable: return "openclicky's clean-up answer had no text in it."
+        case .invalidBackendURL: return L.t("the openclicky backend address in settings isn't a valid url.")
+        case .refused(let status, let message): return L.f("openclicky refused the clean-up ({0}): {1}", status, message)
+        case .unreadable: return L.t("openclicky's clean-up answer had no text in it.")
         }
     }
 }
@@ -133,7 +133,7 @@ extension AccountPolishError: LocalizedError {
     var errorDescription: String? {
         if case .limit(let limit) = self, !limit.message.isEmpty { return limit.message }
         if case .unavailable(503) = self { return AccountLimitError.serviceTroubleMessage }
-        return "couldn't reach openclicky right now."
+        return L.t("couldn't reach openclicky right now.")
     }
 }
 
@@ -270,7 +270,7 @@ enum PolishFailureNotice {
         }
     }
 
-    static let ownKeyRefusedSentence = "your own api key was refused, so your words were cleaned up locally. check the key in settings, keys & plans."
+    static let ownKeyRefusedSentence = L.sentence("your own api key was refused, so your words were cleaned up locally. check the key in settings, keys & plans.")
 
     /// Sentences already shown this session.
     @MainActor private static var shownSentences: Set<String> = []

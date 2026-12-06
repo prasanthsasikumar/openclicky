@@ -313,7 +313,7 @@ struct AppConnectPromptView: View {
                 switch prompt.stage {
                 case .ask:
                     Button(action: { controller.answer(.no) }) {
-                        Text("never for \(prompt.appName.lowercased())")
+                        Text(L.f("never for {0}", prompt.appName.lowercased()))
                             .font(.system(size: 13))
                             .foregroundColor(DS.HUD.text2)
                             .lineLimit(1)
@@ -323,14 +323,14 @@ struct AppConnectPromptView: View {
                     }
                     .buttonStyle(.plain)
                     .pointerCursor()
-                    .help("don't ask again; \(prompt.appName)'s skill is left out of what clicky knows")
+                    .help(L.f("don't ask again; {0}'s skill is left out of what clicky knows", prompt.appName))
                     Spacer(minLength: 8)
-                    answerButton(title: "not now", isPrimary: false) { controller.answer(.notNow) }
-                    answerButton(title: "connect", isPrimary: true) { controller.answer(.yes) }
+                    answerButton(title: L.t("not now"), isPrimary: false) { controller.answer(.notNow) }
+                    answerButton(title: L.t("connect"), isPrimary: true) { controller.answer(.yes) }
                 case .composioMissing:
                     Spacer(minLength: 8)
-                    answerButton(title: "ok", isPrimary: false) { controller.answer(.dismissNotice) }
-                    answerButton(title: "open shell.json", isPrimary: true) { controller.answer(.openSettings) }
+                    answerButton(title: L.t("ok"), isPrimary: false) { controller.answer(.dismissNotice) }
+                    answerButton(title: L.t("open shell.json"), isPrimary: true) { controller.answer(.openSettings) }
                 }
             }
         }
@@ -342,15 +342,15 @@ struct AppConnectPromptView: View {
 
     private var headline: String {
         switch prompt.stage {
-        case .ask: return "connect \(prompt.appName.lowercased()) to openclicky?"
-        case .composioMissing: return "\(prompt.appName.lowercased()) skill is on"
+        case .ask: return L.f("connect {0} to openclicky?", prompt.appName.lowercased())
+        case .composioMissing: return L.f("{0} skill is on", prompt.appName.lowercased())
         }
     }
 
     private var detail: String {
         switch prompt.stage {
-        case .ask: return "clicky could act in your \(prompt.appName.lowercased()) account when you ask."
-        case .composioMissing: return "account actions need composio: set COMPOSIO_MCP_URL in shell.json."
+        case .ask: return L.f("clicky could act in your {0} account when you ask.", prompt.appName.lowercased())
+        case .composioMissing: return L.t("account actions need composio: set COMPOSIO_MCP_URL in shell.json.")
         }
     }
 

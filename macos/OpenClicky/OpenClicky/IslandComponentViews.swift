@@ -149,7 +149,7 @@ struct TranscriptIslandView: View {
     /// is the fallback so a word never lags the orb.
     private var words: String {
         let live = model.context.liveTranscript.isEmpty ? orb.liveTranscript : model.context.liveTranscript
-        if model.context.isTakeLive { return live.isEmpty ? "listening…" : live }
+        if model.context.isTakeLive { return live.isEmpty ? L.t("listening…") : live }
         // Landed: the take's own words as pasted (the orb clears its live buffer on landing).
         return model.context.landedTranscript.isEmpty ? live : model.context.landedTranscript
     }
@@ -181,7 +181,7 @@ struct AgentIslandView: View {
 
     private var activity: String? { model.context.agentActivityText ?? companionManager.agentActivityText }
     private var isRunning: Bool { activity != nil }
-    private var line: String { activity ?? (result.title.isEmpty ? "agent" : result.title) }
+    private var line: String { activity ?? (result.title.isEmpty ? L.t("agent") : result.title) }
 
     /// The follow-up pill: only while a result card is up and no agent is running. A typed
     /// follow-up interrupts whatever agent is working, and the card's thread is the only one the
@@ -214,7 +214,7 @@ struct AgentIslandView: View {
                     model.close()
                     companionManager.notchHUDManager.openTextComposer(threadId: threadId.isEmpty ? nil : threadId)
                 }) {
-                    Text("follow up")
+                    Text(L.t("follow up"))
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundColor(DS.HUD.text)
                         .padding(.horizontal, 12)
@@ -223,7 +223,7 @@ struct AgentIslandView: View {
                 }
                 .buttonStyle(.plain)
                 .pointerCursor()
-                .help("type a follow-up for this agent")
+                .help(L.t("type a follow-up for this agent"))
             }
         }
     }

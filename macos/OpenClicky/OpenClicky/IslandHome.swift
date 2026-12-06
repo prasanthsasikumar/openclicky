@@ -103,7 +103,7 @@ struct IslandHomeLayout: Equatable {
 /// Home in the island's slot.
 struct HomeIslandComponent: IslandComponent {
     let id = IslandComponentRegistry.homeID
-    let title = "Home"
+    let title = L.t("Home")
     let symbolName = "square.grid.2x2"
     var preferredHeight: CGFloat { IslandHomeLayout.current(mirrorOpen: Self.mirrorIsOpen).height }
     var preferredWidth: CGFloat? { IslandHomeLayout.current(mirrorOpen: Self.mirrorIsOpen).width }

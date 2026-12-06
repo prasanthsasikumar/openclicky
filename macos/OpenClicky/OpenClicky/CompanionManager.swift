@@ -302,7 +302,7 @@ final class CompanionManager: ObservableObject {
         realtimeVoiceClient.onTurnHeardNothing = { [weak self] in
             guard let self, self.usesRealtimeVoice, self.voiceState == .processing else { return }
             self.voiceState = .idle
-            self.streamCursorCaption("Didn't catch that. Hold ⌃ control + ⌥ option while you talk.", holdSeconds: 5)
+            self.streamCursorCaption(L.t("Didn't catch that. Hold ⌃ control + ⌥ option while you talk."), holdSeconds: 5)
             self.scheduleTransientHideIfNeeded()
         }
         realtimeVoiceClient.onConnectionLost = { [weak self] reason in
@@ -310,7 +310,7 @@ final class CompanionManager: ObservableObject {
             AppLog.append("realtime connection lost: \(reason)")
             guard self.voiceState != .idle else { return }
             self.voiceState = .idle
-            self.streamCursorCaption("Lost the connection to \(self.realtimeVoiceClient.providerName). Press again to reconnect.", holdSeconds: 6)
+            self.streamCursorCaption(L.f("Lost the connection to {0}. Press again to reconnect.", self.realtimeVoiceClient.providerName), holdSeconds: 6)
             self.scheduleTransientHideIfNeeded()
         }
         realtimeVoiceClient.screenContextProvider = {
@@ -338,14 +338,14 @@ final class CompanionManager: ObservableObject {
             self?.pointAt(screenshotPoint: screenshotPoint, label: label, in: capture)
         }
         realtimeVoiceClient.onAgentTask = { [weak self] task in
-            guard let self else { return "OpenClicky is not available." }
-            self.agentActivityText = "starting agent…"
+            guard let self else { return L.t("OpenClicky is not available.") }
+            self.agentActivityText = L.t("starting agent…")
             let screenCaptures = (try? await CompanionScreenCaptureUtility.captureAllScreensAsJPEG()) ?? []
             do {
                 return try await self.performAgentTask(transcript: task, screenCaptures: screenCaptures)
             } catch {
                 self.agentActivityText = nil
-                return "The agent could not run: \(error.localizedDescription)"
+                return L.f("The agent could not run: {0}", error.localizedDescription)
             }
         }
         realtimeVoiceClient.onMacAction = { [weak self] action in
@@ -412,7 +412,7 @@ final class CompanionManager: ObservableObject {
         return builtLocalAskRung
     }
     static let localAnswerSourceName = "this Mac"
-    static let textAlreadyReadsWellSentence = "that already reads well, so i left it as it is."
+    static let textAlreadyReadsWellSentence = L.sentence("that already reads well, so i left it as it is.")
     /// The permission cards the island shows one at a time until all four are granted.
     let permissionPromptController = PermissionPromptController()
     /// The "drag me into the Accessibility list" panel the accessibility card opens.
@@ -503,7 +503,7 @@ final class CompanionManager: ObservableObject {
             do {
                 let status = try await openClickyAgentClient.integrationsStatus()
                 if status.configured && !status.loggedIn {
-                    agentActivityText = "Signing in to Composio…"
+                    agentActivityText = L.t("Signing in to Composio…")
                     try await openClickyAgentClient.loginIntegration()
                     agentActivityText = nil
                 }
@@ -830,7 +830,7 @@ final class CompanionManager: ObservableObject {
                   UserDefaults.standard.string(forKey: "openClickyPointerPresence") == nil else { return }
             AppLog.append("pointer: hides until a shake now, after \(useCount) uses")
             self.setPointerPresence(newPresence)
-            self.showQuietNotice("from now on i'll stay out of the way. shake the mouse when you want me. you can change this in settings, clicky.")
+            self.showQuietNotice(L.t("from now on i'll stay out of the way. shake the mouse when you want me. you can change this in settings, clicky."))
         }
     }
 
@@ -1428,7 +1428,7 @@ final class CompanionManager: ObservableObject {
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { [weak self] in
             guard let self else { return }
-            self.streamCursorCaption("hi! i’m clicky. i follow your pointer, and point at things when you ask.", holdSeconds: 6)
+            self.streamCursorCaption(L.t("hi! i’m clicky. i follow your pointer, and point at things when you ask."), holdSeconds: 6)
             // "Hi! I'm Clicky. Let me show you three quick things.", recorded and bundled.
             self.recordedVoice.play(.tourHello)
         }
@@ -1574,7 +1574,7 @@ final class CompanionManager: ObservableObject {
                 AppLog.append("realtime: stopped (esc)")
                 realtimeVoiceClient.stopSpeaking()
                 voiceState = .idle
-                showAskCaption("stopped", holdSeconds: 1.5)
+                showAskCaption(L.t("stopped"), holdSeconds: 1.5)
                 TeacherPlugin.clearBoard(reason: "esc")
             case .nothing:
                 // Nothing else to stop: esc takes a lesson off the screen.
@@ -1659,8 +1659,8 @@ final class CompanionManager: ObservableObject {
     /// the shortcut.
     private func announceHandsFreeChange(how: String?) {
         let feedback = isAlwaysListening
-            ? "hands-free is on. just talk, i'm listening. hold control and tap fn twice to stop."
-            : "hands-free is off. hold \(activeTalkShortcut.spokenName) to talk."
+            ? L.t("hands-free is on. just talk, i'm listening. hold control and tap fn twice to stop.")
+            : L.f("hands-free is off. hold {0} to talk.", activeTalkShortcut.spokenName)
         streamCursorCaption(feedback, holdSeconds: 6)
         let state = isAlwaysListening ? "on" : "off"
         let line = how.map { "hands-free \(state) (\($0))" } ?? "hands-free \(state)"
@@ -1680,7 +1680,7 @@ final class CompanionManager: ObservableObject {
             // after the key is up) is the dictation this guard means too.
             guard !buddyDictationManager.isDictationInProgress, !dictationTakeController.isTakeInProgress else {
                 AppLog.append("ask: ⌃⌥ ignored, the microphone is still busy with dictation")
-                showAskCaption("you’re still dictating. tap \(dictationSettings.dictationKey.keycapLabel) to finish, then ask again.", holdSeconds: 4)
+                showAskCaption(L.f("you’re still dictating. tap {0} to finish, then ask again.", dictationSettings.dictationKey.keycapLabel), holdSeconds: 4)
                 return
             }
             AppLog.append("ask: ⌃⌥ pressed, listening")
@@ -1710,7 +1710,7 @@ final class CompanionManager: ObservableObject {
             dismissCursorCaption()
             // Something by the pointer while the key is held: an engine that uploads on release
             // shows no words until then, and the waveform alone did not read as "listening".
-            showAskCaption("listening…", holdSeconds: 60)
+            showAskCaption(L.t("listening…"), holdSeconds: 60)
     
 
             ClickyAnalytics.trackPushToTalkStarted()
@@ -1736,12 +1736,12 @@ final class CompanionManager: ObservableObject {
                         let question = finalTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
                         AppLog.append("ask: heard \(question.count) chars")
                         guard !question.isEmpty else {
-                            self.showAskCaption("didn't catch that. hold \(self.activeTalkShortcut.keycapLabel) and ask again.", holdSeconds: 3)
+                            self.showAskCaption(L.f("didn't catch that. hold {0} and ask again.", self.activeTalkShortcut.keycapLabel), holdSeconds: 3)
                             return
                         }
                         ClickyAnalytics.trackUserMessageSent(characterCount: finalTranscript.count)
                         // Show what was heard and that an answer is coming, until the voice starts.
-                        self.showAskCaption("“\(question)” · thinking…", holdSeconds: 30)
+                        self.showAskCaption(L.f("“{0}” · thinking…", question), holdSeconds: 30)
                         self.sendTranscriptToClaudeWithScreenshot(transcript: finalTranscript)
                     }
                 )
@@ -1762,7 +1762,7 @@ final class CompanionManager: ObservableObject {
                 // outcome is shown when it ends (`askDictationSessionEnded`), not guessed on a timer.
                 askOutcome = .transcribing
                 if !askLiveWordsShownSincePress {
-                    showAskCaption("transcribing…", holdSeconds: 30)
+                    showAskCaption(L.t("transcribing…"), holdSeconds: 30)
                 }
             } else {
                 // Nothing was recording (a tap, or a start that never got going). An error from the
@@ -1902,7 +1902,7 @@ final class CompanionManager: ObservableObject {
                             if case .cloud = decision {
                                 guard await pauseRanOut else { return }
                                 askIslandStatus = nil
-                                showAskCaption("“\(transcript)” · thinking…", holdSeconds: 30)
+                                showAskCaption(L.f("“{0}” · thinking…", transcript), holdSeconds: 30)
                                 pauseAlreadyWaitedOut = true
                             }
                         } else {
@@ -1928,7 +1928,7 @@ final class CompanionManager: ObservableObject {
                     let pauseRanOut = await AskSendPause.waitOut(seconds: pauseSeconds)
                     guard pauseRanOut else { return }
                     askIslandStatus = nil
-                    showAskCaption("“\(transcript)” · thinking…", holdSeconds: 30)
+                    showAskCaption(L.f("“{0}” · thinking…", transcript), holdSeconds: 30)
                 }
                 // Nothing can answer yet (no key, no plan, no account): start the free guest the
                 // welcome tour would have made, so the question is answered instead of refused.
@@ -1956,7 +1956,7 @@ final class CompanionManager: ObservableObject {
                 let agentLaneRuns = isAgentModeEnabled && OpenClickyConfiguration.isConfigured
                     && AccountCapabilities.current().usesAgent && OpenClickyAgentClient.isToolInstalled
                 if agentLaneRuns {
-                    agentActivityText = "deciding…"
+                    agentActivityText = L.t("deciding…")
                     let lane = await openClickyAgentClient.classifyLane(for: transcript)
                     guard !Task.isCancelled else { return }
                     print("🧭 OpenClicky gate: \(lane)")
@@ -2008,7 +2008,7 @@ final class CompanionManager: ObservableObject {
                     }
                     guard !Task.isCancelled else { return }
                     // Not drawn: the ordinary answer is on its way, and the caption says so again.
-                    showAskCaption("“\(transcript)” · thinking…", holdSeconds: 30)
+                    showAskCaption(L.f("“{0}” · thinking…", transcript), holdSeconds: 30)
                 }
                 if !isGuidedStepContinuation, !drawingWasAttempted {
                     TeacherPlugin.startLesson(for: transcript, capture: screenCaptures.first(where: { $0.isCursorScreen }) ?? screenCaptures.first)
@@ -2184,7 +2184,7 @@ final class CompanionManager: ObservableObject {
                 } else if let providerError = error as? AnswerProviderError {
                     // A key or plan the person set up refused: say which and why, in text.
                     AppLog.append("ask: \(providerError.source.rawValue) refused (\(providerError.status))")
-                    showAskCaption("\(providerError.source.displayName) couldn’t answer: \(providerError.message)", holdSeconds: 8)
+                    showAskCaption(L.f("{0} couldn’t answer: {1}", providerError.source.displayName, providerError.message), holdSeconds: 8)
                 } else if let unavailable = error as? ProviderRouteUnavailable {
                     // Not an outage: nothing is set up to answer yet. Said in text beside the
                     // pointer, not in the system voice, which reads a setup note like an alarm.
@@ -2270,7 +2270,7 @@ final class CompanionManager: ObservableObject {
     private func performLocalDecision(_ decision: LocalAskDecision, transcript: String, writingTarget: WritingTarget?) async {
         askIslandStatus = nil
         answeringSourceName = Self.localAnswerSourceName
-        showAskCaption("“\(transcript)” · on this mac", holdSeconds: 10)
+        showAskCaption(L.f("“{0}” · on this mac", transcript), holdSeconds: 10)
         let sentence: String
         let outcomeForAnalytics: String
         switch decision {
@@ -2446,7 +2446,7 @@ final class CompanionManager: ObservableObject {
         clearDetectedElementLocation()
         // A cancelled answer skips its own reset to idle.
         voiceState = .idle
-        showAskCaption("stopped", holdSeconds: 1.5)
+        showAskCaption(L.t("stopped"), holdSeconds: 1.5)
         scheduleTransientHideIfNeeded()
         return true
     }
@@ -2462,7 +2462,11 @@ final class CompanionManager: ObservableObject {
         let underlyingError: Error
     }
 
-    static let emptyAnswerSentence = "i didn't get an answer. please ask again."
+    static let emptyAnswerSentence = L.sentence("i didn't get an answer. please ask again.")
+    /// Said (then translated on the way out) when the backend cannot mint a realtime session.
+    static let realtimeUnavailableSentence = L.sentence("realtime voice is unavailable right now.")
+    /// Said when the backend refuses the token: the backend or the settings file is the problem.
+    static let backendTroubleSentence = L.sentence("something went wrong talking to the openclicky backend. check the backend and your token in the settings file.")
 
     /// The question as sent: what was said, plus the text it may be about, where the pointer is,
     /// and whether it is the same question again. A text to write over carries the exact words
@@ -2498,26 +2502,26 @@ final class CompanionManager: ObservableObject {
         if let unavailable = error as? ProviderRouteUnavailable { return unavailable.sentence }
         if error is AskScreenCaptureError {
             return screenRecordingAllowed
-                ? "i couldn't see your screen just now. please ask again."
-                : "screen recording is off for openclicky. turn it on in system settings, privacy and security, screen recording."
+                ? L.sentence("i couldn't see your screen just now. please ask again.")
+                : L.sentence("screen recording is off for openclicky. turn it on in system settings, privacy and security, screen recording.")
         }
         if let urlError = error as? URLError {
             switch urlError.code {
             case .notConnectedToInternet, .networkConnectionLost, .timedOut, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed:
-                return "i couldn't reach openclicky. check your internet and ask again."
+                return L.sentence("i couldn't reach openclicky. check your internet and ask again.")
             default:
                 break
             }
         }
         if let refusal = refusedQuestion(error), refusal.status == 401 || refusal.status == 403 {
-            return "something went wrong talking to the openclicky backend. check the backend and your token in the settings file."
+            return L.sentence("something went wrong talking to the openclicky backend. check the backend and your token in the settings file.")
         }
         // Not an HTTP refusal: the stream had started when Anthropic reported the failure.
         let nsError = error as NSError
         if nsError.domain == "ClaudeAPI" && nsError.code == ClaudeAPI.midStreamErrorCode {
-            return "the answer stopped partway. please ask again."
+            return L.sentence("the answer stopped partway. please ask again.")
         }
-        return "something went wrong getting your answer. please ask again."
+        return L.sentence("something went wrong getting your answer. please ask again.")
     }
 
     // MARK: - Realtime push-to-talk
@@ -2550,7 +2554,7 @@ final class CompanionManager: ObservableObject {
                     AppLog.append("realtime unavailable: \(error.localizedDescription)")
                     self.voiceState = .idle
                     self.lastQuestionFailed = true
-                    self.speakWithSystemVoice("Realtime voice is unavailable right now.")
+                    self.speakWithSystemVoice(Self.realtimeUnavailableSentence)
                     // Why, on screen: "check the backend" sent people looking at the network
                     // when the answer was a rejected key.
                     self.streamCursorCaption(error.localizedDescription, holdSeconds: 12)
@@ -2663,7 +2667,7 @@ final class CompanionManager: ObservableObject {
             }
         }
 
-        agentActivityText = "starting agent…"
+        agentActivityText = L.t("starting agent…")
         islandReply.begin(question: transcript)
         print("🤖 OpenClicky agent lane: \(transcript)")
         let result = try await openClickyAgentClient.runAgent(
@@ -2693,12 +2697,12 @@ final class CompanionManager: ObservableObject {
         var spokenText = result.text.trimmingCharacters(in: .whitespacesAndNewlines)
         if spokenText.isEmpty {
             spokenText = result.status == "completed"
-                ? "done."
-                : "the agent stopped early: \(result.errorMessage ?? result.status)"
+                ? L.t("done.")
+                : L.f("the agent stopped early: {0}", result.errorMessage ?? result.status)
         }
         if !result.artifacts.isEmpty {
             let fileCount = result.artifacts.count
-            spokenText += " i saved \(fileCount) \(fileCount == 1 ? "file" : "files")."
+            spokenText += fileCount == 1 ? L.t(" i saved 1 file.") : L.f(" i saved {0} files.", fileCount)
         }
 
         // Keep the teacher lane aware of what the agent did.
@@ -2964,7 +2968,7 @@ final class CompanionManager: ObservableObject {
     /// the synthesizer every new question stops: a separate NSSpeechSynthesizer used to keep
     /// talking over the next question.
     private func speakCreditsErrorFallback() {
-        speakWithSystemVoice("something went wrong talking to the openclicky backend. check the backend and your token in the settings file.")
+        speakWithSystemVoice(Self.backendTroubleSentence)
     }
 
     // MARK: - Point Tag Parsing
@@ -3067,7 +3071,7 @@ final class CompanionManager: ObservableObject {
     }
 
     private func startOnboardingPromptStream() {
-        streamCursorCaption("press \(activeTalkShortcut.spokenName) and introduce yourself")
+        streamCursorCaption(L.f("press {0} and introduce yourself", activeTalkShortcut.spokenName))
     }
 
     // MARK: - Ask lane feedback
@@ -3102,7 +3106,7 @@ final class CompanionManager: ObservableObject {
         guard askOutcome == .transcribing else { return }
         askOutcome = .resolved
         AppLog.append("ask: nothing heard")
-        showAskCaption("didn't catch that. hold \(activeTalkShortcut.keycapLabel) and ask again.", holdSeconds: 3)
+        showAskCaption(L.f("didn't catch that. hold {0} and ask again.", activeTalkShortcut.keycapLabel), holdSeconds: 3)
     }
 
     private func showAskDictationError(_ errorMessage: String) {
@@ -3207,9 +3211,7 @@ final class CompanionManager: ObservableObject {
     /// buddy is shown for the duration.
     func explainWhatOpenClickyDoes() {
         let typeHint = isVoiceOverRunning ? "" : "tap control twice to type instead, "
-        let message = "hi, i'm openclicky. hold \(activeTalkShortcut.spokenName) and ask about anything on your screen. "
-            + "i'll answer out loud and point at what you need. \(typeHint)"
-            + "hold fn to dictate into any app, and real work goes to the agent."
+        let message = L.f("hi, i'm openclicky. hold {0} and ask about anything on your screen. i'll answer out loud and point at what you need. {1}hold fn to dictate into any app, and real work goes to the agent.", activeTalkShortcut.spokenName, typeHint)
         if !isOverlayVisible {
             transientHideTask?.cancel()
             transientHideTask = nil
@@ -3353,7 +3355,7 @@ extension CompanionManager {
                 AppLog.append("hands-free (standard): microphone failed: \(error.localizedDescription)")
                 self.isStandardHandsFreeOn = false
                 self.isAlwaysListening = false
-                self.streamCursorCaption("hands-free couldn't open the microphone. check settings, permissions.", holdSeconds: 6)
+                self.streamCursorCaption(L.t("hands-free couldn't open the microphone. check settings, permissions."), holdSeconds: 6)
                 return
             }
             guard self.isStandardHandsFreeOn else {
@@ -3409,13 +3411,13 @@ extension CompanionManager {
         case .started:
             AppLog.append("hands-free (standard): speech started")
             ChromiumAccessibility.wakeFrontApp()
-            showAskCaption("listening…", holdSeconds: 30)
+            showAskCaption(L.t("listening…"), holdSeconds: 30)
         case .discarded:
             dismissCursorCaption()
         case .finished(let samples):
             isStandardHandsFreeTranscribing = true
             standardHandsFreeListener.setAccepting(false)
-            showAskCaption("transcribing…", holdSeconds: 30)
+            showAskCaption(L.t("transcribing…"), holdSeconds: 30)
             let seconds = Double(samples.count) / Double(UtteranceDetector.sampleRate)
             Task { [weak self] in
                 guard let self else { return }
@@ -3437,7 +3439,7 @@ extension CompanionManager {
                 self.lastTranscript = heard
                 self.askOutcome = .resolved
                 ClickyAnalytics.trackUserMessageSent(characterCount: heard.count)
-                self.showAskCaption("“\(heard)” · thinking…", holdSeconds: 30)
+                self.showAskCaption(L.f("“{0}” · thinking…", heard), holdSeconds: 30)
                 self.sendTranscriptToClaudeWithScreenshot(transcript: heard)
             }
         }

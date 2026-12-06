@@ -53,7 +53,7 @@ enum AskLaneEscape {
 /// calls it off before anything is captured. Settings → Privacy turns it off.
 enum AskSendPause {
     static let defaultSeconds: TimeInterval = 1.2
-    static let caption = "sending your screen · esc to cancel"
+    static let caption = L.t("sending your screen · esc to cancel")
 
     /// How long to wait before capturing the screen, or nil to capture at once. A guide's own
     /// "what's next?" after each click never waits: the task was already let go ahead.
@@ -76,7 +76,7 @@ enum AskSendPause {
 /// the person to the wrong place with all the confidence of a right one.
 enum UnsureMarker {
     static let marker = "[UNSURE]"
-    static let islandStatus = "not sure · tell me what you see"
+    static let islandStatus = L.t("not sure · tell me what you see")
 
     /// Matches the marker however a model spaces or cases it ("[unsure]", "[ UNSURE ]").
     private static let markerPattern = #"\[\s*unsure\s*\]"#

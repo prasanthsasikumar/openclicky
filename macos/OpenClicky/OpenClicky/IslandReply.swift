@@ -271,14 +271,14 @@ struct IslandReplyView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(state.showsAnswer ? state.question : "Ask next")
+                Text(state.showsAnswer ? state.question : L.t("Ask next"))
                     .font(.system(size: 11.5, weight: .medium))
                     .foregroundColor(DS.HUD.text3)
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if state.isFinished, let threadId = state.threadId, !threadId.isEmpty {
-                    Button("Open") { controller.openResult() }.buttonStyle(IslandPillButtonStyle())
+                    Button(L.t("Open")) { controller.openResult() }.buttonStyle(IslandPillButtonStyle())
                 }
                 if state.isFinished || !state.showsAnswer {
                     IslandCountdownRing(fraction: state.fraction, action: { controller.withdraw() })
@@ -287,7 +287,7 @@ struct IslandReplyView: View {
                         Image(systemName: "xmark").font(.system(size: 8, weight: .bold)).foregroundColor(DS.HUD.text2)
                             .frame(width: 20, height: 20).background(Circle().fill(DS.HUD.surfaceRaised))
                     }
-                    .buttonStyle(.plain).pointerCursor().accessibilityLabel("close")
+                    .buttonStyle(.plain).pointerCursor().accessibilityLabel(L.t("close"))
                 }
             }
             .frame(height: 18)
@@ -407,7 +407,7 @@ struct IslandTypingDots: View {
             }
         }
         .onAppear { if !reduceMotion { isUp = true } }
-        .accessibilityLabel("answering")
+        .accessibilityLabel(L.t("answering"))
     }
 }
 
@@ -435,7 +435,7 @@ private struct IslandReplyPills: View {
                 .pointerCursor()
                 .opacity(index < shown ? 1 : 0)
                 .scaleEffect(index < shown || reduceMotion ? 1 : 0.9)
-                .accessibilityHint("asks this question")
+                .accessibilityHint(L.t("asks this question"))
             }
         }
         .onAppear {
