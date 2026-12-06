@@ -126,7 +126,7 @@ struct PhoneDeckHTTPResponse: Equatable {
     func serialized(includesBody: Bool = true) -> Data {
         var headerText = "HTTP/1.1 \(statusCode) \(Self.reasonPhraseByStatusCode[statusCode] ?? "OK")\r\n"
         headerText += "Content-Type: \(contentType)\r\n"
-        headerText += "Cache-Control: no-store\r\n"
+        if extraHeaders["Cache-Control"] == nil { headerText += "Cache-Control: no-store\r\n" }
         for (headerName, headerValue) in extraHeaders.sorted(by: { $0.key < $1.key }) {
             headerText += "\(headerName): \(headerValue)\r\n"
         }

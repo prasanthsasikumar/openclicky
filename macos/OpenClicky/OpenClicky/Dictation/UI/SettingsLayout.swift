@@ -80,6 +80,7 @@ enum SettingsLayout {
         Group(page: .phoneDeck, title: "", itemIDs: ["phoneDeck.open"]),
         Group(page: .phoneDeck, title: "Phones", itemIDs: ["phoneDeck.pairing", "phoneDeck.forget"]),
         Group(page: .phoneDeck, title: "Layout", itemIDs: ["phoneDeck.layout"]),
+        Group(page: .phoneDeck, title: "Hand gestures", itemIDs: ["phoneDeck.handGestures", "phoneDeck.handGestureActions"]),
     ]
 
     private static let accountGroups: [Group] = [

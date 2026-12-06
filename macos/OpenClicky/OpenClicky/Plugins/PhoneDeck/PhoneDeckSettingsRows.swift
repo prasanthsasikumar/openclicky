@@ -34,6 +34,10 @@ enum PhoneDeckSettings {
     static let forgetDetail = "Every phone has to pair again."
     static let layoutTitle = "Screens and buttons"
     static let layoutDetail = "Arrange them on the phone: hold a finger on the deck, then drag, resize, add or remove. Every paired phone shows the same screens."
+    static let handGesturesTitle = "Hand gestures"
+    static let handGesturesDetail = "Lay the phone face up in front of the keyboard and swipe an open hand over it. The phone's own browser watches its front camera; only the name of a gesture reaches this Mac, never a picture. The Mac downloads the hand tracker once (MediaPipe, about 23 MB). The phone then opens an https address, and warns once that the connection is not private because this Mac vouches for itself: choose to continue, and allow the camera."
+    static let handGestureActionsTitle = "What each swipe does"
+    static let handGestureActionsDetail = "The desktop and Mission Control actions press macOS's own shortcuts (⌃ with an arrow key)."
     static let networkNote = "The phone and this Mac must be on the same Wi-Fi. Anyone on that network could reach the page, but only a paired phone can use it."
 
     static func items(plugin: PhoneDeckPlugin) -> [SettingsItem] {
@@ -73,6 +77,18 @@ enum PhoneDeckSettings {
                 keywords: ["phone", "deck", "layout", "screens", "buttons", "arrange", "reset"],
                 isRelevant: { plugin.isEnabled },
                 view: AnyView(PhoneDeckLayoutRow(plugin: plugin))),
+            SettingsItem(
+                id: "phoneDeck.handGestures",
+                title: handGesturesTitle, detail: handGesturesDetail,
+                keywords: ["phone", "deck", "hand", "gesture", "camera", "swipe", "mediapipe", "tracking"],
+                isRelevant: { plugin.isEnabled },
+                view: AnyView(PhoneDeckHandGesturesSwitchRow(plugin: plugin))),
+            SettingsItem(
+                id: "phoneDeck.handGestureActions",
+                title: handGestureActionsTitle, detail: handGestureActionsDetail,
+                keywords: ["phone", "deck", "hand", "gesture", "swipe", "desktop", "mission control", "spaces"],
+                isRelevant: { plugin.isEnabled && plugin.handGesturesAreOn },
+                view: AnyView(PhoneDeckHandGestureActionsRow(plugin: plugin))),
         ]
     }
 }
@@ -182,6 +198,65 @@ struct PhoneDeckForgetRow: View {
             Button("Forget") { plugin.forgetAllPhones() }
                 .controlSize(.small)
                 .pointerCursor()
+        }
+    }
+}
+
+// MARK: - Hand gestures
+
+struct PhoneDeckHandGesturesSwitchRow: View {
+    @ObservedObject var plugin: PhoneDeckPlugin
+
+    private var detail: String {
+        guard plugin.handGesturesAreOn else { return PhoneDeckSettings.handGesturesDetail }
+        switch plugin.handTrackerState {
+        case .downloading, .missing: return PhoneDeckSettings.handGesturesDetail + " Downloading the hand tracker…"
+        case .failed(let reason): return PhoneDeckSettings.handGesturesDetail + " " + reason
+        case .ready:
+            let listenerLine = plugin.secureListeningPort == nil ? " The encrypted port could not be opened." : " Ready: scan the code above again, it now opens the https address."
+            return PhoneDeckSettings.handGesturesDetail + listenerLine
+        }
+    }
+
+    var body: some View {
+        SettingsRow(title: PhoneDeckSettings.handGesturesTitle, detail: detail) {
+            SettingsSwitch(isOn: Binding(get: { plugin.handGesturesAreOn }, set: { plugin.setHandGesturesOn($0) }))
+                .accessibilityLabel(PhoneDeckSettings.handGesturesTitle)
+        }
+    }
+}
+
+struct PhoneDeckHandGestureActionsRow: View {
+    @ObservedObject var plugin: PhoneDeckPlugin
+    /// Bumped when a picker changes: the choices live in UserDefaults, which this view does not observe.
+    @State private var choicesChangedCount = 0
+    private static let nothingActionID = ""
+
+    private func chosenActionID(for gesture: PhoneDeckHandGesture) -> Binding<String> {
+        Binding(
+            get: { plugin.handGestureBindings.action(for: gesture)?.id ?? Self.nothingActionID },
+            set: { newActionID in
+                plugin.handGestureBindings.setAction(withID: newActionID == Self.nothingActionID ? nil : newActionID, for: gesture)
+                choicesChangedCount += 1
+            })
+    }
+
+    var body: some View {
+        SettingsRow(title: PhoneDeckSettings.handGestureActionsTitle, detail: PhoneDeckSettings.handGestureActionsDetail) {
+            VStack(alignment: .trailing, spacing: 6) {
+                ForEach(PhoneDeckHandGesture.allCases, id: \.rawValue) { gesture in
+                    Picker(gesture.title, selection: chosenActionID(for: gesture)) {
+                        Text("Nothing").tag(Self.nothingActionID)
+                        ForEach(PhoneDeckButtonAction.all, id: \.id) { buttonAction in
+                            Text(buttonAction.title).tag(buttonAction.id)
+                        }
+                    }
+                    .controlSize(.small)
+                    .frame(maxWidth: 340)
+                    .pointerCursor()
+                }
+            }
+            .id(choicesChangedCount)
         }
     }
 }

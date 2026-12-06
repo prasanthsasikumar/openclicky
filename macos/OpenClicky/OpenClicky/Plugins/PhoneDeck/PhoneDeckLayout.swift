@@ -28,6 +28,10 @@ struct PhoneDeckButtonAction: Equatable {
                               handheldAction: .keyCombination(HandheldKeyCombination(keyCode: keyCode, modifierFlags: modifierFlags, displayText: label)))
     }
 
+    /// ⌃ with an arrow key, as the keyboard sends it: an arrow key always carries the two
+    /// flags that mark it as one, and the system's shortcuts are matched against all three.
+    private static let controlWithArrowFlags: UInt64 = CGEventFlags.maskControl.rawValue | CGEventFlags.maskSecondaryFn.rawValue | CGEventFlags.maskNumericPad.rawValue
+
     /// Every action a phone may ask for. The keys are a short fixed list on purpose: a paired
     /// phone can answer a prompt in the app in front, but cannot type.
     static let all: [PhoneDeckButtonAction] = [
@@ -47,7 +51,19 @@ struct PhoneDeckButtonAction: Equatable {
         key("key.2", "2", "Press 2", keyCode: 19),
         key("key.3", "3", "Press 3", keyCode: 20),
         key("key.undo", "Undo ⌘Z", "Press ⌘Z", keyCode: 6, modifierFlags: HandheldKeyCombination.commandFlag),
+        // macOS's own shortcuts for these (System Settings → Keyboard → Keyboard Shortcuts →
+        // Mission Control); they do nothing for someone who has changed or switched those off.
+        key("desktop.previous", "← Desktop", "Go to the desktop on the left", keyCode: 123, modifierFlags: controlWithArrowFlags),
+        key("desktop.next", "Desktop →", "Go to the desktop on the right", keyCode: 124, modifierFlags: controlWithArrowFlags),
+        key("missionControl", "Mission Control", "Open Mission Control", keyCode: 126, modifierFlags: controlWithArrowFlags),
+        key("appWindows", "App windows", "Show the front app's windows", keyCode: 125, modifierFlags: controlWithArrowFlags),
     ]
+
+    /// One of macOS's own shortcuts, which has to be pressed where the keyboard's keys arrive
+    /// (`PhoneDeckSystemShortcut`).
+    var isSystemShortcut: Bool {
+        ["desktop.previous", "desktop.next", "missionControl", "appWindows"].contains(id)
+    }
 
     static func action(withID actionID: String) -> PhoneDeckButtonAction? {
         all.first { $0.id == actionID }

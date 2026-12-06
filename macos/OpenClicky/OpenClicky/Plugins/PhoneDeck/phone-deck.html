@@ -106,6 +106,15 @@
   #palette button { font-size: calc(var(--u) * 4.8); font-weight: 600; padding: calc(var(--u) * 3) calc(var(--u) * 4.4); border-radius: calc(var(--u) * 3.4); background: #201d1a; color: var(--ink); }
   #palette button[data-cancel] { background: none; color: var(--dim); width: 100%; }
 
+  /* ---- hand gestures: a small pill in the corner, there only while the Mac has them switched on */
+  #hands { display: none; position: absolute; left: max(calc(var(--u) * 3), env(safe-area-inset-left)); bottom: max(calc(var(--u) * 1), env(safe-area-inset-bottom)); z-index: 4;
+    font-size: calc(var(--u) * 4); font-weight: 600; color: var(--dim); background: #161412; border-radius: calc(var(--u) * 3); padding: calc(var(--u) * 1.2) calc(var(--u) * 3); white-space: nowrap; }
+  #hands[data-show="1"] { display: block; }
+  #hands[data-s="ask"], #hands[data-s="error"] { color: var(--ink); background: #2a120d; }
+  #hands[data-s="on"][data-seen="1"] { color: var(--ok); }
+  #hands[data-s="flash"] { color: var(--bg); background: var(--ok); }
+  body[data-editing="1"] #hands { display: none; }
+
   /* ---- no link, the Mac locked, the first tap, pairing */
   #off, #start, #pair { flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 4); text-align: center; }
   #off { color: #3d3a35; font-size: calc(var(--u) * 7); }
@@ -142,6 +151,7 @@
     </div>
     <div id="pages"></div>
     <div id="dots"></div>
+    <button id="hands"></button>
     <div id="palette"></div>
   </div>
 
@@ -153,6 +163,10 @@
   const query = new URLSearchParams(location.search);
   const demo = query.get('demo');
   let key = localStorage.getItem('openclicky-deck-key') || '';
+  // The plain page hands its key to the encrypted one in the address's fragment, which is never
+  // sent to the Mac or anywhere else: storage is kept per address, and the phone is already paired.
+  const keyHandedOver = new URLSearchParams(location.hash.slice(1)).get('k');
+  if (keyHandedOver) { key = keyHandedOver; localStorage.setItem('openclicky-deck-key', key); history.replaceState(null, '', location.pathname + location.search); }
   let started = false, linked = false, state = null, skew = 0;
 
   // ---- which screen
@@ -165,6 +179,7 @@
     body.dataset.state = 'deck';
     drawBoard();
   }
+  function renderAndSyncHands() { render(); syncHands(); }
 
   // ---- screens of tiles
   const standardLayout = { screens: [[{ kind: 'agents', w: 3, h: 2 }, { kind: 'dictate', w: 1, h: 2 }]] };
@@ -419,6 +434,137 @@
     state.layout = arranged; stopEditing();
   });
 
+  // ---- hand gestures: the phone lies face up and its front camera watches for an open hand
+  // swiping over it. The picture never leaves the phone; the Mac is sent the gesture's name.
+  //
+  // A swipe is an open hand whose palm crosses a good part of the picture, mostly along one
+  // axis, within the last moments. Positions are as the person sees them: x grows to their
+  // right, y grows towards them, each from 0 to 1.
+  function makeSwipeDetector() {
+    const lookBackMilliseconds = 450, quietAfterASwipeMilliseconds = 900, handLostAfterMilliseconds = 250;
+    const farEnoughSideways = 0.30, farEnoughLengthways = 0.28, openShareNeeded = 0.6;
+    let samples = [], quietUntil = 0;
+    return {
+      feed(time, hand) {
+        if (!hand) { if (samples.length && time - samples[samples.length - 1].time > handLostAfterMilliseconds) samples = []; return null; }
+        // The hand going back after a swipe is not the opposite swipe.
+        if (time < quietUntil) return null;
+        samples.push({ time, x: hand.x, y: hand.y, open: hand.open });
+        while (samples.length && time - samples[0].time > lookBackMilliseconds) samples.shift();
+        if (samples.length < 3 || time - samples[0].time < 60) return null;
+        if (samples.filter((sample) => sample.open).length / samples.length < openShareNeeded) return null;
+        const movedX = hand.x - samples[0].x, movedY = hand.y - samples[0].y;
+        let gesture = null;
+        if (Math.abs(movedX) >= farEnoughSideways && Math.abs(movedX) >= 2 * Math.abs(movedY)) gesture = movedX > 0 ? 'swipeRight' : 'swipeLeft';
+        else if (Math.abs(movedY) >= farEnoughLengthways && Math.abs(movedY) >= 2 * Math.abs(movedX)) gesture = movedY > 0 ? 'swipeTowards' : 'swipeAway';
+        if (gesture) { samples = []; quietUntil = time + quietAfterASwipeMilliseconds; }
+        return gesture;
+      },
+    };
+  }
+  // The tracker's 21 points of one hand, as the camera sees them, into where the palm is and
+  // whether the hand is open, as the person sees it. The front camera looks up out of the
+  // screen, so its left is the person's right; away from the person is the top of both.
+  function handFromLandmarks(landmarks) {
+    const palmPoints = [0, 5, 9, 13, 17].map((index) => landmarks[index]);
+    const palmX = palmPoints.reduce((sum, point) => sum + point.x, 0) / palmPoints.length;
+    const palmY = palmPoints.reduce((sum, point) => sum + point.y, 0) / palmPoints.length;
+    const wrist = landmarks[0], fromWrist = (point) => Math.hypot(point.x - wrist.x, point.y - wrist.y);
+    // A finger is out when its tip is clearly farther from the wrist than its middle joint.
+    const fingersOut = [[8, 6], [12, 10], [16, 14], [20, 18]].filter(([tip, middleJoint]) => fromWrist(landmarks[tip]) > 1.15 * fromWrist(landmarks[middleJoint])).length;
+    return { x: 1 - palmX, y: palmY, open: fingersOut >= 3 };
+  }
+  const gestureArrows = { swipeLeft: '←', swipeRight: '→', swipeAway: '↑', swipeTowards: '↓' };
+  const hands = { status: 'off', problem: '', stream: null, video: null, landmarker: null, timer: null, seen: false, flash: '', flashAt: 0,
+    paused: localStorage.getItem('openclicky-deck-hands-paused') === '1', detector: makeSwipeDetector(), debug: query.get('hands') === 'debug', debugLine: '' };
+  const handsOffered = () => !!(state && state.hands) && !demo;
+  const handsWanted = () => handsOffered() && started && linked && !state.locked && !hands.paused && document.visibilityState === 'visible';
+  function drawHands() {
+    const pill = $('hands');
+    pill.dataset.show = handsOffered() ? '1' : '0';
+    if (!handsOffered()) return;
+    let status = hands.status, text = '✋';
+    if (hands.flash && Date.now() - hands.flashAt < 1200) { status = 'flash'; text = '✋ ' + hands.flash; }
+    else if (!isSecureContext) { status = 'ask'; text = state.hands.securePort ? '✋ Tap to turn on hand gestures' : '✋ ' + (state.hands.note || 'Not ready on the Mac'); }
+    else if (hands.paused) text = '✋ off · tap to turn on';
+    else if (!state.hands.ready) text = '✋ ' + (state.hands.note || 'Getting ready');
+    else if (status === 'starting') text = '✋ starting…';
+    else if (status === 'error') text = '✋ ' + hands.problem;
+    else if (hands.debug) text = '✋ ' + hands.debugLine;
+    pill.dataset.s = status; pill.dataset.seen = hands.seen ? '1' : '0';
+    if (pill.textContent !== text) pill.textContent = text;
+  }
+  function stopHands() {
+    clearInterval(hands.timer); hands.timer = null;
+    if (hands.stream) for (const track of hands.stream.getTracks()) track.stop();
+    if (hands.video) hands.video.remove();
+    hands.stream = null; hands.video = null; hands.seen = false; hands.status = 'off';
+    drawHands();
+  }
+  async function startHands() {
+    hands.status = 'starting'; hands.problem = ''; drawHands();
+    try {
+      if (!hands.landmarker) {
+        // Served by the Mac itself: MediaPipe's hand tracker, fetched and checked there once.
+        const vision = await import('/hands/vision_bundle.mjs');
+        const fileset = await vision.FilesetResolver.forVisionTasks('/hands');
+        hands.landmarker = await vision.HandLandmarker.createFromOptions(fileset,
+          { baseOptions: { modelAssetPath: '/hands/hand_landmarker.task', delegate: 'GPU' }, runningMode: 'VIDEO', numHands: 1 });
+      }
+      // A small picture a few times a second is all a swipe needs, and it keeps the phone cool.
+      hands.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'user', width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 20 } } });
+      const video = document.createElement('video');
+      video.muted = true; video.setAttribute('playsinline', ''); video.srcObject = hands.stream;
+      video.style.cssText = 'position:fixed;right:0;bottom:0;width:2px;height:2px;opacity:0.01;pointer-events:none';
+      document.body.appendChild(video); hands.video = video;
+      await video.play();
+    } catch (problem) {
+      stopHands();
+      hands.status = 'error'; hands.problem = problem && problem.name === 'NotAllowedError' ? 'Camera not allowed · tap to try again' : 'Hand tracking could not start · tap to try again';
+      drawHands(); return;
+    }
+    // Switched off, or the page hidden, while the camera was opening.
+    if (!handsWanted()) { stopHands(); return; }
+    hands.status = 'on'; drawHands();
+    let lastFrameTime = -1;
+    hands.timer = setInterval(() => {
+      const video = hands.video;
+      if (!video || video.readyState < 2 || video.currentTime === lastFrameTime) return;
+      lastFrameTime = video.currentTime;
+      const now = performance.now();
+      let hand = null;
+      try { const found = hands.landmarker.detectForVideo(video, now); if (found.landmarks && found.landmarks.length) hand = handFromLandmarks(found.landmarks[0]); } catch { return; }
+      if (hands.debug) hands.debugLine = hand ? hand.x.toFixed(2) + ' ' + hand.y.toFixed(2) + (hand.open ? ' open' : ' closed') : 'no hand';
+      if (hands.seen !== !!hand || hands.debug) { hands.seen = !!hand; drawHands(); }
+      const gesture = hands.detector.feed(now, hand);
+      if (gesture) sendGesture(gesture);
+    }, 60);
+  }
+  async function sendGesture(gesture) {
+    hands.flash = gestureArrows[gesture]; hands.flashAt = Date.now(); drawHands(); setTimeout(drawHands, 1250);
+    if (navigator.vibrate) navigator.vibrate(25);
+    try { await fetch('/api/gesture?k=' + encodeURIComponent(key) + '&gesture=' + gesture, { method: 'POST' }); } catch { /* the stream will say if the Mac is away */ }
+  }
+  // Called whenever something that decides it changes: the camera runs only while the Mac has
+  // gestures on, the tracker is there, the deck is showing and the person has not paused it.
+  function syncHands() {
+    const shouldRun = handsWanted() && isSecureContext && state.hands.ready;
+    if (shouldRun && hands.status === 'off') startHands();
+    else if (!shouldRun && (hands.status === 'on' || hands.status === 'error')) stopHands();
+    else drawHands();
+  }
+  $('hands').addEventListener('click', () => {
+    if (!handsOffered()) return;
+    if (!isSecureContext) {
+      // The camera is given only to an https page: the same deck on the Mac's encrypted port.
+      if (state.hands.securePort) location.href = 'https://' + location.hostname + ':' + state.hands.securePort + '/#k=' + encodeURIComponent(key);
+      return;
+    }
+    if (hands.status === 'error') { hands.status = 'off'; syncHands(); return; }
+    hands.paused = !hands.paused; localStorage.setItem('openclicky-deck-hands-paused', hands.paused ? '1' : '0');
+    syncHands();
+  });
+
   // ---- pairing
   $('code').addEventListener('input', async () => {
     const code = $('code').value.replace(/\D/g, '');
@@ -439,9 +585,9 @@
     if (!key || stream) return;
     stream = new EventSource('/events?k=' + encodeURIComponent(key));
     stream.onopen = () => { linked = true; refusals = 0; render(); };
-    stream.onmessage = (message) => { linked = true; state = JSON.parse(message.data); skew = Date.now() - (state.now || Date.now()); render(); };
+    stream.onmessage = (message) => { linked = true; state = JSON.parse(message.data); skew = Date.now() - (state.now || Date.now()); renderAndSyncHands(); };
     stream.onerror = async () => {
-      linked = false; render();
+      linked = false; renderAndSyncHands();
       // A key the Mac no longer accepts ("Forget all phones"): drop it and pair again.
       try {
         const response = await fetch('/events?k=' + encodeURIComponent(key), { method: 'HEAD' });
@@ -465,12 +611,12 @@
     }
     keepAwakeVideo.play().catch(() => {});
   }
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && started) keepAwake(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && started) keepAwake(); syncHands(); });
   $('start').addEventListener('click', async () => {
     started = true;
     try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); } catch { /* an iPhone tab cannot; Add to Home Screen can */ }
     try { await screen.orientation.lock('landscape'); } catch { /* fine */ }
-    keepAwake(); connect(); render();
+    keepAwake(); connect(); renderAndSyncHands();
   });
 
   // ?demo=board|listening|quiet|buttons|edit draws a canned screen with no Mac attached, for looking at the layout.

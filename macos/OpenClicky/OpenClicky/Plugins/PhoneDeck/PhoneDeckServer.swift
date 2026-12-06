@@ -13,6 +13,7 @@
 
 import Foundation
 import Network
+import Security
 
 @MainActor
 final class PhoneDeckServer {
@@ -35,6 +36,8 @@ final class PhoneDeckServer {
     var eventStreamCount: Int { eventStreamConnections.count }
 
     private let preferredPort: UInt16
+    /// With an identity the listener speaks https; without, plain http.
+    private let secureIdentity: SecIdentity?
     private var listener: NWListener?
     private var isStopped = true
     private var hasFallenBackToAnyPort = false
@@ -48,8 +51,9 @@ final class PhoneDeckServer {
         init(connection: NWConnection) { self.connection = connection }
     }
 
-    init(preferredPort: UInt16) {
+    init(preferredPort: UInt16, secureIdentity: SecIdentity? = nil) {
         self.preferredPort = preferredPort
+        self.secureIdentity = secureIdentity
     }
 
     func start() {
@@ -100,7 +104,15 @@ final class PhoneDeckServer {
     // MARK: Listening
 
     private func startListener(onPort port: NWEndpoint.Port) {
-        let parameters = NWParameters.tcp
+        let parameters: NWParameters
+        if let secureIdentity, let listenerIdentity = sec_identity_create(secureIdentity) {
+            let secureOptions = NWProtocolTLS.Options()
+            sec_protocol_options_set_local_identity(secureOptions.securityProtocolOptions, listenerIdentity)
+            sec_protocol_options_set_min_tls_protocol_version(secureOptions.securityProtocolOptions, .TLSv12)
+            parameters = NWParameters(tls: secureOptions)
+        } else {
+            parameters = NWParameters.tcp
+        }
         parameters.allowLocalEndpointReuse = true
         guard let newListener = try? NWListener(using: parameters, on: port) else {
             listenerFailed()
@@ -112,7 +124,7 @@ final class PhoneDeckServer {
                 switch newState {
                 case .ready:
                     self.listeningPort = newListener.port?.rawValue
-                    AppLog.append("phone deck: listening on port \(self.listeningPort.map(String.init) ?? "?")")
+                    AppLog.append("phone deck: listening on port \(self.listeningPort.map(String.init) ?? "?")\(self.secureIdentity == nil ? "" : " (encrypted)")")
                     self.onListeningPortChanged?(self.listeningPort)
                 case .failed(let listenerError):
                     AppLog.append("phone deck: could not listen (\(listenerError))")

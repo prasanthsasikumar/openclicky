@@ -699,7 +699,7 @@ struct PhoneDeckSettingsTests {
 
     @Test func onShowsHowToConnectAPhone() {
         let items = PhoneDeckSettings.items(plugin: makePlugin(switchedOn: true))
-        #expect(items.filter { $0.isRelevant() }.map(\.id) == ["phoneDeck.enabled", "island.openPhoneDeck", "phoneDeck.open", "phoneDeck.pairing", "phoneDeck.forget", "phoneDeck.layout"])
+        #expect(items.filter { $0.isRelevant() }.map(\.id) == ["phoneDeck.enabled", "island.openPhoneDeck", "phoneDeck.open", "phoneDeck.pairing", "phoneDeck.forget", "phoneDeck.layout", "phoneDeck.handGestures"])
     }
 
     @Test func itsPageJoinsTheSidebarOnlyWhileItIsOn() {
@@ -797,5 +797,164 @@ struct PhoneDeckLayoutTests {
         #expect(PhoneDeckLayoutStore(defaults: defaults).layout == arranged)
         store.reset()
         #expect(store.layout == .standard)
+    }
+}
+
+// MARK: - Hand gestures
+
+/// Accepts the deck's own certificate, as the person does once on the phone.
+private final class AcceptingTheDecksOwnCertificate: NSObject, URLSessionDelegate, URLSessionTaskDelegate {
+    private func answer(_ challenge: URLAuthenticationChallenge, _ completionHandler: (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        guard challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust, let serverTrust = challenge.protectionSpace.serverTrust else {
+            completionHandler(.performDefaultHandling, nil)
+            return
+        }
+        completionHandler(.useCredential, URLCredential(trust: serverTrust))
+    }
+
+    func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
+                    completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        answer(challenge, completionHandler)
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didReceive challenge: URLAuthenticationChallenge,
+                    completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        answer(challenge, completionHandler)
+    }
+}
+
+@MainActor
+struct PhoneDeckHandGestureTests {
+    private let scratchSuiteName = "PhoneDeckHandGestureTests-\(UUID().uuidString)"
+    private let scratchFolderURL = FileManager.default.temporaryDirectory.appendingPathComponent("PhoneDeckHandGestureTests-\(UUID().uuidString)")
+
+    private func makeDefaults() -> UserDefaults {
+        let defaults = UserDefaults(suiteName: scratchSuiteName)!
+        defaults.removePersistentDomain(forName: scratchSuiteName)
+        return defaults
+    }
+
+    private func waitUntil(_ condition: @MainActor () -> Bool) async {
+        for _ in 0..<250 where !condition() {
+            try? await Task.sleep(nanoseconds: 20_000_000)
+        }
+    }
+
+    @Test func eachSwipeHasAnActionUntilThePersonChoosesAnotherOrNone() {
+        let bindings = PhoneDeckHandGestureBindings(defaults: makeDefaults())
+        #expect(bindings.action(for: .swipeLeft)?.id == "desktop.next")
+        #expect(bindings.action(for: .swipeRight)?.id == "desktop.previous")
+        #expect(bindings.action(for: .swipeAway)?.id == "missionControl")
+        #expect(bindings.action(for: .swipeTowards)?.id == "appWindows")
+        for gesture in PhoneDeckHandGesture.allCases { #expect(PhoneDeckButtonAction.action(withID: gesture.standardActionID) != nil) }
+
+        bindings.setAction(withID: "ask", for: .swipeAway)
+        bindings.setAction(withID: nil, for: .swipeLeft)
+        #expect(bindings.action(for: .swipeAway)?.id == "ask")
+        #expect(bindings.action(for: .swipeLeft) == nil)
+        #expect(bindings.action(for: .swipeRight)?.id == "desktop.previous")
+    }
+
+    @Test func theHandTrackerIsKeptOnlyIfItIsTheExpectedFile() async {
+        defer { try? FileManager.default.removeItem(at: scratchFolderURL) }
+        let scriptBytes = Data("export const tracker = 1".utf8)
+        let expectedFile = PhoneDeckHandTrackingFile(name: "tracker.mjs", sourceURL: URL(string: "https://example.invalid/tracker.mjs")!,
+                                                     sha256: PhoneDeckHandTrackingFiles.sha256(of: scriptBytes), contentType: "text/javascript")
+        final class Fetches { var count = 0 }
+        let fetches = Fetches()
+
+        // Something else comes back under the file's name: it is neither kept nor served.
+        let tamperedFiles = PhoneDeckHandTrackingFiles(folderURL: scratchFolderURL, files: [expectedFile]) { _ in Data("something else".utf8) }
+        tamperedFiles.makeReady()
+        await waitUntil { tamperedFiles.state != .downloading }
+        #expect(tamperedFiles.state == .failed("tracker.mjs was not the file expected."))
+        #expect(tamperedFiles.file(named: "tracker.mjs") == nil)
+        #expect(!FileManager.default.fileExists(atPath: scratchFolderURL.appendingPathComponent("tracker.mjs").path))
+
+        let files = PhoneDeckHandTrackingFiles(folderURL: scratchFolderURL, files: [expectedFile]) { _ in fetches.count += 1; return scriptBytes }
+        #expect(files.file(named: "tracker.mjs") == nil)
+        files.makeReady()
+        await waitUntil { files.state == .ready }
+        #expect(files.file(named: "tracker.mjs")?.bytes == scriptBytes)
+        #expect(files.file(named: "../key") == nil)
+        #expect(fetches.count == 1)
+
+        // The next time it is read from the folder, not fetched.
+        let filesLater = PhoneDeckHandTrackingFiles(folderURL: scratchFolderURL, files: [expectedFile]) { _ in fetches.count += 1; return scriptBytes }
+        filesLater.makeReady()
+        await waitUntil { filesLater.state == .ready }
+        #expect(fetches.count == 1)
+        filesLater.release()
+        #expect(filesLater.file(named: "tracker.mjs") == nil)
+    }
+
+    @Test func aSwipeSeenByThePhoneRunsItsActionOverTheEncryptedListener() async throws {
+        defer { try? FileManager.default.removeItem(at: scratchFolderURL) }
+        let defaults = makeDefaults()
+        defaults.set(true, forKey: PhoneDeckPlugin.enabledKey)
+        let keyFileURL = scratchFolderURL.appendingPathComponent("key")
+        let identityFileURL = scratchFolderURL.appendingPathComponent("secure-identity.p12")
+        let trackerBytes = Data("export const tracker = 1".utf8)
+        let trackerFile = PhoneDeckHandTrackingFile(name: "tracker.mjs", sourceURL: URL(string: "https://example.invalid/tracker.mjs")!,
+                                                    sha256: PhoneDeckHandTrackingFiles.sha256(of: trackerBytes), contentType: "text/javascript")
+        let emptyLogRoots = AgentLogRoots(claudeProjects: scratchFolderURL.appendingPathComponent("no-claude"), codexSessions: scratchFolderURL.appendingPathComponent("no-codex"))
+        let plugin = PhoneDeckPlugin(
+            defaults: defaults, keyFileURL: keyFileURL,
+            makeAgentSessionWatcher: { AgentSessionWatcher(roots: emptyLogRoots, watchedInterval: 0.1) },
+            makeServer: { PhoneDeckServer(preferredPort: 0) },
+            macIsLocked: { false },
+            makeSecureServer: {
+                guard let secureIdentity = PhoneDeckSecureIdentity.loadOrCreate(at: identityFileURL) else { return nil }
+                return PhoneDeckServer(preferredPort: 0, secureIdentity: secureIdentity)
+            },
+            handTrackingFiles: PhoneDeckHandTrackingFiles(folderURL: scratchFolderURL.appendingPathComponent("tracker"), files: [trackerFile]) { _ in trackerBytes })
+        let host = RecordingPhoneDeckButtonHost()
+        plugin.attach(to: host)
+        defer { plugin.setEnabled(false) }
+        await waitUntil { plugin.listeningPort != nil }
+        let phoneKey = PhoneDeckKey.loadOrCreate(at: keyFileURL)
+        let phone = URLSession(configuration: .ephemeral, delegate: AcceptingTheDecksOwnCertificate(), delegateQueue: nil)
+        func post(_ address: String) async throws -> Int? {
+            var request = URLRequest(url: URL(string: address)!)
+            request.httpMethod = "POST"
+            return ((try await phone.data(for: request)).1 as? HTTPURLResponse)?.statusCode
+        }
+
+        // Off: no encrypted listener, no certificate, and a gesture is not known.
+        #expect(plugin.secureListeningPort == nil)
+        #expect(!FileManager.default.fileExists(atPath: identityFileURL.path))
+        #expect(try await post("http://127.0.0.1:\(plugin.listeningPort ?? 0)/api/gesture?k=\(phoneKey)&gesture=swipeLeft") == 404)
+
+        plugin.setHandGesturesOn(true)
+        await waitUntil { plugin.secureListeningPort != nil && plugin.handTrackerState == .ready }
+        let securePort = try #require(plugin.secureListeningPort)
+        #expect((try FileManager.default.attributesOfItem(atPath: identityFileURL.path)[.posixPermissions] as? Int) == 0o600)
+        #expect(plugin.addresses.allSatisfy { $0.hasPrefix("https://") && $0.hasSuffix(":\(securePort)") })
+
+        // The phone is told where the camera is allowed and that the tracker is there, and is served it.
+        let (streamBytes, _) = try await phone.bytes(from: URL(string: "https://127.0.0.1:\(securePort)/events?k=\(phoneKey)")!)
+        var streamLines = streamBytes.lines.makeAsyncIterator()
+        var handsObject: [String: Any]?
+        while handsObject == nil, let line = try await streamLines.next() {
+            guard line.hasPrefix("data: "), let snapshot = try JSONSerialization.jsonObject(with: Data(line.dropFirst(6).utf8)) as? [String: Any] else { continue }
+            handsObject = snapshot["hands"] as? [String: Any]
+        }
+        #expect(handsObject?["securePort"] as? Int == Int(securePort))
+        #expect(handsObject?["ready"] as? Bool == true)
+        let (servedTrackerBytes, trackerResponse) = try await phone.data(from: URL(string: "https://127.0.0.1:\(securePort)/hands/tracker.mjs")!)
+        #expect(servedTrackerBytes == trackerBytes)
+        #expect((trackerResponse as? HTTPURLResponse)?.value(forHTTPHeaderField: "Cache-Control")?.contains("immutable") == true)
+
+        #expect(try await post("https://127.0.0.1:\(securePort)/api/gesture?k=\(phoneKey)&gesture=swipeLeft") == 200)
+        #expect(host.keyCombinationsPosted.map(\.keyCode) == [124])
+        #expect(try await post("https://127.0.0.1:\(securePort)/api/gesture?k=wrong&gesture=swipeLeft") == 401)
+        #expect(try await post("https://127.0.0.1:\(securePort)/api/gesture?k=\(phoneKey)&gesture=wave") == 404)
+        plugin.handGestureBindings.setAction(withID: nil, for: .swipeAway)
+        #expect(try await post("https://127.0.0.1:\(securePort)/api/gesture?k=\(phoneKey)&gesture=swipeAway") == 200)
+        #expect(host.keyCombinationsPosted.count == 1)
+
+        plugin.setHandGesturesOn(false)
+        #expect(plugin.secureListeningPort == nil)
+        #expect(plugin.addresses.allSatisfy { $0.hasPrefix("http://") })
     }
 }

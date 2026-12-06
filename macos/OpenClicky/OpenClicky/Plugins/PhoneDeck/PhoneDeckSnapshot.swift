@@ -38,6 +38,16 @@ struct PhoneDeckAgentRow: Equatable {
     var isUnseen = false
 }
 
+/// What the phone needs to know to watch for hand gestures.
+struct PhoneDeckHandGesturesStatus: Equatable {
+    /// The hand tracker's files are on the Mac and can be served.
+    var trackerIsReady: Bool
+    /// The port of the encrypted listener, where the page can be given the camera.
+    var securePort: UInt16?
+    /// Why it is not ready, in words for the phone; empty when there is nothing to say.
+    var note: String
+}
+
 enum PhoneDeckSnapshot {
     /// The most rows sent; the phone shows as many as fit whole.
     static let mostRows = 8
@@ -117,9 +127,10 @@ enum PhoneDeckSnapshot {
     }
 
     static func json(rows: [PhoneDeckAgentRow], dictationState: PhoneDeckDictationState, dictationStateSince: Date,
-                     dictationNote: String, macIsLocked: Bool, now: Date, layout: PhoneDeckLayout = .standard) -> Data {
+                     dictationNote: String, macIsLocked: Bool, now: Date, layout: PhoneDeckLayout = .standard,
+                     handGestures: PhoneDeckHandGesturesStatus? = nil) -> Data {
         func milliseconds(_ date: Date) -> Int { Int((date.timeIntervalSince1970 * 1000).rounded()) }
-        let snapshot: [String: Any] = [
+        var snapshot: [String: Any] = [
             "now": milliseconds(now),
             "locked": macIsLocked,
             // A locked Mac says nothing about what is on it.
@@ -131,6 +142,12 @@ enum PhoneDeckSnapshot {
             "actions": PhoneDeckButtonAction.all.map { ["id": $0.id, "label": $0.label, "title": $0.title] },
             "dictation": ["state": dictationState.rawValue, "since": milliseconds(dictationStateSince), "note": dictationNote] as [String: Any],
         ]
+        // Present only while hand gestures are switched on; the phone shows nothing of them otherwise.
+        if let handGestures {
+            var handsObject: [String: Any] = ["ready": handGestures.trackerIsReady, "note": handGestures.note]
+            if let securePort = handGestures.securePort { handsObject["securePort"] = Int(securePort) }
+            snapshot["hands"] = handsObject
+        }
         return (try? JSONSerialization.data(withJSONObject: snapshot, options: [.sortedKeys])) ?? Data("{}".utf8)
     }
 

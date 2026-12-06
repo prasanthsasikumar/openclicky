@@ -17,6 +17,8 @@ final class PhoneDeckRouter {
         case stillWriting
     }
 
+    static let handTrackingPathPrefix = "/hands/"
+
     private(set) var key: String
     private(set) var pairing = PhoneDeckPairing()
 
@@ -33,11 +35,17 @@ final class PhoneDeckRouter {
     private let pressButton: (String) -> Bool
     /// Keeps the layout a phone arranged; false if the bytes are not a layout.
     private let saveLayout: (Data) -> Bool
+    /// Runs what the gesture with this name is set to do; false for a name that is no gesture,
+    /// or while hand gestures are switched off.
+    private let performHandGesture: (String) -> Bool
+    /// One of the hand tracker's files by name; nil while hand gestures are off or not ready.
+    private let handTrackingFile: (String) -> (bytes: Data, contentType: String)?
 
     init(key: String, pageBytes: Data, keepAwakeVideoBytes: Data, now: @escaping () -> Date, macIsLocked: @escaping () -> Bool,
          currentSnapshotJSON: @escaping () -> Data, pressDictationButton: @escaping () -> DictationButtonResult,
          goToAgent: @escaping (String) -> Bool = { _ in false }, pressButton: @escaping (String) -> Bool = { _ in false },
-         saveLayout: @escaping (Data) -> Bool = { _ in false }) {
+         saveLayout: @escaping (Data) -> Bool = { _ in false }, performHandGesture: @escaping (String) -> Bool = { _ in false },
+         handTrackingFile: @escaping (String) -> (bytes: Data, contentType: String)? = { _ in nil }) {
         self.key = key
         self.pageBytes = pageBytes
         self.keepAwakeVideoBytes = keepAwakeVideoBytes
@@ -48,6 +56,8 @@ final class PhoneDeckRouter {
         self.goToAgent = goToAgent
         self.pressButton = pressButton
         self.saveLayout = saveLayout
+        self.performHandGesture = performHandGesture
+        self.handTrackingFile = handTrackingFile
     }
 
     /// Shows a new pairing code, replacing any other.
@@ -106,6 +116,19 @@ final class PhoneDeckRouter {
             guard requestCarriesTheKey(request) else { return .problem(401, "bad key") }
             guard saveLayout(request.body) else { return .problem(400, "That layout could not be read") }
             return .json(200, [:])
+        case ("POST", "/api/gesture"):
+            // The phone saw a hand gesture. Only its name arrives; the camera's picture stays on the phone.
+            guard requestCarriesTheKey(request) else { return .problem(401, "bad key") }
+            guard !macIsLocked() else { return .problem(423, "The Mac is locked") }
+            guard let gestureName = request.queryItems["gesture"], performHandGesture(gestureName) else { return .problem(404, "No such gesture") }
+            return .json(200, [:])
+        case ("GET", let path) where path.hasPrefix(Self.handTrackingPathPrefix):
+            // The hand tracker itself: published code and a published model, so no key is asked.
+            guard let file = handTrackingFile(String(path.dropFirst(Self.handTrackingPathPrefix.count))) else { return .problem(404, "not found") }
+            var response = PhoneDeckHTTPResponse(statusCode: 200, contentType: file.contentType, body: file.bytes)
+            // 23 MB that never change under one name: the phone keeps them.
+            response.extraHeaders["Cache-Control"] = "public, max-age=31536000, immutable"
+            return response
         default:
             return .problem(404, "not found")
         }
