@@ -73,7 +73,7 @@ private final class OrbWindow: NSPanel {
 
 /// A hosting view that drags the window when the pill is dragged and reports a plain click on
 /// it; everything above the pill (the transcript box and its buttons) is SwiftUI's as usual.
-private final class OrbHostingView<Content: View>: NSHostingView<Content> {
+private final class OrbHostingView: NSHostingView<OrbRootView> {
     var onClick: (() -> Void)?
     var isDraggable: () -> Bool = { true }
     var onDragEnded: (() -> Void)?
