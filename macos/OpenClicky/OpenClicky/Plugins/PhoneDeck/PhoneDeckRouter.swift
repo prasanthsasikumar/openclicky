@@ -1,0 +1,102 @@
+//
+//  PhoneDeckRouter.swift
+//  OpenClicky
+//
+//  What the phone deck answers to each request: the page, the keep-awake video, pairing, the
+//  event stream and the dictation button. It knows who is allowed (the pairing code, then the
+//  key) and nothing about sockets, so every rule here is tested by handing it a request.
+//
+
+import Foundation
+
+@MainActor
+final class PhoneDeckRouter {
+    enum DictationButtonResult: Equatable {
+        case toggled
+        /// The last take is still being written; a tap now would start nothing.
+        case stillWriting
+    }
+
+    private(set) var key: String
+    private(set) var pairing = PhoneDeckPairing()
+
+    private let pageBytes: Data
+    private let keepAwakeVideoBytes: Data
+    private let now: () -> Date
+    private let macIsLocked: () -> Bool
+    private let currentSnapshotJSON: () -> Data
+    private let pressDictationButton: () -> DictationButtonResult
+
+    init(key: String, pageBytes: Data, keepAwakeVideoBytes: Data, now: @escaping () -> Date, macIsLocked: @escaping () -> Bool,
+         currentSnapshotJSON: @escaping () -> Data, pressDictationButton: @escaping () -> DictationButtonResult) {
+        self.key = key
+        self.pageBytes = pageBytes
+        self.keepAwakeVideoBytes = keepAwakeVideoBytes
+        self.now = now
+        self.macIsLocked = macIsLocked
+        self.currentSnapshotJSON = currentSnapshotJSON
+        self.pressDictationButton = pressDictationButton
+    }
+
+    /// Shows a new pairing code, replacing any other.
+    func startNewPairingCode() -> String {
+        pairing.startNewCode(now: now())
+    }
+
+    func pairingCodeStillShowing() -> String? {
+        pairing.codeStillShowing(now: now())
+    }
+
+    /// Every phone paired before must pair again.
+    func replaceKey(with newKey: String) {
+        key = newKey
+        pairing.clear()
+    }
+
+    func respond(to request: PhoneDeckHTTPRequest) -> PhoneDeckHTTPResponse {
+        switch (request.method, request.path) {
+        case ("GET", "/"), ("HEAD", "/"):
+            return PhoneDeckHTTPResponse(statusCode: 200, contentType: "text/html; charset=utf-8", body: pageBytes)
+        case ("GET", "/awake.mp4"):
+            return .file(keepAwakeVideoBytes, contentType: "video/mp4", rangeHeader: request.headers["range"])
+        case ("POST", "/api/pair"):
+            return pair(request)
+        case ("GET", "/events"):
+            guard requestCarriesTheKey(request) else { return .problem(401, "bad key") }
+            // The first event goes out with the headers, so the phone draws at once.
+            let firstBytes = Data("retry: 1500\n".utf8) + PhoneDeckSnapshot.serverSentEvent(currentSnapshotJSON())
+            return PhoneDeckHTTPResponse(statusCode: 200, contentType: "text/event-stream", body: firstBytes,
+                                         extraHeaders: ["X-Accel-Buffering": "no"], keepsConnectionOpen: true)
+        case ("HEAD", "/events"):
+            // The page asks this way whether its key is still good after its stream drops.
+            return requestCarriesTheKey(request) ? PhoneDeckHTTPResponse(statusCode: 200, contentType: "text/event-stream", body: Data()) : .problem(401, "bad key")
+        case ("POST", "/api/dictate"):
+            guard requestCarriesTheKey(request) else { return .problem(401, "bad key") }
+            guard !macIsLocked() else { return .problem(423, "The Mac is locked") }
+            switch pressDictationButton() {
+            case .toggled: return .json(200, [:])
+            case .stillWriting: return .problem(409, "Still writing the last take")
+            }
+        default:
+            return .problem(404, "not found")
+        }
+    }
+
+    private func requestCarriesTheKey(_ request: PhoneDeckHTTPRequest) -> Bool {
+        guard let candidateKey = request.queryItems["k"] else { return false }
+        return PhoneDeckKey.matches(candidateKey, key)
+    }
+
+    private func pair(_ request: PhoneDeckHTTPRequest) -> PhoneDeckHTTPResponse {
+        let typedCode = ((try? JSONSerialization.jsonObject(with: request.body)) as? [String: Any])?["code"] as? String ?? ""
+        switch pairing.redeem(code: typedCode, now: now()) {
+        case .accepted:
+            AppLog.append("phone deck: a phone was paired")
+            return .json(200, ["key": key])
+        case .wrongCode:
+            return .problem(403, "Wrong code")
+        case .noCodeIsActive:
+            return .problem(403, "No code is showing. On the Mac: Settings, Island, Phone deck, Show a pairing code.")
+        }
+    }
+}

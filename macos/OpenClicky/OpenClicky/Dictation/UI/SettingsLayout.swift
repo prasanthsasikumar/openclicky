@@ -68,6 +68,8 @@ enum SettingsLayout {
             "timer.focusMinutes", "timer.breakMinutes", "timer.longBreakMinutes",
             // The handheld plugin: one switch for the few who own a device, its page only once it is on.
             "handheld.enabled", "island.openHandheld",
+            // The phone deck plugin: one switch, and how to connect a phone only once it is on.
+            "phoneDeck.enabled", "phoneDeck.open", "phoneDeck.pairing", "phoneDeck.forget",
         ]),
         Group(page: .calendars, title: nil, itemIDs: ["calendar.calendars", "calendar.calendar.*"]),
         // The device first, with no header above it; which device is connected goes last.

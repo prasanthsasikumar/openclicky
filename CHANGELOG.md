@@ -15,6 +15,12 @@ release page shows each platform under its own heading once that platform's file
 (`scripts/update-release-page.sh`, run by the Windows and Linux release workflows), followed by a
 downloads table. Under a platform heading, don't start bullets with "Windows:" again.
 
+## Unreleased
+
+### Mac
+
+- **Your phone as a deck for OpenClicky.** Stand a phone on your desk and it shows a large button that starts and stops dictation, and one line for each coding agent you have running. Switch it on under Settings → Island → More → Phone deck, scan the code with the phone, and type the pairing code once. The phone has to be on the same Wi-Fi as the Mac. Off unless you turn it on.
+
 ## 0.15.2
 
 ### Mac

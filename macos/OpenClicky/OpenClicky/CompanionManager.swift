@@ -1513,6 +1513,8 @@ final class CompanionManager: ObservableObject {
         clipboardHistoryMonitor.start()
         // The handheld plugin listens for its device only when it is switched on (Plugins/Handheld).
         HandheldPlugin.shared.attach(to: self)
+        // The phone deck plugin serves its page only when it is switched on (Plugins/PhoneDeck).
+        PhoneDeckPlugin.shared.attach(to: self)
     }
 
     /// A shortcut from something other than the keyboard (a handheld's button, `Plugins/Handheld`).

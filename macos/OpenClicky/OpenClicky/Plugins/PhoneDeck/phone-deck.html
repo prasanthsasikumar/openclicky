@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0b0a09">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="OpenClicky">
+<title>OpenClicky deck</title>
+<style>
+  :root {
+    --bg: #0b0a09; --ink: #f4f1ea; --dim: #6f6a61; --accent: #f0452b; --ok: #39c27a;
+    --u: min(1vh, 0.5vw); /* one unit: sized for a phone lying on its side, capped for tall screens */
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; margin: 0; background: var(--bg); color: var(--ink); overflow: hidden;
+    font-family: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+    user-select: none; -webkit-user-select: none; touch-action: manipulation; overscroll-behavior: none; }
+  .screen { position: fixed; inset: 0; display: none;
+    padding: max(calc(var(--u) * 6), env(safe-area-inset-top)) max(calc(var(--u) * 7), env(safe-area-inset-right))
+             max(calc(var(--u) * 6), env(safe-area-inset-bottom)) max(calc(var(--u) * 7), env(safe-area-inset-left)); }
+  body[data-state="deck"] #deck, body[data-state="off"] #off, body[data-state="start"] #start, body[data-state="pair"] #pair { display: flex; }
+
+  /* ---- the deck: one line per agent, and the microphone */
+  #deck { flex-direction: row; align-items: stretch; gap: calc(var(--u) * 5); }
+  #board { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; }
+  #quiet { display: none; flex-direction: column; justify-content: center; }
+  #deck[data-empty="1"] #quiet { display: flex; } #deck[data-empty="1"] #agents { display: none; }
+  #clock { font-size: calc(var(--u) * 26); font-weight: 200; color: var(--dim); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; line-height: 1; white-space: nowrap; }
+  #clock small { font-size: 0.3em; font-weight: 500; letter-spacing: 0.04em; margin-left: 0.25em; }
+  #tally { margin-top: calc(var(--u) * 3); font-size: calc(var(--u) * 5.2); color: #3d3a35; }
+  #agents { min-height: 0; max-height: 100%; overflow: hidden; display: flex; flex-direction: column; gap: calc(var(--u) * 2); }
+  .agent { flex: none; display: grid; grid-template-columns: auto auto 1fr auto; column-gap: calc(var(--u) * 3.2); align-items: baseline;
+    padding: calc(var(--u) * 3) calc(var(--u) * 4.5); border-radius: calc(var(--u) * 4); background: #121110; }
+  .agent i { width: calc(var(--u) * 3.2); height: calc(var(--u) * 3.2); border-radius: 50%; background: #3d3a35; align-self: center; }
+  .agent b { font-size: calc(var(--u) * 7.2); font-weight: 650; color: #cfc9bd; white-space: nowrap; max-width: 30vw; overflow: hidden; text-overflow: ellipsis; }
+  .agent span { font-size: calc(var(--u) * 5.4); color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .agent em { font-style: normal; font-size: calc(var(--u) * 5.4); color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .agent[data-s="working"] i { background: var(--ink); animation: breathe 1.6s ease-in-out infinite; }
+  .agent[data-s="working"] b { color: var(--ink); }
+  .agent[data-s="done"] i { background: var(--ok); }
+  .agent[data-s="waiting"] { background: #2a120d; box-shadow: inset 0 0 0 calc(var(--u) * 0.5) var(--accent); }
+  .agent[data-s="waiting"] i { background: var(--accent); }
+  .agent[data-s="waiting"] b, .agent[data-s="waiting"] span { color: var(--ink); }
+  .agent[data-s="waiting"] em { color: var(--accent); }
+  @keyframes breathe { 50% { opacity: 0.25; } }
+
+  button { font: inherit; color: inherit; border: 0; background: none; padding: 0; }
+  #mic { flex: none; width: 27%; border-radius: calc(var(--u) * 7); border: calc(var(--u) * 0.5) solid #3a362f; background: #161412; color: var(--ink);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 3); padding: calc(var(--u) * 3); }
+  #mic svg { width: calc(var(--u) * 20); height: calc(var(--u) * 20); }
+  #micword { font-size: calc(var(--u) * 6.4); font-weight: 700; letter-spacing: 0.06em; }
+  #micnote { font-size: calc(var(--u) * 4.6); color: var(--dim); text-align: center; min-height: 1.2em; line-height: 1.2; font-variant-numeric: tabular-nums; }
+  #mic[data-d="listening"] { background: var(--accent); border-color: var(--accent); color: #fff; animation: listen 1.4s ease-in-out infinite; }
+  #mic[data-d="listening"] #micnote { color: #ffd9d1; }
+  #mic[data-d="finishing"] { opacity: 0.6; }
+  #mic[data-d="sending"] { opacity: 0.75; }
+  @keyframes listen { 50% { box-shadow: 0 0 0 calc(var(--u) * 2.2) rgba(240, 69, 43, 0.28); } }
+
+  /* ---- no link, the Mac locked, the first tap, pairing */
+  #off, #start, #pair { flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 4); text-align: center; }
+  #off { color: #3d3a35; font-size: calc(var(--u) * 7); }
+  #start b { font-size: calc(var(--u) * 11); } #start span { font-size: calc(var(--u) * 6); color: var(--dim); }
+  #pair label { font-size: calc(var(--u) * 6.5); color: var(--dim); }
+  #code { width: 9em; font: inherit; font-size: calc(var(--u) * 15); font-variant-numeric: tabular-nums; letter-spacing: 0.18em; text-align: center;
+    color: var(--ink); background: #161412; border: calc(var(--u) * 0.5) solid #3a362f; border-radius: calc(var(--u) * 4); padding: calc(var(--u) * 2.5); outline: none; }
+  #code:focus { border-color: var(--accent); }
+  #pairmsg { min-height: 1.3em; font-size: calc(var(--u) * 5.2); color: var(--accent); }
+
+  @media (orientation: portrait) {
+    :root { --u: 0.52vw; }
+    #deck { flex-direction: column; } #mic { width: 100%; height: 26%; flex-direction: row; } #mic svg { width: calc(var(--u) * 26); height: calc(var(--u) * 26); }
+    .agent b { max-width: 44vw; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style>
+</head>
+<body data-state="start">
+  <div class="screen" id="start"><b>OpenClicky deck</b><span>Tap once to start</span></div>
+
+  <div class="screen" id="pair">
+    <label for="code">Type the six-digit code from OpenClicky’s settings on the Mac</label>
+    <input id="code" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="······">
+    <div id="pairmsg"></div>
+  </div>
+
+  <div class="screen" id="deck">
+    <div id="board">
+      <div id="quiet"><div id="clock">--:--</div><div id="tally"></div></div>
+      <div id="agents"></div>
+    </div>
+    <button id="mic" data-d="idle" aria-label="Dictate">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>
+      <div id="micword">DICTATE</div><div id="micnote"></div>
+    </button>
+  </div>
+
+  <div class="screen" id="off"><div id="offmsg">No link to the Mac</div></div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const query = new URLSearchParams(location.search);
+  const demo = query.get('demo');
+  let key = localStorage.getItem('openclicky-deck-key') || '';
+  let started = false, linked = false, state = null, skew = 0;
+
+  // ---- which screen
+  function render() {
+    const body = document.body;
+    if (!key && !demo) { body.dataset.state = 'pair'; return; }
+    if (!started) { body.dataset.state = 'start'; return; }
+    if (!linked || !state) { $('offmsg').textContent = 'No link to the Mac'; body.dataset.state = 'off'; return; }
+    if (state.locked) { $('offmsg').textContent = 'The Mac is locked'; body.dataset.state = 'off'; return; }
+    body.dataset.state = 'deck';
+    drawBoard();
+  }
+
+  // ---- the board
+  const ago = (time) => {
+    const seconds = Math.max(0, Math.round((Date.now() - skew - time) / 1000));
+    return seconds < 60 ? 'now' : seconds < 3600 ? Math.floor(seconds / 60) + 'm' : Math.floor(seconds / 3600) + 'h ' + String(Math.floor(seconds % 3600 / 60)).padStart(2, '0') + 'm';
+  };
+  function drawBoard() {
+    const sessions = state.sessions || [];
+    // The clock is the empty screen: it shows only when no agent has anything to say.
+    $('deck').dataset.empty = sessions.length ? '0' : '1';
+    $('tally').textContent = 'No agents running';
+    drawClock(); drawMic();
+    if (!sessions.length) return;
+    const box = $('agents'); box.innerHTML = '';
+    for (const session of sessions) {
+      const row = document.createElement('div'); row.className = 'agent'; row.dataset.s = session.state;
+      const name = document.createElement('b'); name.textContent = session.project;
+      const line = document.createElement('span'); line.textContent = session.doing;
+      const when = document.createElement('em'); when.textContent = ago(session.since);
+      row.append(document.createElement('i'), name, line, when); box.append(row);
+    }
+    // Show only as many rows as fit whole.
+    while (box.children.length > 1 && box.scrollHeight > box.clientHeight + 1) box.lastChild.remove();
+    const hidden = sessions.length - box.children.length;
+    if (hidden > 0) { const last = box.lastChild.querySelector('em'); last.textContent = '+' + hidden + ' more · ' + last.textContent; }
+  }
+  function drawClock() {
+    const date = new Date();
+    $('clock').innerHTML = (date.getHours() % 12 || 12) + ':' + String(date.getMinutes()).padStart(2, '0') + '<small>' + (date.getHours() < 12 ? 'AM' : 'PM') + '</small>';
+  }
+
+  // ---- the microphone: one tap starts a dictation on the Mac, the next ends it
+  let micBusy = false, micProblem = '', micProblemAt = 0;
+  function drawMic() {
+    const dictation = (state && state.dictation) || { state: 'idle', since: 0, note: '' };
+    $('mic').dataset.d = micBusy ? 'sending' : dictation.state;
+    const seconds = Math.max(0, Math.round((Date.now() - skew - dictation.since) / 1000));
+    if (dictation.state === 'listening') { $('micword').textContent = 'LISTENING'; $('micnote').textContent = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0') + ' · tap to stop'; }
+    else if (dictation.state === 'finishing') { $('micword').textContent = 'WRITING'; $('micnote').textContent = ''; }
+    else { $('micword').textContent = 'DICTATE'; $('micnote').textContent = micProblem && Date.now() - micProblemAt < 8000 ? micProblem : ''; }
+  }
+  $('mic').addEventListener('click', async () => {
+    if (micBusy || !state || demo) return;
+    if (state.dictation && state.dictation.state === 'finishing') return;
+    micBusy = true; micProblem = ''; drawMic();
+    if (navigator.vibrate) navigator.vibrate(30);
+    try {
+      const response = await fetch('/api/dictate?k=' + encodeURIComponent(key), { method: 'POST' });
+      if (!response.ok) { micProblem = (await response.json().catch(() => ({}))).error || 'The Mac did not answer'; micProblemAt = Date.now(); }
+    } catch { micProblem = 'The Mac did not answer'; micProblemAt = Date.now(); }
+    micBusy = false; drawMic();
+  });
+  setInterval(() => { if (state && document.body.dataset.state === 'deck') drawBoard(); }, 1000);
+
+  // ---- pairing
+  $('code').addEventListener('input', async () => {
+    const code = $('code').value.replace(/\D/g, '');
+    $('code').value = code;
+    if (code.length !== 6) { $('pairmsg').textContent = ''; return; }
+    try {
+      const response = await fetch('/api/pair', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code }) });
+      const answer = await response.json();
+      if (!response.ok) { $('pairmsg').textContent = answer.error || 'That did not work'; $('code').value = ''; return; }
+      key = answer.key; localStorage.setItem('openclicky-deck-key', key);
+      $('code').blur(); render();
+    } catch { $('pairmsg').textContent = 'The Mac did not answer'; }
+  });
+
+  // ---- link to the Mac
+  let stream = null, refusals = 0;
+  function connect() {
+    if (!key || stream) return;
+    stream = new EventSource('/events?k=' + encodeURIComponent(key));
+    stream.onopen = () => { linked = true; refusals = 0; render(); };
+    stream.onmessage = (message) => { linked = true; state = JSON.parse(message.data); skew = Date.now() - (state.now || Date.now()); render(); };
+    stream.onerror = async () => {
+      linked = false; render();
+      // A key the Mac no longer accepts ("Forget all phones"): drop it and pair again.
+      try {
+        const response = await fetch('/events?k=' + encodeURIComponent(key), { method: 'HEAD' });
+        if (response.status === 401 && ++refusals >= 2) { stream.close(); stream = null; key = ''; localStorage.removeItem('openclicky-deck-key'); started = false; render(); }
+      } catch { /* the Mac is away; the stream keeps retrying */ }
+    };
+  }
+
+  // ---- the first tap: full screen where the browser allows it, and the screen kept on
+  let wakeLock = null, keepAwakeVideo = null;
+  async function keepAwake() {
+    try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch { /* plain http: the browser withholds it */ }
+    if (wakeLock && !wakeLock.released) return;
+    // A silent video that keeps playing holds the screen on where the wake lock is refused.
+    if (!keepAwakeVideo) {
+      keepAwakeVideo = document.createElement('video');
+      keepAwakeVideo.src = '/awake.mp4'; keepAwakeVideo.loop = true;
+      keepAwakeVideo.setAttribute('playsinline', ''); keepAwakeVideo.setAttribute('title', 'OpenClicky deck');
+      keepAwakeVideo.style.cssText = 'position:fixed;left:0;bottom:0;width:2px;height:2px;opacity:0.01;pointer-events:none';
+      document.body.appendChild(keepAwakeVideo);
+    }
+    keepAwakeVideo.play().catch(() => {});
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && started) keepAwake(); });
+  $('start').addEventListener('click', async () => {
+    started = true;
+    try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); } catch { /* an iPhone tab cannot; Add to Home Screen can */ }
+    try { await screen.orientation.lock('landscape'); } catch { /* fine */ }
+    keepAwake(); connect(); render();
+  });
+
+  // ?demo=board|listening|quiet draws a canned screen with no Mac attached, for looking at the layout.
+  if (demo) {
+    const minutesAgo = (minutes) => Date.now() - minutes * 60e3;
+    started = true; linked = true;
+    state = { locked: false, now: Date.now(),
+      sessions: demo === 'quiet' ? [] : [
+        { id: 'a', project: 'openclicky', state: demo === 'listening' ? 'waiting' : 'working', doing: demo === 'listening' ? 'may need you' : 'editing AnswerVoiceSession.swift', since: minutesAgo(4) },
+        { id: 'b', project: 'flowsxr-hq', state: 'working', doing: 'running: npm test', since: minutesAgo(0.3) },
+        { id: 'c', project: 'Determ', state: 'working', doing: 'browsing', since: minutesAgo(1) },
+        { id: 'd', project: 'AISEE-BIN', state: 'done', doing: 'done', since: minutesAgo(8) },
+        { id: 'e', project: 'clicky-deck', state: 'done', doing: 'done', since: minutesAgo(9) },
+      ],
+      dictation: { state: demo === 'listening' ? 'listening' : 'idle', since: Date.now() - 12e3, note: '' } };
+  }
+  render();
+})();
+</script>
+</body>
+</html>

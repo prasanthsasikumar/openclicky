@@ -81,7 +81,7 @@ struct SettingsCatalog {
         dictationItems() + keyboardItems() + orbItems()
             + clickyItems() + voiceItems()
             + islandAppearanceItems() + islandPluginItems() + calendarSettingsItems() + weatherSettingsItems()
-            + clipboardSettingsItems() + notesSettingsItems() + timerSettingsItems() + handheldSettingsItems()
+            + clipboardSettingsItems() + notesSettingsItems() + timerSettingsItems() + handheldSettingsItems() + phoneDeckSettingsItems()
             + accountItems() + keysItems() + privacyItems() + generalItems() + aboutItems()
             + navigationItems()
     }
