@@ -122,6 +122,12 @@ final class PhoneDeckRouter {
             guard !macIsLocked() else { return .problem(423, "The Mac is locked") }
             guard let gestureName = request.queryItems["gesture"], performHandGesture(gestureName) else { return .problem(404, "No such gesture") }
             return .json(200, [:])
+        case ("POST", "/api/hands-problem"):
+            // Why hand tracking did not start on a phone, for the Mac's log: a phone has no console to read.
+            guard requestCarriesTheKey(request) else { return .problem(401, "bad key") }
+            let problemText = (request.queryItems["text"] ?? "").filter { !$0.isNewline }.prefix(300)
+            AppLog.append("phone deck: hand tracking did not start on a phone (\(problemText))")
+            return .json(200, [:])
         case ("GET", let path) where path.hasPrefix(Self.handTrackingPathPrefix):
             // The hand tracker itself: published code and a published model, so no key is asked.
             guard let file = handTrackingFile(String(path.dropFirst(Self.handTrackingPathPrefix.count))) else { return .problem(404, "not found") }

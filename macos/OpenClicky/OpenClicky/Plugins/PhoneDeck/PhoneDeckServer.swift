@@ -19,6 +19,8 @@ import Security
 final class PhoneDeckServer {
     /// A browser that connects and then says nothing is dropped after this long.
     static let secondsAllowedToSendARequest: TimeInterval = 10
+    /// A phone that has not finished reading a response after this long is dropped.
+    static let secondsAllowedToReadAResponse: TimeInterval = 120
     /// More open event streams than this and the oldest is closed: a phone that reloads leaves
     /// its old stream behind until the socket notices.
     static let mostEventStreams = 6
@@ -222,9 +224,26 @@ final class PhoneDeckServer {
             onEventStreamCountChanged?(eventStreamConnections.count)
             return
         }
-        connection.send(content: response.serialized(includesBody: request?.method != "HEAD"), completion: .contentProcessed { _ in
-            connection.cancel()
+        // The response is marked as the last thing this side will say, and the connection is then
+        // left for the phone to close once it has read it all. Closing it here as soon as the
+        // bytes were handed over cut a large file short for a phone reading slowly over Wi-Fi
+        // (the hand tracker's 15 MB, 2026-12-06).
+        connection.send(content: response.serialized(includesBody: request?.method != "HEAD"), contentContext: .finalMessage, isComplete: true,
+                        completion: .contentProcessed { [weak self] sendError in
+            MainActor.assumeIsolated {
+                if sendError != nil { connection.cancel() } else { self?.closeOnceThePhoneHasReadEverything(connection) }
+            }
         })
+    }
+
+    /// Waits for the phone to close its side, and gives up on one that never does.
+    private func closeOnceThePhoneHasReadEverything(_ connection: NWConnection) {
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 1024) { _, _, _, _ in
+            // Anything at all ends it: the phone closed, the connection failed, or it sent more
+            // on a connection it was told is finished.
+            connection.cancel()
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.secondsAllowedToReadAResponse) { connection.cancel() }
     }
 
     private func closeEventStream(_ connection: NWConnection) {
