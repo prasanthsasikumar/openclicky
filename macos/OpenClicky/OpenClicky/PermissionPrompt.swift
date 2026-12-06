@@ -198,7 +198,8 @@ final class PermissionPromptController: ObservableObject {
 
     func start(notchHUDManager: NotchHUDManager) {
         self.notchHUDManager = notchHUDManager
-        setPrompt(currentPrompt)
+        notchHUDManager.setPermissionPrompt(currentPrompt)
+        syncDragHelper(for: currentPrompt)
     }
 
     func stop() {
@@ -257,8 +258,13 @@ final class PermissionPromptController: ObservableObject {
     // MARK: Private
 
     private func setPrompt(_ prompt: PermissionPrompt?) {
+        guard currentPrompt != prompt else { return }
         currentPrompt = prompt
         notchHUDManager?.setPermissionPrompt(prompt)
+        syncDragHelper(for: prompt)
+    }
+
+    private func syncDragHelper(for prompt: PermissionPrompt?) {
         // Both lists accept the app dragged in when macOS has not put it there itself.
         if (prompt?.step == .accessibility || prompt?.step == .screenRecording) && prompt?.stage == .waiting {
             dragHelper?.showAccessibilityDragHelper()

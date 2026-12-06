@@ -71,10 +71,21 @@ class WindowPositionManager {
     /// Returns true if Screen Recording permission is granted.
     static func hasScreenRecordingPermission() -> Bool {
         let hasScreenRecordingPermissionNow = CGPreflightScreenCaptureAccess()
-        if hasScreenRecordingPermissionNow {
-            UserDefaults.standard.set(true, forKey: hasPreviouslyConfirmedScreenRecordingPermissionUserDefaultsKey)
-        }
+        recordConfirmedScreenRecordingPermissionIfNeeded(hasPermissionNow: hasScreenRecordingPermissionNow)
         return hasScreenRecordingPermissionNow
+    }
+
+    /// Writes the cached Screen Recording flag only on a transition to `true` so periodic
+    /// permission polling does not emit redundant `UserDefaults.didChangeNotification` bursts.
+    static func recordConfirmedScreenRecordingPermissionIfNeeded(
+        hasPermissionNow: Bool,
+        defaults: UserDefaults = .standard
+    ) {
+        guard hasPermissionNow,
+              !defaults.bool(forKey: hasPreviouslyConfirmedScreenRecordingPermissionUserDefaultsKey) else {
+            return
+        }
+        defaults.set(true, forKey: hasPreviouslyConfirmedScreenRecordingPermissionUserDefaultsKey)
     }
 
     /// Returns true when the app should proceed with session launch without showing

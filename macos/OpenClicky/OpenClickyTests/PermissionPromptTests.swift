@@ -21,7 +21,11 @@ struct PermissionPromptTests {
         var requestedSteps: [PermissionStep] = []
         var didResetAccessibilityTrust = false
         var isDragHelperShown = false
-        func showAccessibilityDragHelper() { isDragHelperShown = true }
+        var showDragHelperCallCount = 0
+        func showAccessibilityDragHelper() {
+            isDragHelperShown = true
+            showDragHelperCallCount += 1
+        }
         func hideAccessibilityDragHelper() { isDragHelperShown = false }
     }
 
@@ -176,6 +180,19 @@ struct PermissionPromptTests {
         controller.update(with: PermissionStatus(microphone: true, accessibility: true))
         controller.grant()
         #expect(spy.isDragHelperShown, "screen recording's list takes the drag too")
+    }
+
+    @Test func repeatedPollsWithUnchangedStatusDoNotReshowTheDragHelper() {
+        let spy = Spy()
+        let controller = makeController(spy)
+
+        controller.update(with: PermissionStatus())
+        controller.grant()
+        #expect(spy.showDragHelperCallCount == 1)
+
+        controller.update(with: PermissionStatus())
+        controller.update(with: PermissionStatus())
+        #expect(spy.showDragHelperCallCount == 1)
     }
 
     /// The escape hatch for a stale TCC row: the list shows OpenClicky switched on, but the
