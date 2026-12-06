@@ -14,26 +14,27 @@ extension SettingsCatalog {
         [
             SettingsItem(
                 id: "about.app",
-                title: "OpenClicky", detail: "Version \(AppVersion.shortVersion) (\(AppVersion.buildNumber)) · Open source, MIT",
-                keywords: ["version", "about", "build", "mit", "license", "update", "updates", "sparkle", "check now"],
+                title: "OpenClicky", detail: L.f("Version {0} ({1}) · Open source, MIT", AppVersion.shortVersion, AppVersion.buildNumber),
+                keywords: ["version", "about", "build", "mit", "license", "update", "updates", "sparkle", "check now",
+                           "版本", "关于", "构建", "许可证", "更新", "立即检查"],
                 view: AnyView(AboutAppRow())),
             SettingsItem(
                 id: "about.source",
-                title: "Source code", detail: "Issues and pull requests welcome.",
-                keywords: ["github", "source", "license", "mit", "code"],
-                view: AnyView(SettingsRow(title: "Source code", detail: "Issues and pull requests welcome.") {
-                    Button("GitHub ↗") { openExternalLink("https://github.com/prasanthsasikumar/openclicky") }
+                title: L.t("Source code"), detail: L.t("Issues and pull requests welcome."),
+                keywords: ["github", "source", "license", "mit", "code", "源码", "源代码", "许可证"],
+                view: AnyView(SettingsRow(title: L.t("Source code"), detail: L.t("Issues and pull requests welcome.")) {
+                    Button(L.t("GitHub ↗")) { openExternalLink("https://github.com/prasanthsasikumar/openclicky") }
                         .pointerCursor()
                 })),
             SettingsItem(
                 id: "about.reportBug",
-                title: "Report a bug", detail: "Attach the log. It lists what each take did, not what you said.",
-                keywords: ["bug", "log", "issue", "problem", "feedback", "app.log"],
-                view: AnyView(SettingsRow(title: "Report a bug", detail: "Attach the log. It lists what each take did, not what you said.") {
+                title: L.t("Report a bug"), detail: L.t("Attach the log. It lists what each take did, not what you said."),
+                keywords: ["bug", "log", "issue", "problem", "feedback", "app.log", "问题", "日志", "反馈"],
+                view: AnyView(SettingsRow(title: L.t("Report a bug"), detail: L.t("Attach the log. It lists what each take did, not what you said.")) {
                     HStack(spacing: 8) {
-                        Button("Show Log") { NSWorkspace.shared.activateFileViewerSelecting([AppLog.fileURL]) }
+                        Button(L.t("Show Log")) { NSWorkspace.shared.activateFileViewerSelecting([AppLog.fileURL]) }
                             .pointerCursor()
-                        Button("Open Issues ↗") { openExternalLink("https://github.com/prasanthsasikumar/openclicky/issues") }
+                        Button(L.t("Open Issues ↗")) { openExternalLink("https://github.com/prasanthsasikumar/openclicky/issues") }
                             .pointerCursor()
                     }
                 })),
@@ -55,12 +56,12 @@ private struct AboutAppRow: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text("OpenClicky").font(.system(size: 15, weight: .semibold))
-                Text("Version \(AppVersion.shortVersion) (\(AppVersion.buildNumber)) · Open source, MIT")
+                Text(L.f("Version {0} ({1}) · Open source, MIT", AppVersion.shortVersion, AppVersion.buildNumber))
                     .font(.system(size: 12)).foregroundStyle(.secondary)
                     .textSelection(.enabled)
             }
             Spacer()
-            Button("Check Now") { updater.checkNow() }
+            Button(L.t("Check Now")) { updater.checkNow() }
                 .disabled(!updater.isConfigured)
                 .pointerCursor(isEnabled: updater.isConfigured)
         }
@@ -73,8 +74,8 @@ struct AutomaticUpdatesRow: View {
     @State private var checksDaily = AppUpdater.shared.automaticallyChecks
 
     var body: some View {
-        SettingsRow(title: "Check for updates daily",
-                    detail: updater.isConfigured ? updater.lastCheckDescription.prefix(1).uppercased() + updater.lastCheckDescription.dropFirst() + "." : "This build has no update feed (a development build).") {
+        SettingsRow(title: L.t("Check for updates daily"),
+                    detail: updater.isConfigured ? updater.lastCheckSentence : L.t("This build has no update feed (a development build).")) {
             SettingsSwitch(isOn: Binding(get: { checksDaily }, set: { isOn in
                 updater.automaticallyChecks = isOn
                 checksDaily = updater.automaticallyChecks

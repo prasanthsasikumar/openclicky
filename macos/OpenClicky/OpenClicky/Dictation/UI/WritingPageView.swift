@@ -73,8 +73,8 @@ struct WritingPageView: View {
     /// A name the engines get wrong, from where the person is.
     private var dictionaryExample: String {
         settings.region.offersIndianOptions
-            ? "You say “aditya shatriya”, OpenClicky writes Aaditya Kshatriya."
-            : "You say “shivon”, OpenClicky writes Siobhán."
+            ? L.t("You say “aditya shatriya”, OpenClicky writes Aaditya Kshatriya.")
+            : L.t("You say “shivon”, OpenClicky writes Siobhán.")
     }
 
     private var sortedTerms: [DictionaryTerm] {
@@ -84,7 +84,7 @@ struct WritingPageView: View {
     private var dictionarySection: some View {
         Section {
             if sortedTerms.isEmpty {
-                Text("Nothing here yet. Teach OpenClicky its first term.")
+                Text(L.t("Nothing here yet. Teach OpenClicky its first term."))
                     .font(SettingsLook.rowTitle).foregroundStyle(.secondary)
             }
             ForEach(sortedTerms) { term in
@@ -95,21 +95,22 @@ struct WritingPageView: View {
                         onDelete: { deleteTerm(term) })
                 }
                 .contextMenu {
-                    Button("Edit…") { editedTerm = term }
-                    Button("Delete", role: .destructive) { deleteTerm(term) }
+                    Button(L.t("Edit…")) { editedTerm = term }
+                    Button(L.t("Delete"), role: .destructive) { deleteTerm(term) }
                 }
             }
-            WritingAddRow(title: "Add a Term…") { isAddingTerm = true }
+            WritingAddRow(title: L.t("Add a Term…")) { isAddingTerm = true }
         } header: {
-            WritingSectionHeader(title: "Dictionary", count: spaceStore.space.dictionary.count, unit: "term")
+            WritingSectionHeader(title: L.t("Dictionary"), count: spaceStore.space.dictionary.count,
+                                 unitSingular: L.t("term"), unitPlural: L.t("terms"))
         } footer: {
-            SettingsFootnote(text: "Names and terms written exactly as you expect. \(dictionaryExample) The written form is always matched too, in any casing.")
+            SettingsFootnote(text: L.f("Names and terms written exactly as you expect. {0} The written form is always matched too, in any casing.", dictionaryExample))
         }
     }
 
     private func heardAsDetail(for term: DictionaryTerm) -> String {
         if term.heardAs.isEmpty { return "" }
-        return "Heard as " + term.heardAs.map { "“\($0)”" }.joined(separator: ", ")
+        return L.f("Heard as {0}", term.heardAs.map { "“\($0)”" }.joined(separator: ", "))
     }
 
     private func deleteTerm(_ term: DictionaryTerm) {
@@ -125,7 +126,7 @@ struct WritingPageView: View {
     private var snippetsSection: some View {
         Section {
             if sortedSnippets.isEmpty {
-                Text("Nothing here yet. Teach OpenClicky its first snippet.")
+                Text(L.t("Nothing here yet. Teach OpenClicky its first snippet."))
                     .font(SettingsLook.rowTitle).foregroundStyle(.secondary)
             }
             ForEach(sortedSnippets) { snippet in
@@ -144,15 +145,16 @@ struct WritingPageView: View {
                 }
                 .padding(.vertical, SettingsLook.Metric.rowVertical)
                 .contextMenu {
-                    Button("Edit…") { editedSnippet = snippet }
-                    Button("Delete", role: .destructive) { deleteSnippet(snippet) }
+                    Button(L.t("Edit…")) { editedSnippet = snippet }
+                    Button(L.t("Delete"), role: .destructive) { deleteSnippet(snippet) }
                 }
             }
-            WritingAddRow(title: "Add a Snippet…") { isAddingSnippet = true }
+            WritingAddRow(title: L.t("Add a Snippet…")) { isAddingSnippet = true }
         } header: {
-            WritingSectionHeader(title: "Snippets", count: spaceStore.space.shortcuts.count, unit: "snippet")
+            WritingSectionHeader(title: L.t("Snippets"), count: spaceStore.space.shortcuts.count,
+                                 unitSingular: L.t("snippet"), unitPlural: L.t("snippets"))
         } footer: {
-            SettingsFootnote(text: "Say the trigger on its own and the saved text is written instead: a sign-off, an address, anything you type a hundred times. A snippet expands only on its exact trigger; a dictionary term is replaced inside a longer sentence.")
+            SettingsFootnote(text: L.t("Say the trigger on its own and the saved text is written instead: a sign-off, an address, anything you type a hundred times. A snippet expands only on its exact trigger; a dictionary term is replaced inside a longer sentence."))
         }
     }
 
@@ -183,9 +185,10 @@ struct WritingPageView: View {
                     onEdit: { editedStyle = style })
             }
         } header: {
-            WritingSectionHeader(title: "Styles", count: spaceStore.space.styles.count, unit: "style")
+            WritingSectionHeader(title: L.t("Styles"), count: spaceStore.space.styles.count,
+                                 unitSingular: L.t("style"), unitPlural: L.t("styles"))
         } footer: {
-            SettingsFootnote(text: "How you sound, app by app. Each app is written in one style, and the model reads that style’s rules when it cleans up. New apps start in “\(fallbackStyle.name)”.")
+            SettingsFootnote(text: L.f("How you sound, app by app. Each app is written in one style, and the model reads that style’s rules when it cleans up. New apps start in “{0}”.", fallbackStyle.name))
         }
     }
 
@@ -194,9 +197,11 @@ struct WritingPageView: View {
     private var cleanUpStatusRow: some View {
         let isOn = DictationCleanUpRow.cleanUpSwitchShowsOn(settings: settings)
         return SettingsRow(
-            title: isOn ? "AI clean-up is on" : "AI clean-up is off",
-            detail: isOn ? "It reads the rules of the app’s style below." : "Styles’ rules are read only while clean-up is on.") {
-            Button("Language and Clean-up…") { companionManager.showSettings(.dictation) }
+            title: isOn ? L.t("AI clean-up is on") : L.t("AI clean-up is off"),
+            detail: isOn
+                ? L.t("It reads the rules of the app’s style below.")
+                : L.t("Styles’ rules are read only while clean-up is on.")) {
+            Button(L.t("Language and Clean-up…")) { companionManager.showSettings(.dictation) }
                 .pointerCursor()
         }
     }
@@ -243,12 +248,14 @@ struct WritingPageView: View {
 private struct WritingSectionHeader: View {
     let title: String
     let count: Int
-    let unit: String
+    /// "term" / "terms": English pluralises, Simplified Chinese does not.
+    let unitSingular: String
+    let unitPlural: String
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(title)
-            Text(count == 1 ? "1 \(unit)" : "\(count) \(unit)s")
+            Text(L.f("{0} {1}", count, count == 1 ? unitSingular : unitPlural))
                 .font(SettingsLook.caption).fontWeight(.regular).foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .combine)
@@ -263,19 +270,19 @@ private struct WritingRowActions: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Button("Edit…", action: onEdit)
+            Button(L.t("Edit…"), action: onEdit)
                 .controlSize(.small)
                 .pointerCursor()
-                .accessibilityLabel("Edit \(itemName)")
+                .accessibilityLabel(L.f("Edit {0}", itemName))
             Button(action: onDelete) {
                 Image(systemName: "trash")
             }
             .buttonStyle(.borderless)
             .controlSize(.small)
             .foregroundStyle(.secondary)
-            .help("Delete")
+            .help(L.t("Delete"))
             .pointerCursor()
-            .accessibilityLabel("Delete \(itemName)")
+            .accessibilityLabel(L.f("Delete {0}", itemName))
         }
     }
 }
@@ -346,8 +353,8 @@ private struct WritingStyleRow: View {
             // The whole label opens the row, not only the chevron, as the old card did.
             .onTapGesture { withAnimation(Motion.swap) { isExpanded.toggle() } }
             .pointerCursor()
-            .accessibilityLabel("\(style.name), \(style.tagline)")
-            .accessibilityHint(isExpanded ? "Collapse" : "Show its rules and apps")
+            .accessibilityLabel(L.f("{0}, {1}", style.name, style.tagline))
+            .accessibilityHint(isExpanded ? L.t("Collapse") : L.t("Show its rules and apps"))
         }
         .onAppear { rulesDraft = style.rules }
         .onChange(of: style.rules) { _, newRules in rulesDraft = newRules }
@@ -358,14 +365,18 @@ private struct WritingStyleRow: View {
 
     /// "Slack, Teams, Discord +1", or what the style does when it names no app on this Mac.
     private var appSummary: String {
-        if apps.isEmpty { return style.appBundleIDs.isEmpty ? "Writes wherever no style claims the app" : "None of its apps are on this Mac" }
+        if apps.isEmpty {
+            return style.appBundleIDs.isEmpty
+                ? L.t("Writes wherever no style claims the app")
+                : L.t("None of its apps are on this Mac")
+        }
         let names = apps.prefix(3).map(\.name).joined(separator: ", ")
         return apps.count > 3 ? "\(names) +\(apps.count - 3)" : names
     }
 
     private var rulesEditor: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Rules the model reads").font(SettingsLook.caption).foregroundStyle(.secondary)
+            Text(L.t("Rules the model reads")).font(SettingsLook.caption).foregroundStyle(.secondary)
             TextEditor(text: $rulesDraft)
                 .font(SettingsLook.rowTitle)
                 .scrollContentBackground(.hidden)
@@ -373,18 +384,18 @@ private struct WritingStyleRow: View {
                 .frame(height: 96)
                 .background(RoundedRectangle(cornerRadius: SettingsLook.Metric.controlRadius, style: .continuous).fill(Color(nsColor: .textBackgroundColor)))
                 .overlay(RoundedRectangle(cornerRadius: SettingsLook.Metric.controlRadius, style: .continuous).strokeBorder(SettingsLook.hairline))
-                .accessibilityLabel("Rules the model reads")
+                .accessibilityLabel(L.t("Rules the model reads"))
             HStack(spacing: 8) {
-                Button("Name, Clean-up and Apps…", action: onEdit)
+                Button(L.t("Name, Clean-up and Apps…"), action: onEdit)
                     .controlSize(.small)
-                    .help("Rename the style, its local clean-up switches and its apps")
+                    .help(L.t("Rename the style, its local clean-up switches and its apps"))
                     .pointerCursor()
                 Spacer()
                 if rulesDraft != style.rules {
-                    Button("Revert") { rulesDraft = style.rules }
+                    Button(L.t("Revert")) { rulesDraft = style.rules }
                         .controlSize(.small)
                         .pointerCursor()
-                    Button("Save Rules") { onSaveRules(rulesDraft) }
+                    Button(L.t("Save Rules")) { onSaveRules(rulesDraft) }
                         .controlSize(.small)
                         .buttonStyle(.borderedProminent)
                         .tint(SettingsLook.accent)
@@ -396,10 +407,12 @@ private struct WritingStyleRow: View {
 
     private var appsList: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Apps in this style").font(SettingsLook.caption).foregroundStyle(.secondary)
+            Text(L.t("Apps in this style")).font(SettingsLook.caption).foregroundStyle(.secondary)
             VStack(spacing: 0) {
                 if apps.isEmpty {
-                    Text(style.appBundleIDs.isEmpty ? "Every app no other style claims." : "None of its apps are on this Mac.")
+                    Text(style.appBundleIDs.isEmpty
+                         ? L.t("Every app no other style claims.")
+                         : L.t("None of its apps are on this Mac."))
                         .font(SettingsLook.caption).foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
                 }
@@ -410,23 +423,23 @@ private struct WritingStyleRow: View {
                         Text(app.name).font(SettingsLook.rowTitle).lineLimit(1)
                         Spacer(minLength: 4)
                         if app.takeCount > 0 {
-                            Text(app.takeCount == 1 ? "1 take" : "\(app.takeCount) takes")
+                            Text(app.takeCount == 1 ? L.t("1 take") : L.f("{0} takes", app.takeCount))
                                 .font(SettingsLook.caption).foregroundStyle(.secondary)
                         }
-                        Menu("Move to") {
+                        Menu(L.t("Move to")) {
                             ForEach(allStyles.filter { $0.id != style.id }) { otherStyle in
                                 Button(otherStyle.name.capitalizedFirstLetter) { onMoveApp(app.bundleID, otherStyle.id) }
                             }
                         }
                         .menuStyle(.borderlessButton).controlSize(.small).fixedSize()
                         .pointerCursor()
-                        .help("Write \(app.name) in another style")
+                        .help(L.f("Write {0} in another style", app.name))
                     }
                     .frame(minHeight: 28)
                 }
             }
             Button(action: { isPickingApp = true }) {
-                Label("Add an App…", systemImage: "plus")
+                Label(L.t("Add an App…"), systemImage: "plus")
             }
             .controlSize(.small)
             .pointerCursor()
@@ -446,7 +459,7 @@ private struct WritingSheetButtons: View {
     var body: some View {
         HStack {
             Spacer()
-            Button("Cancel", action: onCancel)
+            Button(L.t("Cancel"), action: onCancel)
                 .keyboardShortcut(.cancelAction)
                 .pointerCursor()
             Button(confirmTitle, action: onConfirm)
@@ -480,17 +493,17 @@ private struct WritingTermEditorSheet: View {
         VStack(spacing: 0) {
             Form {
                 Section {
-                    TextField("OpenClicky writes", text: $writtenForm, prompt: Text("Aaditya Kshatriya"))
-                    TextField("You say", text: $heardAsText, prompt: Text("aditya shatriya, aditya"))
+                    TextField(L.t("OpenClicky writes"), text: $writtenForm, prompt: Text("Aaditya Kshatriya"))
+                    TextField(L.t("You say"), text: $heardAsText, prompt: Text("aditya shatriya, aditya"))
                 } header: {
-                    Text(term == nil ? "Teach OpenClicky a term" : "Edit term")
+                    Text(term == nil ? L.t("Teach OpenClicky a term") : L.t("Edit term"))
                 } footer: {
-                    SettingsFootnote(text: "“You say” is optional; separate several with commas. The written form is always matched too, in any casing.")
+                    SettingsFootnote(text: L.t("“You say” is optional; separate several with commas. The written form is always matched too, in any casing."))
                 }
             }
             .formStyle(.grouped)
             WritingSheetButtons(
-                confirmTitle: "Save",
+                confirmTitle: L.t("Save"),
                 isConfirmDisabled: trimmedWrittenForm.isEmpty,
                 onCancel: { dismiss() },
                 onConfirm: {
@@ -537,13 +550,13 @@ private struct WritingSnippetEditorSheet: View {
         VStack(spacing: 0) {
             Form {
                 Section {
-                    TextField("You say", text: $trigger, prompt: Text("my sign-off"))
+                    TextField(L.t("You say"), text: $trigger, prompt: Text("my sign-off"))
                     if triggerIsInUse {
-                        Text("That spoken phrase is already in use.")
+                        Text(L.t("That spoken phrase is already in use."))
                             .font(SettingsLook.caption).foregroundStyle(SettingsLook.danger)
                     }
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("OpenClicky writes").font(SettingsLook.rowTitle)
+                        Text(L.t("OpenClicky writes")).font(SettingsLook.rowTitle)
                         TextEditor(text: $replacement)
                             .font(SettingsLook.rowTitle)
                             .scrollContentBackground(.hidden)
@@ -551,17 +564,17 @@ private struct WritingSnippetEditorSheet: View {
                             .frame(height: 120)
                             .background(RoundedRectangle(cornerRadius: SettingsLook.Metric.controlRadius, style: .continuous).fill(Color(nsColor: .textBackgroundColor)))
                             .overlay(RoundedRectangle(cornerRadius: SettingsLook.Metric.controlRadius, style: .continuous).strokeBorder(SettingsLook.hairline))
-                            .accessibilityLabel("OpenClicky writes")
+                            .accessibilityLabel(L.t("OpenClicky writes"))
                     }
                 } header: {
-                    Text(snippet == nil ? "Teach OpenClicky a snippet" : "Edit snippet")
+                    Text(snippet == nil ? L.t("Teach OpenClicky a snippet") : L.t("Edit snippet"))
                 } footer: {
-                    SettingsFootnote(text: "The saved text is written only when the whole take is the trigger.")
+                    SettingsFootnote(text: L.t("The saved text is written only when the whole take is the trigger."))
                 }
             }
             .formStyle(.grouped)
             WritingSheetButtons(
-                confirmTitle: "Save",
+                confirmTitle: L.t("Save"),
                 isConfirmDisabled: isSaveDisabled,
                 onCancel: { dismiss() },
                 onConfirm: {
@@ -591,34 +604,34 @@ private struct WritingStyleEditorSheet: View {
         VStack(spacing: 0) {
             Form {
                 Section {
-                    TextField("Name", text: $draft.name)
-                    TextField("Tagline", text: $draft.tagline)
+                    TextField(L.t("Name"), text: $draft.name)
+                    TextField(L.t("Tagline"), text: $draft.tagline)
                 }
                 Section {
                     TextEditor(text: $draft.rules)
                         .font(SettingsLook.rowTitle)
                         .scrollContentBackground(.hidden)
                         .frame(height: 90)
-                        .accessibilityLabel("How this style writes")
+                        .accessibilityLabel(L.t("How this style writes"))
                 } header: {
-                    Text("How this style writes")
+                    Text(L.t("How this style writes"))
                 } footer: {
-                    SettingsFootnote(text: "The model reads this when it cleans up a take in one of these apps.")
+                    SettingsFootnote(text: L.t("The model reads this when it cleans up a take in one of these apps."))
                 }
                 Section {
-                    SettingsRow(title: "Sentence case", detail: "Capital letters and full stops.") {
+                    SettingsRow(title: L.t("Sentence case"), detail: L.t("Capital letters and full stops.")) {
                         SettingsSwitch(isOn: $draft.sentenceCase)
                     }
-                    SettingsRow(title: "Remove fillers", detail: "Um, uh, and friends.") {
+                    SettingsRow(title: L.t("Remove fillers"), detail: L.t("Um, uh, and friends.")) {
                         SettingsSwitch(isOn: $draft.removeFillers)
                     }
-                    SettingsRow(title: "Clean up with AI", detail: "For this style, when “Clean up my words with AI” is on.") {
+                    SettingsRow(title: L.t("Clean up with AI"), detail: L.t("For this style, when “Clean up my words with AI” is on.")) {
                         SettingsSwitch(isOn: $draft.polishWithModel)
                     }
                 }
                 Section {
                     if draft.appBundleIDs.isEmpty {
-                        Text("None. This style writes wherever no app has its own.")
+                        Text(L.t("None. This style writes wherever no app has its own."))
                             .font(SettingsLook.caption).foregroundStyle(.secondary)
                     }
                     ForEach(draft.appBundleIDs, id: \.self) { bundleID in
@@ -631,19 +644,19 @@ private struct WritingStyleEditorSheet: View {
                             }
                             .buttonStyle(.borderless)
                             .foregroundStyle(.secondary)
-                            .help("Take this app out of the style")
+                            .help(L.t("Take this app out of the style"))
                             .pointerCursor()
-                            .accessibilityLabel("Remove \(AppIconCache.shared.name(for: bundleID) ?? bundleID)")
+                            .accessibilityLabel(L.f("Remove {0}", AppIconCache.shared.name(for: bundleID) ?? bundleID))
                         }
                     }
-                    WritingAddRow(title: "Add an App…") { isPickingApp = true }
+                    WritingAddRow(title: L.t("Add an App…")) { isPickingApp = true }
                 } header: {
-                    Text("Apps written in this style")
+                    Text(L.t("Apps written in this style"))
                 }
             }
             .formStyle(.grouped)
             WritingSheetButtons(
-                confirmTitle: "Save",
+                confirmTitle: L.t("Save"),
                 isConfirmDisabled: false,
                 onCancel: { dismiss() },
                 onConfirm: {
@@ -683,8 +696,8 @@ private struct WritingAppPickerSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Choose an app for this style").font(.headline)
-            TextField("Search running apps", text: $searchText).textFieldStyle(.roundedBorder)
+            Text(L.t("Choose an app for this style")).font(.headline)
+            TextField(L.t("Search running apps"), text: $searchText).textFieldStyle(.roundedBorder)
             List(runningApps, id: \.processIdentifier) { runningApp in
                 Button(action: {
                     if let bundleID = runningApp.bundleIdentifier { onPick(bundleID) }
@@ -703,7 +716,7 @@ private struct WritingAppPickerSheet: View {
             .listStyle(.bordered(alternatesRowBackgrounds: true))
             .frame(height: 260)
             HStack {
-                Button("Browse…") {
+                Button(L.t("Browse…")) {
                     let openPanel = NSOpenPanel()
                     openPanel.allowedContentTypes = [.applicationBundle]
                     openPanel.directoryURL = URL(fileURLWithPath: "/Applications")
@@ -712,7 +725,7 @@ private struct WritingAppPickerSheet: View {
                 }
                 .pointerCursor()
                 Spacer()
-                Button("Close") { dismiss() }
+                Button(L.t("Close")) { dismiss() }
                     .keyboardShortcut(.cancelAction)
                     .pointerCursor()
             }

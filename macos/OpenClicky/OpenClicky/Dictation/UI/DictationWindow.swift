@@ -25,8 +25,8 @@ enum DictationSection: String, CaseIterable, Identifiable {
 
     var sidebarTitle: String {
         switch self {
-        case .words: return "Your words"
-        case .writing: return "How it writes"
+        case .words: return L.t("Your words")
+        case .writing: return L.t("How it writes")
         }
     }
 
@@ -217,7 +217,7 @@ struct DictationRootView: View {
                 ForEach(DictationSettingsPage.sidebarPages(handheldIsOn: HandheldPlugin.shared.isEnabled)) { page in pageRow(page, matches: matches) }
             }
             .listStyle(.sidebar)
-            .searchable(text: $model.searchText, placement: .sidebar, prompt: "Search settings")
+            .searchable(text: $model.searchText, placement: .sidebar, prompt: L.t("Search settings"))
             SidebarFooter(settings: settings, companionManager: companionManager, model: model)
             }
             .navigationSplitViewColumnWidth(240)
@@ -228,7 +228,7 @@ struct DictationRootView: View {
                     ToolbarItem(placement: .navigation) {
                         Button(action: { model.goBack() }) { Image(systemName: "chevron.left") }
                             .disabled(!model.canGoBack || model.isSearching)
-                            .help("Back")
+                            .help(L.t("Back"))
                             .pointerCursor(isEnabled: model.canGoBack && !model.isSearching)
                     }
                     ToolbarItem(placement: .primaryAction) { AppearanceToolbarMenu(settings: settings) }
@@ -252,7 +252,7 @@ struct DictationRootView: View {
         if !query.isEmpty {
             Group {
                 if matches.isEmpty {
-                    Text("No settings match “\(query)”.")
+                    Text(L.f("No settings match “{0}”.", query))
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
@@ -260,7 +260,7 @@ struct DictationRootView: View {
                         .environment(\.settingsSearchQuery, query)
                 }
             }
-            .navigationTitle("Search Results")
+            .navigationTitle(L.t("Search Results"))
         } else {
             switch model.destination {
             case .settings(let page):
@@ -322,13 +322,13 @@ private struct SidebarFooter: View {
         VStack(spacing: 0) {
             Divider()
             HStack {
-                Text("Incognito").font(.system(size: 13))
+                Text(L.t("Incognito")).font(.system(size: 13))
                 Spacer()
                 SettingsSwitch(isOn: $settings.incognito)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
-            .help(settings.incognito ? "Incognito is on: takes paste but are not saved." : "Incognito is off: takes are saved to history on this Mac.")
+            .help(settings.incognito ? L.t("Incognito is on: takes paste but are not saved.") : L.t("Incognito is off: takes are saved to history on this Mac."))
             Divider()
             Button(action: { model.select(.settings(.account)) }) {
                 HStack(spacing: 10) {
@@ -339,7 +339,7 @@ private struct SidebarFooter: View {
                     .frame(width: 28, height: 28)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(accountName).font(.system(size: 13, weight: .medium)).lineLimit(1).truncationMode(.tail)
-                        Text(authSession.accountEmail != nil ? "Signed in" : (authSession.isGuestWithoutEmail ? "Trying it free" : "Personal · no account"))
+                        Text(authSession.accountEmail != nil ? L.t("Signed in") : (authSession.isGuestWithoutEmail ? L.t("Trying it free") : L.t("Personal · no account")))
                             .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
                     }
                     Spacer(minLength: 0)
@@ -349,7 +349,7 @@ private struct SidebarFooter: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("Account")
+            .help(L.t("Account"))
             .pointerCursor()
         }
     }
@@ -358,7 +358,7 @@ private struct SidebarFooter: View {
     private var accountName: String {
         if let email = authSession.accountEmail { return String(email.split(separator: "@").first ?? "") }
         let nameParts = NSFullUserName().split(separator: " ")
-        guard let firstName = nameParts.first else { return "You" }
+        guard let firstName = nameParts.first else { return L.t("You") }
         if nameParts.count > 1, let lastInitial = nameParts.last?.first { return "\(firstName) \(lastInitial)." }
         return String(firstName)
     }

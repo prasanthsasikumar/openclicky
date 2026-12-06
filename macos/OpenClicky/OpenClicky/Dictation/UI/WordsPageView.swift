@@ -97,9 +97,9 @@ struct WordsPageView: View {
         let unavailableReason = DictationEngineResolver.unavailableReason(for: settings.engine)
         return Section {
             SettingsRow(
-                title: "Hold \(keyLabel) in any app, speak, let go.",
-                detail: "Words are tidied for the app in front and pasted at the cursor. Tap to start, tap to finish; Esc discards.") {
-                SettingsKeys(keys: [keyLabel], gesture: "hold")
+                title: L.f("Hold {0} in any app, speak, let go.", keyLabel),
+                detail: L.t("Words are tidied for the app in front and pasted at the cursor. Tap to start, tap to finish; Esc discards.")) {
+                SettingsKeys(keys: [keyLabel], gesture: L.t("hold"))
             }
             HStack(alignment: .center, spacing: 16) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -121,9 +121,9 @@ struct WordsPageView: View {
                     }
                 }
                 Spacer(minLength: 16)
-                Button("Change Engine…") { companionManager.showSettings(.dictation) }
+                Button(L.t("Change Engine…")) { companionManager.showSettings(.dictation) }
                     .pointerCursor()
-                    .help("Opens Settings → Dictation")
+                    .help(L.t("Opens Settings → Dictation"))
             }
             .padding(.vertical, SettingsLook.Metric.rowVertical)
             .accessibilityElement(children: .contain)
@@ -139,14 +139,18 @@ struct WordsPageView: View {
 
     /// Where a take's voice and words go, as the page shows it.
     static func engineSentenceInSentenceCase(settings: DictationSettings, hasPolisher: Bool) -> String {
-        let history = settings.incognito ? "Incognito: nothing is saved." : "Your history stays on this Mac."
+        let history = settings.incognito
+            ? L.t("Incognito: nothing is saved.")
+            : L.t("Your history stays on this Mac.")
         guard settings.engine.isOnDevice else {
             return settings.engine.audioDestinationSentence + " " + history
         }
         if DictationEngineResolver.wantsModelPolish(settings: settings) && hasPolisher {
-            return "Your voice stays on this Mac; the words go to a model for polish. " + history
+            return L.t("Your voice stays on this Mac; the words go to a model for polish.") + " " + history
         }
-        return settings.incognito ? "Your voice stays on this Mac, and nothing is saved." : "Your voice and your history stay on this Mac."
+        return settings.incognito
+            ? L.t("Your voice stays on this Mac, and nothing is saved.")
+            : L.t("Your voice and your history stay on this Mac.")
     }
 
     /// The resolver's reasons are written in lower case ("needs your sarvam key") for the orb;
@@ -174,30 +178,30 @@ struct WordsPageView: View {
                 .frame(height: 64)
                 .overlay(alignment: .topLeading) {
                     if tryItHereText.isEmpty {
-                        Text("With this window in front, your words land here.")
+                        Text(L.t("With this window in front, your words land here."))
                             .font(SettingsLook.body(13)).foregroundStyle(SettingsLook.inkTertiary)
                             .padding(.leading, 5)
                             .allowsHitTesting(false)
                     }
                 }
             HStack(spacing: 8) {
-                Text(wordCount == 1 ? "1 word" : "\(wordCount) words")
+                Text(wordCount == 1 ? L.t("1 word") : L.f("{0} words", wordCount))
                     .font(SettingsLook.caption).foregroundStyle(.secondary)
                 Spacer()
-                Button("Copy") {
+                Button(L.t("Copy")) {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(tryItHereText, forType: .string)
                 }
                 .controlSize(.small)
                 .pointerCursor(isEnabled: !tryItHereText.isEmpty)
                 .disabled(tryItHereText.isEmpty)
-                Button("Clear") { tryItHereText = "" }
+                Button(L.t("Clear")) { tryItHereText = "" }
                     .controlSize(.small)
                     .pointerCursor(isEnabled: !tryItHereText.isEmpty)
                     .disabled(tryItHereText.isEmpty)
             }
         } header: {
-            Text("Try it here")
+            Text(L.t("Try it here"))
         }
     }
 
@@ -210,7 +214,7 @@ struct WordsPageView: View {
                     Text(stats.wordsThisWeek.formatted())
                         .font(.system(size: 28, weight: .semibold))
                         .monospacedDigit()
-                    Text("words in \(stats.takesThisWeek) \(stats.takesThisWeek == 1 ? "take" : "takes")")
+                    Text(L.f("words in {0} {1}", stats.takesThisWeek, stats.takesThisWeek == 1 ? L.t("take") : L.t("takes")))
                         .font(SettingsLook.caption).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 16)
@@ -218,14 +222,15 @@ struct WordsPageView: View {
             }
             .padding(.vertical, 4)
             .accessibilityElement(children: .combine)
-            LabeledContent("Today") {
-                Text("\(stats.wordsToday.formatted()) \(stats.wordsToday == 1 ? "word" : "words") · \(stats.takesToday) \(stats.takesToday == 1 ? "take" : "takes")")
+            LabeledContent(L.t("Today")) {
+                Text(L.f("{0} {1} · {2} {3}", stats.wordsToday.formatted(), stats.wordsToday == 1 ? L.t("word") : L.t("words"),
+                         stats.takesToday, stats.takesToday == 1 ? L.t("take") : L.t("takes")))
             }
-            LabeledContent("All time") {
-                Text("\(stats.allTimeTakes.formatted()) \(stats.allTimeTakes == 1 ? "take" : "takes")")
+            LabeledContent(L.t("All time")) {
+                Text(L.f("{0} {1}", stats.allTimeTakes.formatted(), stats.allTimeTakes == 1 ? L.t("take") : L.t("takes")))
             }
         } header: {
-            Text("This week")
+            Text(L.t("This week"))
         }
     }
 
@@ -240,12 +245,12 @@ struct WordsPageView: View {
                     RoundedRectangle(cornerRadius: 2, style: .continuous)
                         .fill(isToday ? SettingsLook.accent : Color.secondary.opacity(0.35))
                         .frame(width: 14, height: max(2, maximumBarHeight * CGFloat(entry.words) / CGFloat(busiestDayWords)))
-                        .help("\(entry.words) words")
+                        .help(L.f("{0} words", entry.words))
                     Text(Self.weekdayInitial.string(from: entry.day))
                         .font(SettingsLook.micro).foregroundStyle(.secondary)
                 }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(Self.weekdayName.string(from: entry.day)): \(entry.words) words")
+                .accessibilityLabel(L.f("{0}: {1} words", Self.weekdayName.string(from: entry.day), entry.words))
             }
         }
         .frame(height: maximumBarHeight + 16, alignment: .bottom)
@@ -256,7 +261,7 @@ struct WordsPageView: View {
     private var searchSection: some View {
         Section {
             HStack(spacing: 8) {
-                TextField("Search", text: $query, prompt: Text("What did I say about…?"))
+                TextField(L.t("Search"), text: $query, prompt: Text(L.t("What did I say about…?")))
                     .textFieldStyle(.roundedBorder)
                     .labelsHidden()
                     .onSubmit(ask)
@@ -266,42 +271,42 @@ struct WordsPageView: View {
                     }
                     .buttonStyle(.borderless)
                     .pointerCursor()
-                    .help("Clear the search")
-                    .accessibilityLabel("Clear the search")
+                    .help(L.t("Clear the search"))
+                    .accessibilityLabel(L.t("Clear the search"))
                 }
-                Button("Ask", action: ask)
+                Button(L.t("Ask"), action: ask)
                     .pointerCursor(isEnabled: canAsk)
                     .disabled(!canAsk)
-                    .help("Ask a model across your takes (Return)")
+                    .help(L.t("Ask a model across your takes (Return)"))
             }
-            Picker("App", selection: $appFilter) {
-                Text("All apps").tag(String?.none)
+            Picker(L.t("App"), selection: $appFilter) {
+                Text(L.t("All apps")).tag(String?.none)
                 ForEach(appsUsed, id: \.bundleID) { app in
                     Text(appName(app)).tag(String?.some(app.bundleID))
                 }
             }
             .pointerCursor()
-            Picker("Kind", selection: $modeFilter) {
-                Text("Every kind of take").tag(TakeRecord.Mode?.none)
-                Text("Dictations").tag(TakeRecord.Mode?.some(.dictate))
-                Text("Hey Clicky edits").tag(TakeRecord.Mode?.some(.edit))
+            Picker(L.t("Kind"), selection: $modeFilter) {
+                Text(L.t("Every kind of take")).tag(TakeRecord.Mode?.none)
+                Text(L.t("Dictations")).tag(TakeRecord.Mode?.some(.dictate))
+                Text(L.t("Hey Clicky edits")).tag(TakeRecord.Mode?.some(.edit))
                 if settings.clipboardHistoryEnabled || modeFilter == .clipboard {
-                    Text("Clipboard").tag(TakeRecord.Mode?.some(.clipboard))
+                    Text(L.t("Clipboard")).tag(TakeRecord.Mode?.some(.clipboard))
                 }
             }
             .pointerCursor()
         } header: {
-            Text("Your takes")
+            Text(L.t("Your takes"))
         } footer: {
             // Without these lines a take missing from history, or a delete that did nothing, has
             // no explanation anywhere.
             if companionManager.dictationTakeStore == nil {
-                Text("History can't be saved on this Mac right now. Takes still paste; the log says why.")
+                Text(L.t("History can't be saved on this Mac right now. Takes still paste; the log says why."))
                     .font(SettingsLook.caption).foregroundStyle(SettingsLook.danger)
             } else if let historyProblem {
                 Text(historyProblem).font(SettingsLook.caption).foregroundStyle(SettingsLook.danger)
             } else {
-                Text("Type to filter your takes; press Return to ask a model across them.")
+                Text(L.t("Type to filter your takes; press Return to ask a model across them."))
                     .font(SettingsLook.caption).foregroundStyle(.secondary)
             }
         }
@@ -325,7 +330,7 @@ struct WordsPageView: View {
             HStack(alignment: .top, spacing: 12) {
                 if isAsking {
                     ProgressView().controlSize(.small)
-                    Text("Asking across your takes…").foregroundStyle(.secondary)
+                    Text(L.t("Asking across your takes…")).foregroundStyle(.secondary)
                 } else if let answer {
                     Text(answer)
                         .font(SettingsLook.body(13))
@@ -340,8 +345,8 @@ struct WordsPageView: View {
                     }
                     .buttonStyle(.borderless)
                     .pointerCursor()
-                    .help("Close the answer")
-                    .accessibilityLabel("Close the answer")
+                    .help(L.t("Close the answer"))
+                    .accessibilityLabel(L.t("Close the answer"))
                 }
             }
             .padding(.vertical, 2)
@@ -360,7 +365,7 @@ struct WordsPageView: View {
                     }
                     .buttonStyle(.plain)
                     .pointerCursor()
-                    .help("Show this take in the list")
+                    .help(L.t("Show this take in the list"))
                 }
             }
         } header: {
@@ -369,9 +374,9 @@ struct WordsPageView: View {
     }
 
     private var answerCaption: String {
-        if isAsking { return "Asking a model" }
-        if answerSources.isEmpty { return "Answer from your latest takes" }
-        return "Answer from \(answerSources.count) \(answerSources.count == 1 ? "take" : "takes") that match"
+        if isAsking { return L.t("Asking a model") }
+        if answerSources.isEmpty { return L.t("Answer from your latest takes") }
+        return L.f("Answer from {0} {1} that match", answerSources.count, answerSources.count == 1 ? L.t("take") : L.t("takes"))
     }
 
     /// When and where a source take was said: "3:04 PM · Mail", or with the date before yesterday.
@@ -413,7 +418,9 @@ struct WordsPageView: View {
 
     private var emptyTakesSection: some View {
         Section {
-            Text(query.isEmpty ? "Your dictations will land here, with the app each one went to." : "No matching takes. Press Return to ask anyway.")
+            Text(query.isEmpty
+                 ? L.t("Your dictations will land here, with the app each one went to.")
+                 : L.t("No matching takes. Press Return to ask anyway."))
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .center)
                 .padding(.vertical, 16)
@@ -430,7 +437,9 @@ struct WordsPageView: View {
         var takesByDay: [Date: [TakeRecord]] = [:]
         for take in takes { takesByDay[calendar.startOfDay(for: take.createdAt), default: []].append(take) }
         return takesByDay.keys.sorted(by: >).map { day in
-            let title = calendar.isDateInToday(day) ? "Today" : calendar.isDateInYesterday(day) ? "Yesterday" : Self.day.string(from: day)
+            let title = calendar.isDateInToday(day)
+                ? L.t("Today")
+                : calendar.isDateInYesterday(day) ? L.t("Yesterday") : Self.day.string(from: day)
             return DayGroup(title: title, takes: takesByDay[day] ?? [])
         }
     }
@@ -453,7 +462,7 @@ struct WordsPageView: View {
             HStack {
                 Text(dayGroup.title)
                 Spacer()
-                Text(dayGroup.takes.count == 1 ? "1 take" : "\(dayGroup.takes.count) takes")
+                Text(dayGroup.takes.count == 1 ? L.t("1 take") : L.f("{0} takes", dayGroup.takes.count))
                     .font(SettingsLook.caption).foregroundStyle(.secondary)
             }
         }
@@ -509,7 +518,7 @@ struct WordsPageView: View {
             rows = try store.recent(limit: 500, query: query.isEmpty ? nil : query, mode: modeFilter, appBundleID: appFilter)
         } catch {
             AppLog.append("history couldn't be read: \(error.localizedDescription)")
-            historyProblem = "History couldn't be read just now. The log says why."
+            historyProblem = L.t("History couldn't be read just now. The log says why.")
             rows = []
         }
         if !settings.clipboardHistoryEnabled, modeFilter == nil { rows = rows.filter { $0.mode != .clipboard } }
@@ -523,7 +532,7 @@ struct WordsPageView: View {
 
     private func delete(_ take: TakeRecord) {
         if !WordsHistoryWrite.perform("delete", takeID: take.id, { try companionManager.dictationTakeStore?.delete(takeID: take.id) }) {
-            historyProblem = "Couldn't delete that take. The log says why."
+            historyProblem = L.t("Couldn't delete that take. The log says why.")
         }
         if selectedTakeID == take.id { selectedTakeID = nil }
         controller.historyDidChange()
@@ -577,32 +586,32 @@ private struct WordsTakeRow: View {
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if take.pinned {
-                Image(systemName: "pin.fill").font(.system(size: 9)).foregroundStyle(SettingsLook.accent).help("Pinned")
+                Image(systemName: "pin.fill").font(.system(size: 9)).foregroundStyle(SettingsLook.accent).help(L.t("Pinned"))
             }
-            if take.mode == .edit { SettingsTag(text: "Hey Clicky") }
+            if take.mode == .edit { SettingsTag(text: L.t("Hey Clicky")) }
             if take.status == .failed {
                 Text(failureLine).font(SettingsLook.caption).foregroundStyle(SettingsLook.danger).lineLimit(1)
                 if canRetry {
-                    Button("Retry", action: onRetry)
+                    Button(L.t("Retry"), action: onRetry)
                         .controlSize(.small)
                         .pointerCursor()
-                        .help("Hear the saved recording again")
+                        .help(L.t("Hear the saved recording again"))
                 }
-                Button("Delete", role: .destructive, action: onDelete)
+                Button(L.t("Delete"), role: .destructive, action: onDelete)
                     .controlSize(.small)
                     .pointerCursor()
-                    .help("Delete this take")
+                    .help(L.t("Delete this take"))
             } else if isSelected {
-                Button("Details…", action: onOpen)
+                Button(L.t("Details…"), action: onOpen)
                     .controlSize(.small)
                     .pointerCursor()
-                    .help("Open the take to edit, pin, paste again or delete it")
-                Button("Copy", action: onCopy)
+                    .help(L.t("Open the take to edit, pin, paste again or delete it"))
+                Button(L.t("Copy"), action: onCopy)
                     .controlSize(.small)
                     .pointerCursor()
-                    .help("Copy the take")
+                    .help(L.t("Copy the take"))
             } else if wasEdited {
-                Text("Edited").font(SettingsLook.caption).foregroundStyle(.secondary)
+                Text(L.t("Edited")).font(SettingsLook.caption).foregroundStyle(.secondary)
             }
             Text(Self.time.string(from: take.createdAt))
                 .font(SettingsLook.caption).foregroundStyle(.secondary)
@@ -621,24 +630,26 @@ private struct WordsTakeRow: View {
         .onHover { isHovered = $0 }
         .pointerCursor()
         .contextMenu {
-            Button("Copy", action: onCopy).disabled(take.displayText.isEmpty)
-            Button("Details…", action: onOpen)
+            Button(L.t("Copy"), action: onCopy).disabled(take.displayText.isEmpty)
+            Button(L.t("Details…"), action: onOpen)
             if take.status == .failed && canRetry {
-                Button("Retry", action: onRetry)
+                Button(L.t("Retry"), action: onRetry)
             }
             Divider()
-            Button("Delete", role: .destructive, action: onDelete)
+            Button(L.t("Delete"), role: .destructive, action: onDelete)
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(take.displayText.isEmpty ? failureLine : take.displayText)
-        .accessibilityHint("\(take.appName ?? "Unknown app"), \(Self.time.string(from: take.createdAt))")
+        .accessibilityHint(L.f("{0}, {1}", take.appName ?? L.t("Unknown app"), Self.time.string(from: take.createdAt)))
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
-        .help("\(take.mode == .edit ? "Hey Clicky edit" : "Dictation") into \(take.appName ?? "an unknown app"). Double-click to open.")
+        .help(L.f("{0} into {1}. Double-click to open.",
+                  take.mode == .edit ? L.t("Hey Clicky edit") : L.t("Dictation"),
+                  take.appName ?? L.t("an unknown app")))
     }
 
     private var failureLine: String {
-        guard let reason = take.failureReason?.trimmingCharacters(in: .whitespacesAndNewlines), !reason.isEmpty else { return "Couldn't finish" }
-        return "Couldn't finish: \(reason)"
+        guard let reason = take.failureReason?.trimmingCharacters(in: .whitespacesAndNewlines), !reason.isEmpty else { return L.t("Couldn't finish") }
+        return L.f("Couldn't finish: {0}", reason)
     }
 }
 
@@ -664,7 +675,7 @@ private struct WordsTakeDetailSheet: View {
                     HStack(spacing: 10) {
                         AppIconView(bundleID: take.appBundleID, size: 24)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(take.appName ?? "Take").font(SettingsLook.body(13, weight: .semibold))
+                            Text(take.appName ?? L.t("Take")).font(SettingsLook.body(13, weight: .semibold))
                             Text(detailLine).font(SettingsLook.caption).foregroundStyle(.secondary)
                         }
                     }
@@ -675,7 +686,7 @@ private struct WordsTakeDetailSheet: View {
                         .scrollContentBackground(.hidden)
                         .frame(minHeight: 140)
                 } header: {
-                    Text("Written")
+                    Text(L.t("Written"))
                 }
                 if take.rawText != take.formattedText, !take.rawText.isEmpty {
                     Section {
@@ -684,7 +695,7 @@ private struct WordsTakeDetailSheet: View {
                             .textSelection(.enabled)
                             .fixedSize(horizontal: false, vertical: true)
                     } header: {
-                        Text("What you said")
+                        Text(L.t("What you said"))
                     }
                 }
                 if let failureReason = take.failureReason {
@@ -697,18 +708,18 @@ private struct WordsTakeDetailSheet: View {
 
             Divider()
             HStack(spacing: 8) {
-                Button("Copy") {
+                Button(L.t("Copy")) {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(editedText, forType: .string)
                 }
                 .pointerCursor()
-                Button(take.pinned ? "Unpin" : "Pin") {
+                Button(take.pinned ? L.t("Unpin") : L.t("Pin")) {
                     WordsHistoryWrite.perform(take.pinned ? "unpin" : "pin", takeID: take.id, { try companionManager.dictationTakeStore?.setPinned(!take.pinned, takeID: take.id) })
                     companionManager.dictationTakeController.historyDidChange()
                     onClose()
                 }
                 .pointerCursor()
-                Button("Paste Again") {
+                Button(L.t("Paste Again")) {
                     onClose()
                     // The window hides so the app behind it is in front for the paste.
                     NSApp.hide(nil)
@@ -716,19 +727,19 @@ private struct WordsTakeDetailSheet: View {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { _ = FrontAppTextInserter.insert(textToPaste) }
                 }
                 .pointerCursor()
-                .help("Hides OpenClicky, then pastes into the app behind it")
-                Button("Delete", role: .destructive) {
+                .help(L.t("Hides OpenClicky, then pastes into the app behind it"))
+                Button(L.t("Delete"), role: .destructive) {
                     WordsHistoryWrite.perform("delete", takeID: take.id, { try companionManager.dictationTakeStore?.delete(takeID: take.id) })
                     companionManager.dictationTakeController.historyDidChange()
                     onClose()
                 }
                 .pointerCursor()
                 Spacer()
-                Button("Close", action: onClose)
+                Button(L.t("Close"), action: onClose)
                     .keyboardShortcut(.cancelAction)
                     .pointerCursor()
                 if editedText != take.displayText {
-                    Button("Save Edit") {
+                    Button(L.t("Save Edit")) {
                         WordsHistoryWrite.perform("save edit", takeID: take.id, { try companionManager.dictationTakeStore?.revise(takeID: take.id, newText: editedText, editor: "history") })
                         companionManager.dictationTakeController.historyDidChange()
                         onClose()
@@ -749,10 +760,10 @@ private struct WordsTakeDetailSheet: View {
         if take.durationSeconds > 0 { parts.append(String(format: "%.0f s", take.durationSeconds)) }
         if !take.engine.isEmpty { parts.append(take.engine) }
         switch take.pasteOutcome {
-        case .verified: parts.append("Pasted")
-        case .posted: parts.append("Pasted (unconfirmed)")
-        case .leftInOrb: parts.append("Left in the orb")
-        case .leftOnPasteboard: parts.append("Copied to the clipboard")
+        case .verified: parts.append(L.t("Pasted"))
+        case .posted: parts.append(L.t("Pasted (unconfirmed)"))
+        case .leftInOrb: parts.append(L.t("Left in the orb"))
+        case .leftOnPasteboard: parts.append(L.t("Copied to the clipboard"))
         case .none: break
         }
         return parts.joined(separator: " · ")

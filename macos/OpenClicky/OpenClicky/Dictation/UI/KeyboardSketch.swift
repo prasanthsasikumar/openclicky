@@ -38,11 +38,11 @@ struct KeyboardSketch: View {
 
     var caption: String {
         switch key {
-        case .fn: return "fn sits in the bottom-left corner."
-        case .rightCommand: return "Right ⌘ is the key just right of the space bar."
-        case .rightOption: return "Right ⌥ is two keys right of the space bar, after ⌘."
-        case .rightControl: return "A MacBook’s own keyboard has no right ⌃. Choose it for an external keyboard."
-        case .custom(let key): return "Your key: \(key.label)."
+        case .fn: return L.t("fn sits in the bottom-left corner.")
+        case .rightCommand: return L.t("Right ⌘ is the key just right of the space bar.")
+        case .rightOption: return L.t("Right ⌥ is two keys right of the space bar, after ⌘.")
+        case .rightControl: return L.t("A MacBook’s own keyboard has no right ⌃. Choose it for an external keyboard.")
+        case .custom(let key): return L.f("Your key: {0}.", key.label)
         }
     }
 
@@ -57,7 +57,7 @@ struct KeyboardSketch: View {
             .aspectRatio(14.5 / 5.6, contentMode: .fit)
             .frame(maxWidth: 460)
             .accessibilityElement()
-            .accessibilityLabel("Keyboard sketch: \(caption)")
+            .accessibilityLabel(L.f("Keyboard sketch: {0}", caption))
             Text(caption)
                 .font(.system(size: 11))
                 .foregroundStyle(key == .rightControl ? Color(nsColor: .systemOrange) : .secondary)

@@ -43,15 +43,15 @@ enum DictationSettingsPage: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .dictation: return "Dictation"
+        case .dictation: return L.t("Dictation")
         case .clicky: return "Clicky"
-        case .island: return "Island"
-        case .account: return "Keys & Account"
-        case .privacy: return "Privacy"
-        case .general: return "General"
-        case .orb: return "The orb"
-        case .calendars: return "Calendars"
-        case .handheld: return "Handheld"
+        case .island: return L.t("Island")
+        case .account: return L.t("Keys & Account")
+        case .privacy: return L.t("Privacy")
+        case .general: return L.t("General")
+        case .orb: return L.t("The orb")
+        case .calendars: return L.t("Calendars")
+        case .handheld: return L.t("Handheld")
         }
     }
 
@@ -71,15 +71,15 @@ enum DictationSettingsPage: String, CaseIterable, Identifiable {
             let defaults = UserDefaults.standard
             let key = DictationHotkey(storageValue: defaults.string(forKey: "dictation.key") ?? "",
                                       customKeyCode: defaults.object(forKey: "dictation.customKeyCode") as? Int) ?? .fn
-            return "Hold \(key.keycapLabel), speak, and the words land at your cursor."
-        case .clicky: return "Hold \(TalkShortcut.current.keycapLabel) and ask about what’s on screen."
-        case .island: return "What lives around the notch."
-        case .account: return "Your own keys come first. An account is optional."
-        case .privacy: return "What OpenClicky can see, and what it keeps."
-        case .general: return "Startup, appearance and updates."
-        case .orb: return "The small narrator that shows while you dictate."
-        case .calendars: return "Which calendars the island shows."
-        case .handheld: return "What each button on your handheld does."
+            return L.f("Hold {0}, speak, and the words land at your cursor.", key.keycapLabel)
+        case .clicky: return L.f("Hold {0} and ask about what’s on screen.", TalkShortcut.current.keycapLabel)
+        case .island: return L.t("What lives around the notch.")
+        case .account: return L.t("Your own keys come first. An account is optional.")
+        case .privacy: return L.t("What OpenClicky can see, and what it keeps.")
+        case .general: return L.t("Startup, appearance and updates.")
+        case .orb: return L.t("The small narrator that shows while you dictate.")
+        case .calendars: return L.t("Which calendars the island shows.")
+        case .handheld: return L.t("What each button on your handheld does.")
         }
     }
 
@@ -147,7 +147,7 @@ struct SettingsFormView: View {
                                 Text(group.title).font(SettingsLook.rowTitle)
                                 Spacer()
                                 if !isOpen {
-                                    Text("\(group.items.count) settings").font(SettingsLook.caption).foregroundStyle(.secondary)
+                                    Text(L.f("{0} settings", group.items.count)).font(SettingsLook.caption).foregroundStyle(.secondary)
                                 }
                             }
                             .padding(.vertical, SettingsLook.Metric.rowVertical)
@@ -156,7 +156,7 @@ struct SettingsFormView: View {
                         .buttonStyle(.plain)
                         .pointerCursor()
                         .accessibilityLabel(group.title)
-                        .accessibilityValue(isOpen ? "Open" : "Closed")
+                        .accessibilityValue(isOpen ? L.t("Open") : L.t("Closed"))
                         if isOpen {
                             rows(of: group)
                             ForEach(group.footers) { footer in footer.view }

@@ -35,25 +35,25 @@ enum SettingsLayout {
         Group(page: .dictation, title: "", itemIDs: [
             "keyboard.dictationKey", "keyboard.fnWarning", "dictation.engine.*", "dictation.language", "dictation.cleanUp",
         ]),
-        Group(page: .dictation, title: "Your writing", itemIDs: ["dictation.openWords", "dictation.openWriting"]),
-        Group(page: .dictation, title: "Microphone", itemIDs: ["dictation.input", "dictation.micTest"]),
-        Group(page: .dictation, title: "More", isAdvanced: true, itemIDs: [
+        Group(page: .dictation, title: L.t("Your writing"), itemIDs: ["dictation.openWords", "dictation.openWriting"]),
+        Group(page: .dictation, title: L.t("Microphone"), itemIDs: ["dictation.input", "dictation.micTest"]),
+        Group(page: .dictation, title: L.t("More"), isAdvanced: true, itemIDs: [
             "dictation.script", "dictation.inactivityTimeout", "keyboard.edit", "keyboard.cancel", "dictation.pasteLast",
             "dictation.sounds", "dictation.haptics", "keyboard.fnFree", "orb.visible", "dictation.openOrb",
         ]),
-        Group(page: .orb, title: "Look", itemIDs: ["orb.look", "orb.theme", "orb.size"]),
-        Group(page: .orb, title: "When it appears", itemIDs: [
+        Group(page: .orb, title: L.t("Look"), itemIDs: ["orb.look", "orb.theme", "orb.size"]),
+        Group(page: .orb, title: L.t("When it appears"), itemIDs: [
             "orb.hidesWhenIdle", "orb.restsExpanded", "orb.opensBoxWhenPasteUnverified", "orb.isDraggable", "orb.tooltips",
         ]),
     ]
 
     private static let clickyGroups: [Group] = [
         Group(page: .clicky, title: "", itemIDs: ["keyboard.talk", "clicky.speechVoice", "clicky.language", "clicky.screenLanguage", "clicky.answerSource", "clicky.drawToExplain", "clicky.nextQuestions", "clicky.suggestTasks"]),
-        Group(page: .clicky, title: "Hands-free", itemIDs: [
+        Group(page: .clicky, title: L.t("Hands-free"), itemIDs: [
             "clicky.fastVoice", "clicky.realtimeProvider", "clicky.fastVoiceNeedsKey", "clicky.alwaysListening",
         ]),
-        Group(page: .clicky, title: "Pointer", itemIDs: ["clicky.pointer"]),
-        Group(page: .clicky, title: "More", isAdvanced: true, itemIDs: [
+        Group(page: .clicky, title: L.t("Pointer"), itemIDs: ["clicky.pointer"]),
+        Group(page: .clicky, title: L.t("More"), isAdvanced: true, itemIDs: [
             "keyboard.type", "keyboard.handsFree", "clicky.model", "clicky.onThisMac", "clicky.emailApp", "clicky.emailNeverSent",
             "plugins.teacher", "clicky.agentMode", "clicky.workspace",
         ]),
@@ -61,9 +61,9 @@ enum SettingsLayout {
 
     private static let islandGroups: [Group] = [
         Group(page: .island, title: "", itemIDs: ["general.hudPlacement", "appearance.peekDirection", "appearance.restOpens", "plugins.islandDefault"]),
-        Group(page: .island, title: "Tiles", itemIDs: ["plugins.media", "calendar.enabled", "weather.enabled", "plugins.system"]),
-        Group(page: .island, title: "Tools", itemIDs: ["plugins.shelf", "plugins.clipboard", "plugins.notes", "plugins.timer", "plugins.mirror", "plugins.agents", "plugins.agents.notices"]),
-        Group(page: .island, title: "More", isAdvanced: true, itemIDs: [
+        Group(page: .island, title: L.t("Tiles"), itemIDs: ["plugins.media", "calendar.enabled", "weather.enabled", "plugins.system"]),
+        Group(page: .island, title: L.t("Tools"), itemIDs: ["plugins.shelf", "plugins.clipboard", "plugins.notes", "plugins.timer", "plugins.mirror", "plugins.agents", "plugins.agents.notices"]),
+        Group(page: .island, title: L.t("More"), isAdvanced: true, itemIDs: [
             "appearance.style", "plugins.islandOrder", "calendar.quickAdd", "island.openCalendars", "weather.unit", "weather.location",
             "timer.focusMinutes", "timer.breakMinutes", "timer.longBreakMinutes",
             // The handheld plugin: one switch for the few who own a device, its page only once it is on.
@@ -72,30 +72,30 @@ enum SettingsLayout {
         Group(page: .calendars, title: nil, itemIDs: ["calendar.calendars", "calendar.calendar.*"]),
         // The device first, with no header above it; which device is connected goes last.
         Group(page: .handheld, title: "", itemIDs: ["handheld.device", "handheld.modelOffer", "handheld.binding.*", "handheld.mouseNote"]),
-        Group(page: .handheld, title: "Microphone", itemIDs: ["handheld.microphone"]),
-        Group(page: .handheld, title: "Device", itemIDs: ["handheld.status", "handheld.makerAppNote"]),
+        Group(page: .handheld, title: L.t("Microphone"), itemIDs: ["handheld.microphone"]),
+        Group(page: .handheld, title: L.t("Device"), itemIDs: ["handheld.status", "handheld.makerAppNote"]),
     ]
 
     private static let accountGroups: [Group] = [
         Group(page: .account, title: "", itemIDs: ["account.profile", "account.plan", "account.usage.backend"]),
-        Group(page: .account, title: "Your keys", itemIDs: ["account.keys", "account.keysNote"]),
-        Group(page: .account, title: "Plans", itemIDs: ["account.claudeCodePlan", "account.codexPlan", "account.plansNote"]),
-        Group(page: .account, title: "Advanced", isAdvanced: true, itemIDs: [
+        Group(page: .account, title: L.t("Your keys"), itemIDs: ["account.keys", "account.keysNote"]),
+        Group(page: .account, title: L.t("Plans"), itemIDs: ["account.claudeCodePlan", "account.codexPlan", "account.plansNote"]),
+        Group(page: .account, title: L.t("Advanced"), isAdvanced: true, itemIDs: [
             "account.usage.sarvam", "account.backendHost", "account.backendToken",
         ]),
     ]
 
     private static let privacyGroups: [Group] = [
-        Group(page: .privacy, title: "Permissions", itemIDs: [
+        Group(page: .privacy, title: L.t("Permissions"), itemIDs: [
             "privacy.microphone", "privacy.accessibility", "privacy.speechRecognition", "calendar.access",
         ]),
-        Group(page: .privacy, title: "Your screen", itemIDs: ["privacy.readNearbyText", "privacy.pauseBeforeSendingScreen"]),
-        Group(page: .privacy, title: "What it keeps", itemIDs: [
+        Group(page: .privacy, title: L.t("Your screen"), itemIDs: ["privacy.readNearbyText", "privacy.pauseBeforeSendingScreen"]),
+        Group(page: .privacy, title: L.t("What it keeps"), itemIDs: [
             "privacy.memoryOnThisMac", "privacy.clipboardHistory", "privacy.retryFailedTakes", "privacy.deleteTakes", "privacy.summary",
         ]),
         // Incognito's switch is in the sidebar's foot; search still finds it here.
-        Group(page: .privacy, title: "Sidebar", showsOnPage: false, itemIDs: ["privacy.incognito"]),
-        Group(page: .privacy, title: "Where things live", isAdvanced: true, itemIDs: [
+        Group(page: .privacy, title: L.t("Sidebar"), showsOnPage: false, itemIDs: ["privacy.incognito"]),
+        Group(page: .privacy, title: L.t("Where things live"), isAdvanced: true, itemIDs: [
             "privacy.whereHistory", "privacy.whereSpace", "privacy.whereKeys",
         ]),
     ]
@@ -105,10 +105,10 @@ enum SettingsLayout {
             "general.openAtLogin", "general.menuBarIcon", "general.reduceMotion", "general.voiceOverReadsAnswers", "general.appIcon",
         ]),
         // Appearance is the toolbar's button; search still finds it here.
-        Group(page: .general, title: "Window", showsOnPage: false, itemIDs: ["general.appearance"]),
-        Group(page: .general, title: "Tours", itemIDs: ["general.walkthrough", "general.settingsTour"]),
-        Group(page: .general, title: "Updates", itemIDs: ["about.autoUpdate", "about.app"]),
-        Group(page: .general, title: "Help", itemIDs: ["about.source", "about.reportBug"]),
+        Group(page: .general, title: L.t("Window"), showsOnPage: false, itemIDs: ["general.appearance"]),
+        Group(page: .general, title: L.t("Tours"), itemIDs: ["general.walkthrough", "general.settingsTour"]),
+        Group(page: .general, title: L.t("Updates"), itemIDs: ["about.autoUpdate", "about.app"]),
+        Group(page: .general, title: L.t("Help"), itemIDs: ["about.source", "about.reportBug"]),
     ]
 
     /// Whether `itemID` is one the pattern names ("dictation.engine.*" names every engine row).

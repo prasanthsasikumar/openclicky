@@ -18,7 +18,7 @@ extension SettingsCatalog {
         return SettingsItem(
             id: "plugins.\(plugin.id)",
             title: plugin.title, detail: plugin.settingsDetail ?? "",
-            keywords: ["plugin", "island", plugin.title.lowercased(), plugin.id] + keywords,
+            keywords: ["plugin", "island", plugin.title.lowercased(), plugin.id] + keywords + ["插件", "灵动岛"],
             view: AnyView(IslandPluginRow(plugin: plugin)))
     }
 
@@ -27,21 +27,23 @@ extension SettingsCatalog {
     /// Calendar add their own rows from their folders.
     func islandPluginItems() -> [SettingsItem] {
         [
-            pluginItem(IslandPluginRegistry.mediaID, keywords: ["music", "spotify", "now playing", "song"]),
-            pluginItem(IslandPluginRegistry.systemID, keywords: ["cpu", "memory", "widget"]),
-            pluginItem(IslandPluginRegistry.shelfID, keywords: ["file tray", "files", "drop"]),
+            pluginItem(IslandPluginRegistry.mediaID, keywords: ["music", "spotify", "now playing", "song", "音乐", "正在播放", "歌曲"]),
+            pluginItem(IslandPluginRegistry.systemID, keywords: ["cpu", "memory", "widget", "内存", "小组件", "系统"]),
+            pluginItem(IslandPluginRegistry.shelfID, keywords: ["file tray", "files", "drop", "文件架", "文件", "暂存"]),
             pluginItem(IslandPluginRegistry.agentsID),
-            pluginItem(IslandPluginRegistry.mirrorID, keywords: ["camera", "webcam", "selfie", "call", "face"]),
+            pluginItem(IslandPluginRegistry.mirrorID, keywords: ["camera", "webcam", "selfie", "call", "face", "摄像头", "相机", "自拍", "视频"]),
         ].compactMap { $0 } + [
             SettingsItem(
                 id: "plugins.teacher",
                 title: TeacherSettingsRow.title, detail: TeacherSettingsRow.detail,
-                keywords: ["plugin", "island", "teacher", "teach", "lesson", "draw", "explain", "whiteboard"],
+                keywords: ["plugin", "island", "teacher", "teach", "lesson", "draw", "explain", "whiteboard",
+                           "插件", "灵动岛", "老师", "教学", "课程", "画图", "讲解", "白板"],
                 view: AnyView(TeacherSettingsRow())),
             SettingsItem(
                 id: "plugins.agents.notices",
                 title: AgentSessionNotifier.settingsTitle, detail: AgentSessionNotifier.settingsDetail,
-                keywords: ["plugin", "island", "agents", "claude code", "codex", "terminal", "notify", "notification", "finished", "waiting"],
+                keywords: ["plugin", "island", "agents", "claude code", "codex", "terminal", "notify", "notification", "finished", "waiting",
+                           "插件", "灵动岛", "代理", "终端", "通知", "完成", "等待"],
                 isRelevant: {
                     IslandComponentSettings.enabledIDs(in: IslandComponentRegistry.all, settings: IslandComponentSettings(defaults: .standard))
                         .contains(IslandPluginRegistry.agentsID)
@@ -49,13 +51,14 @@ extension SettingsCatalog {
                 view: AnyView(AgentSessionNoticesRow())),
             SettingsItem(
                 id: "plugins.islandDefault",
-                title: "Shows first", detail: "What the open island shows when nothing else is going on.",
-                keywords: ["island", "component", "panel", "shortcuts", "transcript", "agent", "default", "slot", "dashboard"],
+                title: L.t("Shows first"), detail: L.t("What the open island shows when nothing else is going on."),
+                keywords: ["island", "component", "panel", "shortcuts", "transcript", "agent", "default", "slot", "dashboard",
+                           "灵动岛", "组件", "面板", "默认", "快捷指令"],
                 view: AnyView(IslandDefaultComponentRow())),
             SettingsItem(
                 id: "plugins.islandOrder",
-                title: "Component order", detail: "The order of the island's capsule when there is more than one to flip to.",
-                keywords: ["island", "component", "order", "capsule", "arrange", "reorder"],
+                title: L.t("Component order"), detail: L.t("The order of the island's capsule when there is more than one to flip to."),
+                keywords: ["island", "component", "order", "capsule", "arrange", "reorder", "灵动岛", "组件", "顺序", "排列"],
                 view: AnyView(IslandComponentOrderRow())),
         ]
     }
@@ -69,8 +72,10 @@ extension SettingsCatalog {
 struct TeacherSettingsRow: View {
     @State private var isOn = TeacherPlugin.lessonsAreOn()
 
-    static let title = "Teacher"
-    static let detail = "Ask \"teach me how Pythagoras works\" and Clicky draws it in handwriting in an empty part of your screen while it explains. What a drawing can't show comes up as a picture from Wikimedia Commons (only the search words are sent). The same switch is on the island's Teacher row."
+    static var title: String { L.t("Teacher") }
+    static var detail: String {
+        L.t("Ask \"teach me how Pythagoras works\" and Clicky draws it in handwriting in an empty part of your screen while it explains. What a drawing can't show comes up as a picture from Wikimedia Commons (only the search words are sent). The same switch is on the island's Teacher row.")
+    }
 
     var body: some View {
         SettingsRow(title: Self.title, detail: Self.detail,
@@ -160,7 +165,7 @@ struct IslandDefaultComponentRow: View {
     }
 
     var body: some View {
-        SettingsRow(title: "Shows first", detail: "What the open island shows when nothing else is going on.") {
+        SettingsRow(title: L.t("Shows first"), detail: L.t("What the open island shows when nothing else is going on.")) {
             Picker("", selection: Binding(get: { defaultID }, set: { newValue in
                 defaultID = newValue
                 var settings = IslandComponentSettings(defaults: .standard)
@@ -197,7 +202,7 @@ struct IslandComponentOrderRow: View {
     @State private var enabledPlugins = IslandComponentSettings(defaults: .standard).enabledPlugins
 
     var body: some View {
-        SettingsRow(title: "Component order", detail: "The order of the island's capsule when there is more than one to flip to.") {
+        SettingsRow(title: L.t("Component order"), detail: L.t("The order of the island's capsule when there is more than one to flip to.")) {
             VStack(alignment: .trailing, spacing: 4) {
                 ForEach(Array(order.enumerated()), id: \.element) { index, id in
                     HStack(spacing: 6) {

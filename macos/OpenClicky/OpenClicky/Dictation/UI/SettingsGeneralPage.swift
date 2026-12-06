@@ -18,63 +18,69 @@ extension SettingsCatalog {
         return [
             SettingsItem(
                 id: "general.appearance",
-                title: "Appearance", detail: "The orb and its transcript box follow this. The island stays dark.",
-                keywords: ["light", "dark", "auto", "match the mac", "theme", "mode", "colour", "color"],
+                title: L.t("Appearance"), detail: L.t("The orb and its transcript box follow this. The island stays dark."),
+                keywords: ["light", "dark", "auto", "match the mac", "theme", "mode", "colour", "color",
+                           "浅色", "深色", "自动", "外观", "主题", "颜色", "跟随系统"],
                 view: AnyView(AppearancePicker(settings: settings))),
             SettingsItem(
                 id: "general.hudPlacement",
-                title: "Where it lives", detail: "The notch, a drawer on the left or right edge, or hidden until you use a shortcut.",
-                keywords: ["notch", "island", "hud", "side", "edge", "drawer", "hide", "hidden", "position", "placement", "shortcuts only"],
+                title: L.t("Where it lives"), detail: L.t("The notch, a drawer on the left or right edge, or hidden until you use a shortcut."),
+                keywords: ["notch", "island", "hud", "side", "edge", "drawer", "hide", "hidden", "position", "placement", "shortcuts only",
+                           "刘海", "灵动岛", "边缘", "抽屉", "隐藏", "位置", "快捷键"],
                 view: AnyView(HUDPlacementRow(companionManager: companionManager))),
             SettingsItem(
                 id: "general.menuBarIcon",
-                title: "Show in menu bar", detail: "Off is fine: the island is OpenClicky’s home.",
-                keywords: ["menu bar", "status item", "icon", "tray"],
+                title: L.t("Show in menu bar"), detail: L.t("Off is fine: the island is OpenClicky’s home."),
+                keywords: ["menu bar", "status item", "icon", "tray", "菜单栏", "状态栏", "图标"],
                 view: AnyView(MenuBarIconRow(companionManager: companionManager))),
             SettingsItem(
                 id: "general.appIcon",
-                title: "App icon", detail: "Its colour in the Dock and in this window. Finder keeps the red one.",
-                keywords: ["icon", "colour", "color", "dock", "app icon", "signal", "ultraviolet", "sunset", "paper", "aqua", "purple", "blue", "pink", "red"],
+                title: L.t("App icon"), detail: L.t("Its colour in the Dock and in this window. Finder keeps the red one."),
+                keywords: ["icon", "colour", "color", "dock", "app icon", "signal", "ultraviolet", "sunset", "paper", "aqua", "purple", "blue", "pink", "red",
+                           "图标", "颜色", "程序坞", "紫色", "蓝色", "粉色", "红色"],
                 view: AnyView(AppIconColorPicker(settings: settings))),
             SettingsItem(
                 id: "general.openAtLogin",
-                title: "Open at login", detail: "So \(dictationKeyName) always works.",
-                keywords: ["startup", "launch", "restart", "login item", "boot"],
-                view: AnyView(SettingsRow(title: "Open at login", detail: "So \(dictationKeyName) always works.") { LoginItemToggle() })),
+                title: L.t("Open at login"), detail: L.f("So {0} always works.", dictationKeyName),
+                keywords: ["startup", "launch", "restart", "login item", "boot", "启动", "开机", "登录项", "重启"],
+                view: AnyView(SettingsRow(title: L.t("Open at login"), detail: L.f("So {0} always works.", dictationKeyName)) { LoginItemToggle() })),
             SettingsItem(
                 id: "general.walkthrough",
-                title: "Welcome tour", detail: "Clicky shows you dictating, asking and handing over a task, from the island.",
-                keywords: ["onboarding", "setup", "replay", "tour", "first run"],
-                view: AnyView(SettingsRow(title: "Welcome tour", detail: "Clicky shows you dictating, asking and handing over a task, from the island.") {
-                    Button("Replay…") { companionManager.firstRunTour.replay() }
+                title: L.t("Welcome tour"), detail: L.t("Clicky shows you dictating, asking and handing over a task, from the island."),
+                keywords: ["onboarding", "setup", "replay", "tour", "first run", "导览", "新手", "重播", "第一次"],
+                view: AnyView(SettingsRow(title: L.t("Welcome tour"), detail: L.t("Clicky shows you dictating, asking and handing over a task, from the island.")) {
+                    Button(L.t("Replay…")) { companionManager.firstRunTour.replay() }
                         .pointerCursor()
                 })),
             SettingsItem(
                 id: "general.settingsTour",
-                title: "Settings tour", detail: "A one-minute look around this window: Clicky points at what matters most.",
-                keywords: ["tour", "crash course", "show me around", "help", "guide", "replay", "walkthrough"],
-                view: AnyView(SettingsRow(title: "Settings tour", detail: "A one-minute look around this window: Clicky points at what matters most.") {
-                    Button("Play") { companionManager.startSettingsTour() }
+                title: L.t("Settings tour"), detail: L.t("A one-minute look around this window: Clicky points at what matters most."),
+                keywords: ["tour", "crash course", "show me around", "help", "guide", "replay", "walkthrough",
+                           "导览", "带我看看", "帮助", "指南", "重播"],
+                view: AnyView(SettingsRow(title: L.t("Settings tour"), detail: L.t("A one-minute look around this window: Clicky points at what matters most.")) {
+                    Button(L.t("Play")) { companionManager.startSettingsTour() }
                         .pointerCursor()
                 })),
             SettingsItem(
                 id: "general.reduceMotion",
-                title: "Reduce motion", detail: Self.reduceMotionDetail,
-                keywords: ["animation", "motion", "accessibility", "calm", "pointer", "flight"],
-                view: AnyView(SettingsRow(title: "Reduce motion", detail: Self.reduceMotionDetail) {
+                title: L.t("Reduce motion"), detail: Self.reduceMotionDetail,
+                keywords: ["animation", "motion", "accessibility", "calm", "pointer", "flight",
+                           "动画", "动效", "辅助功能", "指针", "飞行"],
+                view: AnyView(SettingsRow(title: L.t("Reduce motion"), detail: Self.reduceMotionDetail) {
                     SettingsToggle(settings: settings, keyPath: \.reduceAnimation)
                 })),
             SettingsItem(
                 id: "general.voiceOverReadsAnswers",
-                title: "VoiceOver reads answers", detail: Self.voiceOverReadsAnswersDetail,
-                keywords: ["voiceover", "screen reader", "accessibility", "announce", "blind", "speech"],
-                view: AnyView(SettingsRow(title: "VoiceOver reads answers", detail: Self.voiceOverReadsAnswersDetail) {
+                title: L.t("VoiceOver reads answers"), detail: Self.voiceOverReadsAnswersDetail,
+                keywords: ["voiceover", "screen reader", "accessibility", "announce", "blind", "speech",
+                           "读屏", "旁白", "辅助功能", "朗读", "语音"],
+                view: AnyView(SettingsRow(title: L.t("VoiceOver reads answers"), detail: Self.voiceOverReadsAnswersDetail) {
                     SettingsToggle(settings: settings, keyPath: \.voiceOverReadsAnswers)
                 })),
             SettingsItem(
                 id: "about.autoUpdate",
-                title: "Check for updates daily", detail: "Updates come through Sparkle.",
-                keywords: ["update", "updates", "sparkle", "automatic"],
+                title: L.t("Check for updates daily"), detail: L.t("Updates come through Sparkle."),
+                keywords: ["update", "updates", "sparkle", "automatic", "更新", "自动"],
                 view: AnyView(AutomaticUpdatesRow())),
         ]
     }
@@ -97,15 +103,15 @@ struct AppearanceToolbarMenu: View {
 
     private func title(for appearance: DictationAppearance) -> String {
         switch appearance {
-        case .light: return "Light"
-        case .dark: return "Dark"
-        case .system: return "Auto"
+        case .light: return L.t("Light")
+        case .dark: return L.t("Dark")
+        case .system: return L.t("Auto")
         }
     }
 
     var body: some View {
         Menu {
-            Picker("Appearance", selection: $settings.appearance) {
+            Picker(L.t("Appearance"), selection: $settings.appearance) {
                 ForEach(DictationAppearance.allCases) { appearance in
                     Label(title(for: appearance), systemImage: symbol(for: appearance)).tag(appearance)
                 }
@@ -115,8 +121,8 @@ struct AppearanceToolbarMenu: View {
             Image(systemName: symbol(for: settings.appearance))
         }
         .menuIndicator(.hidden)
-        .help("Appearance: \(title(for: settings.appearance)). The orb follows it; the island stays dark.")
-        .accessibilityLabel("Appearance")
+        .help(L.f("Appearance: {0}. The orb follows it; the island stays dark.", title(for: settings.appearance)))
+        .accessibilityLabel(L.t("Appearance"))
         .pointerCursor()
     }
 }
@@ -129,8 +135,8 @@ private struct AppIconColorPicker: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(settingsHighlighted("App icon", query: searchQuery)).font(SettingsLook.rowTitle)
-                Text(settingsHighlighted("Its colour in the Dock and in this window. Finder keeps the red one.", query: searchQuery))
+                Text(settingsHighlighted(L.t("App icon"), query: searchQuery)).font(SettingsLook.rowTitle)
+                Text(settingsHighlighted(L.t("Its colour in the Dock and in this window. Finder keeps the red one."), query: searchQuery))
                     .font(SettingsLook.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -167,7 +173,7 @@ private struct AppIconColorTile: View {
             }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(color.title) app icon")
+        .accessibilityLabel(L.f("{0} app icon", color.title))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .pointerCursor()
     }
@@ -180,8 +186,8 @@ private struct AppearancePicker: View {
     var body: some View {
         HStack(alignment: .top, spacing: 16) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(settingsHighlighted("Appearance", query: searchQuery)).font(SettingsLook.rowTitle)
-                Text(settingsHighlighted("The orb and its transcript box follow this. The island stays dark.", query: searchQuery))
+                Text(settingsHighlighted(L.t("Appearance"), query: searchQuery)).font(SettingsLook.rowTitle)
+                Text(settingsHighlighted(L.t("The orb and its transcript box follow this. The island stays dark."), query: searchQuery))
                     .font(SettingsLook.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -203,9 +209,9 @@ private struct AppearanceTile: View {
 
     private var label: String {
         switch appearance {
-        case .light: return "Light"
-        case .dark: return "Dark"
-        case .system: return "Auto"
+        case .light: return L.t("Light")
+        case .dark: return L.t("Dark")
+        case .system: return L.t("Auto")
         }
     }
 
@@ -245,19 +251,19 @@ extension HUDPlacement {
     /// The pop-up's label in the Settings window ("Left edge").
     var settingsTitle: String {
         switch self {
-        case .notch: return "Notch"
-        case .left: return "Left edge"
-        case .right: return "Right edge"
-        case .hidden: return "Hidden"
+        case .notch: return L.t("Notch")
+        case .left: return L.t("Left edge")
+        case .right: return L.t("Right edge")
+        case .hidden: return L.t("Hidden")
         }
     }
 
     var settingsDetail: String {
         switch self {
-        case .notch: return "Hangs from the notch. Hover to peek, click to open."
-        case .left: return "A drawer on the left edge of every screen. Hover the handle to open."
-        case .right: return "A drawer on the right edge of every screen. Hover the handle to open."
-        case .hidden: return "Nothing on screen until you use a shortcut. The menu bar icon opens the panel."
+        case .notch: return L.t("Hangs from the notch. Hover to peek, click to open.")
+        case .left: return L.t("A drawer on the left edge of every screen. Hover the handle to open.")
+        case .right: return L.t("A drawer on the right edge of every screen. Hover the handle to open.")
+        case .hidden: return L.t("Nothing on screen until you use a shortcut. The menu bar icon opens the panel.")
         }
     }
 }
@@ -274,7 +280,7 @@ private struct HUDPlacementRow: View {
     }
 
     var body: some View {
-        SettingsRow(title: "Where it lives", detail: placement.settingsDetail) {
+        SettingsRow(title: L.t("Where it lives"), detail: placement.settingsDetail) {
             Picker("", selection: Binding(get: { placement }, set: { companionManager.setHUDPlacement($0) })) {
                 ForEach(HUDPlacement.allCases) { placement in Text(placement.settingsTitle).tag(placement) }
             }
@@ -303,8 +309,8 @@ private struct MenuBarIconRow: View {
 
     var body: some View {
         let isForcedOn = placement == .hidden
-        SettingsRow(title: "Show in menu bar",
-                    detail: isForcedOn ? "Always on while OpenClicky is hidden, so you can still reach it." : "Off is fine: the island is OpenClicky’s home.") {
+        SettingsRow(title: L.t("Show in menu bar"),
+                    detail: isForcedOn ? L.t("Always on while OpenClicky is hidden, so you can still reach it.") : L.t("Off is fine: the island is OpenClicky’s home.")) {
             SettingsSwitch(isOn: Binding(get: { isVisible || isForcedOn }, set: { companionManager.setMenuBarIconVisible($0) }))
                 .disabled(isForcedOn)
         }
@@ -332,6 +338,11 @@ private struct LoginItemToggle: View {
 }
 
 extension SettingsCatalog {
-    static let reduceMotionDetail = "The pointer jumps instead of flying, and the orb and the island appear without animating. Always on while macOS’s Reduce Motion is on."
-    static let voiceOverReadsAnswersDetail = "While VoiceOver is on, VoiceOver says the answers in your own voice and speed instead of a second voice talking over it. The pointer always tells VoiceOver what it lands on."
+    static var reduceMotionDetail: String {
+        L.t("The pointer jumps instead of flying, and the orb and the island appear without animating. Always on while macOS’s Reduce Motion is on.")
+    }
+
+    static var voiceOverReadsAnswersDetail: String {
+        L.t("While VoiceOver is on, VoiceOver says the answers in your own voice and speed instead of a second voice talking over it. The pointer always tells VoiceOver what it lands on.")
+    }
 }

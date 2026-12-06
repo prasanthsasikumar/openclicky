@@ -86,23 +86,23 @@ struct SettingsTourStep {
     /// About a minute in all: what someone needs to find their way, in sidebar order where it can be.
     static let all: [SettingsTourStep] = [
         SettingsTourStep(destination: .settings(.dictation), targetID: nil,
-                         bubble: "six pages (esc stops the tour)", line: .settingsTourIntro),
+                         bubble: L.t("six pages (esc stops the tour)"), line: .settingsTourIntro),
         SettingsTourStep(destination: .settings(.dictation), targetID: "keyboard.dictationKey",
-                         bubble: "the key you hold", line: .settingsTourDictation),
+                         bubble: L.t("the key you hold"), line: .settingsTourDictation),
         SettingsTourStep(destination: .settings(.dictation), targetID: "dictation.language",
-                         bubble: "your language", line: .settingsTourLanguage),
+                         bubble: L.t("your language"), line: .settingsTourLanguage),
         SettingsTourStep(destination: .section(.words), targetID: nil,
-                         bubble: "everything you said", line: .settingsTourWords),
+                         bubble: L.t("everything you said"), line: .settingsTourWords),
         SettingsTourStep(destination: .settings(.clicky), targetID: "clicky.speechVoice",
-                         bubble: "how i sound", line: .settingsTourVoice),
+                         bubble: L.t("how i sound"), line: .settingsTourVoice),
         SettingsTourStep(destination: .settings(.clicky), targetID: "clicky.pointer",
-                         bubble: "when i show up", line: .settingsTourPointer),
+                         bubble: L.t("when i show up"), line: .settingsTourPointer),
         SettingsTourStep(destination: .settings(.clicky), targetID: "keyboard.talk",
-                         bubble: "every shortcut", line: .settingsTourShortcuts),
+                         bubble: L.t("every shortcut"), line: .settingsTourShortcuts),
         SettingsTourStep(destination: .settings(.account), targetID: "account.keys",
-                         bubble: "your own keys", line: .settingsTourKeys),
+                         bubble: L.t("your own keys"), line: .settingsTourKeys),
         SettingsTourStep(destination: .settings(.general), targetID: "general.settingsTour",
-                         bubble: "watch it again here", line: .settingsTourDone),
+                         bubble: L.t("watch it again here"), line: .settingsTourDone),
     ]
 }
 

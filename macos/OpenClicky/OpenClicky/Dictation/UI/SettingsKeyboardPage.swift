@@ -22,34 +22,35 @@ extension SettingsCatalog {
         let rightHandKeyNote: String = {
             switch settings.dictationKey {
             case .fn: return ""
-            case .rightOption: return " Talk uses the left ⌥ with ⌃. A key typed with right ⌥ held (é, €) cancels the take."
-            case .rightCommand: return " A shortcut typed with right ⌘ held (⌘C) cancels the take."
-            case .rightControl: return " Edits, hands-free and ⌃ twice use the left ⌃."
-            case .custom(let key): return key.isModifier ? "" : " While it is the dictation key, \(key.label) does nothing else."
+            case .rightOption: return L.t(" Talk uses the left ⌥ with ⌃. A key typed with right ⌥ held (é, €) cancels the take.")
+            case .rightCommand: return L.t(" A shortcut typed with right ⌘ held (⌘C) cancels the take.")
+            case .rightControl: return L.t(" Edits, hands-free and ⌃ twice use the left ⌃.")
+            case .custom(let key): return key.isModifier ? "" : L.f(" While it is the dictation key, {0} does nothing else.", key.label)
             }
         }()
-        let dictationKeyDetail = "Hold to talk anywhere. Tap to start a take, tap again to finish." + rightHandKeyNote
+        let dictationKeyDetail = L.t("Hold to talk anywhere. Tap to start a take, tap again to finish.") + rightHandKeyNote
         return [
             SettingsItem(
                 id: "keyboard.dictationKey",
-                title: "Dictation key", detail: dictationKeyDetail,
-                keywords: ["fn", "hotkey", "push to talk", "right option", "right command", "right control", "dictate", "shortcut"],
-                view: AnyView(SettingsRow(title: "Dictation key", detail: dictationKeyDetail) {
+                title: L.t("Dictation key"), detail: dictationKeyDetail,
+                keywords: ["fn", "hotkey", "push to talk", "right option", "right command", "right control", "dictate", "shortcut",
+                           "口述键", "快捷键", "按住说话", "右 option", "右 command", "右 control", "听写"],
+                view: AnyView(SettingsRow(title: L.t("Dictation key"), detail: dictationKeyDetail) {
                     DictationKeyPicker(settings: settings)
                 })),
             SettingsItem(
                 id: "keyboard.fnWarning",
-                title: "fn also opens \(fnKeyState.usageNoun)", detail: "macOS uses the same key. You can switch it back in the system’s Keyboard settings.",
-                keywords: ["fn", "emoji", "globe", "free the fn key", "keyboard settings"],
+                title: L.f("fn also opens {0}", fnKeyState.usageNoun), detail: L.t("macOS uses the same key. You can switch it back in the system’s Keyboard settings."),
+                keywords: ["fn", "emoji", "globe", "free the fn key", "keyboard settings", "表情", "地球仪", "键盘设置"],
                 isRelevant: { dictationKeyIsFn && !FnKeyState.shared.isFree },
                 view: AnyView(FnKeyWarningRow(fnKeyState: fnKeyState))),
             SettingsItem(
                 id: "keyboard.fnFree",
-                title: "fn is free for dictation", detail: "macOS’s own fn action is off (Keyboard settings → Press 🌐 key to: Do Nothing).",
-                keywords: ["fn", "emoji", "globe", "give fn back"],
+                title: L.t("fn is free for dictation"), detail: L.t("macOS’s own fn action is off (Keyboard settings → Press 🌐 key to: Do Nothing)."),
+                keywords: ["fn", "emoji", "globe", "give fn back", "表情", "地球仪", "归还"],
                 isRelevant: { dictationKeyIsFn && FnKeyState.shared.isFree },
-                view: AnyView(SettingsRow(title: "fn is free for dictation", detail: "macOS’s own fn action is off (Keyboard settings → Press 🌐 key to: Do Nothing).") {
-                    Button("Give fn Back to macOS") { fnKeyState.giveBack() }
+                view: AnyView(SettingsRow(title: L.t("fn is free for dictation"), detail: L.t("macOS’s own fn action is off (Keyboard settings → Press 🌐 key to: Do Nothing).")) {
+                    Button(L.t("Give fn Back to macOS")) { fnKeyState.giveBack() }
                         .pointerCursor()
                 })),
         ]
@@ -62,49 +63,57 @@ extension SettingsCatalog {
         return [
             SettingsItem(
                 id: "keyboard.edit",
-                title: "Edit selected text", detail: "Hold and say the change, like “make it formal”.",
-                keywords: ["hey clicky", "edit", "rewrite", "control", "⌃", "selection"],
-                view: AnyView(SettingsRow(title: "Edit selected text", detail: "Hold and say the change, like “make it formal”.") {
-                    SettingsKeys(keys: [key, "⌃"], gesture: "hold")
+                title: L.t("Edit selected text"), detail: L.t("Hold and say the change, like “make it formal”."),
+                keywords: ["hey clicky", "edit", "rewrite", "control", "⌃", "selection",
+                           "编辑", "改写", "修改", "选中", "文字"],
+                view: AnyView(SettingsRow(title: L.t("Edit selected text"), detail: L.t("Hold and say the change, like “make it formal”.")) {
+                    SettingsKeys(keys: [key, "⌃"], gesture: L.t("hold"))
                 })),
             SettingsItem(
                 id: "keyboard.cancel",
-                title: "Cancel a take", detail: "Nothing is pasted.",
-                keywords: ["esc", "escape", "discard", "stop", "double-tap"],
-                view: AnyView(SettingsRow(title: "Cancel a take", detail: "Nothing is pasted.") {
-                    SettingsKeys(keys: ["esc"], gesture: "or \(key) twice")
+                title: L.t("Cancel a take"), detail: L.t("Nothing is pasted."),
+                keywords: ["esc", "escape", "discard", "stop", "double-tap", "取消", "放弃", "停止", "连按两次"],
+                view: AnyView(SettingsRow(title: L.t("Cancel a take"), detail: L.t("Nothing is pasted.")) {
+                    SettingsKeys(keys: ["esc"], gesture: L.f("or {0} twice", key))
                 })),
             SettingsItem(
                 id: "keyboard.talk",
-                title: "Talk to Clicky", detail: Self.talkDetail,
-                keywords: ["⌃", "⌥", "⇧", "control option", "option shift", "control shift", "voice", "ask", "companion", "voiceover", "talk keys"],
-                view: AnyView(SettingsRow(title: "Talk to Clicky", detail: Self.talkDetail) {
+                title: L.t("Talk to Clicky"), detail: Self.talkDetail,
+                keywords: ["⌃", "⌥", "⇧", "control option", "option shift", "control shift", "voice", "ask", "companion", "voiceover", "talk keys",
+                           "说话", "提问", "语音", "对讲键", "快捷键"],
+                view: AnyView(SettingsRow(title: L.t("Talk to Clicky"), detail: Self.talkDetail) {
                     TalkShortcutPicker(settings: settings)
                 })),
             SettingsItem(
                 id: "keyboard.type",
-                title: "Type to Clicky", detail: Self.typeDetail,
-                keywords: ["⌃", "composer", "notch", "island", "text", "control twice"],
-                view: AnyView(SettingsRow(title: "Type to Clicky", detail: Self.typeDetail) {
-                    SettingsKeys(keys: ["⌃"], gesture: "tap twice")
+                title: L.t("Type to Clicky"), detail: Self.typeDetail,
+                keywords: ["⌃", "composer", "notch", "island", "text", "control twice",
+                           "输入", "文字", "刘海", "灵动岛", "连按两次"],
+                view: AnyView(SettingsRow(title: L.t("Type to Clicky"), detail: Self.typeDetail) {
+                    SettingsKeys(keys: ["⌃"], gesture: L.t("tap twice"))
                 })),
             // Hands-free runs on fast voice or, without a realtime key, on the standard lane; with
             // nothing that can answer the keys would do nothing, so it isn't listed.
             SettingsItem(
                 id: "keyboard.handsFree",
-                title: "Hands-free", detail: "Always-on listening. Same keys to stop.",
-                keywords: ["always on", "realtime", "listening", "hands free"],
+                title: L.t("Hands-free"), detail: L.t("Always-on listening. Same keys to stop."),
+                keywords: ["always on", "realtime", "listening", "hands free", "免提", "常听", "实时", "监听"],
                 isRelevant: { usesRealtime || OpenClickyConfiguration.isConfigured },
-                view: AnyView(SettingsRow(title: "Hands-free", detail: "Always-on listening. Same keys to stop.") {
-                    SettingsKeys(keys: [key, "⌃"], gesture: "tap twice")
+                view: AnyView(SettingsRow(title: L.t("Hands-free"), detail: L.t("Always-on listening. Same keys to stop.")) {
+                    SettingsKeys(keys: [key, "⌃"], gesture: L.t("tap twice"))
                 })),
         ]
     }
 }
 
 extension SettingsCatalog {
-    static let talkDetail = "Ask about anything on screen. It answers out loud and points. Automatic is ⌃⌥, or ⌥⇧ while VoiceOver is on, since ⌃⌥ is VoiceOver’s own key. Another key pressed with them is a shortcut, not a question."
-    static let typeDetail = "A one-line composer opens in the island. Off while VoiceOver is on, where a ⌃ tap stops VoiceOver speaking."
+    static var talkDetail: String {
+        L.t("Ask about anything on screen. It answers out loud and points. Automatic is ⌃⌥, or ⌥⇧ while VoiceOver is on, since ⌃⌥ is VoiceOver’s own key. Another key pressed with them is a shortcut, not a question.")
+    }
+
+    static var typeDetail: String {
+        L.t("A one-line composer opens in the island. Off while VoiceOver is on, where a ⌃ tap stops VoiceOver speaking.")
+    }
 }
 
 /// The keys held to talk.
@@ -117,10 +126,10 @@ private struct TalkShortcutPicker: View {
                 ForEach(TalkShortcut.allCases) { shortcut in Text(shortcut.settingsTitle).tag(shortcut) }
             }
             .labelsHidden().fixedSize()
-            .accessibilityLabel("Talk keys")
+            .accessibilityLabel(L.t("Talk keys"))
             .pointerCursor()
             // What the choice means right now ("automatic" follows VoiceOver).
-            SettingsKeys(keys: settings.talkShortcut.resolved(voiceOverIsRunning: VoiceOverAnnouncer.isVoiceOverRunning).keycaps, gesture: "hold")
+            SettingsKeys(keys: settings.talkShortcut.resolved(voiceOverIsRunning: VoiceOverAnnouncer.isVoiceOverRunning).keycaps, gesture: L.t("hold"))
         }
     }
 }
@@ -137,10 +146,10 @@ final class FnKeyState: ObservableObject {
     /// "the emoji picker", or what else fn does.
     var usageNoun: String {
         switch usage {
-        case .emojiAndSymbols, .none: return "the Emoji picker"
-        case .changeInputSource: return "the input source switcher"
-        case .startDictation: return "Apple Dictation"
-        case .doNothing: return "nothing"
+        case .emojiAndSymbols, .none: return L.t("the Emoji picker")
+        case .changeInputSource: return L.t("the input source switcher")
+        case .startDictation: return L.t("Apple Dictation")
+        case .doNothing: return L.t("nothing")
         }
     }
 
@@ -168,13 +177,13 @@ private struct FnKeyWarningRow: View {
                 .font(.system(size: 17))
                 .foregroundStyle(.white, SettingsLook.warning)
             VStack(alignment: .leading, spacing: 2) {
-                Text(settingsHighlighted("fn also opens \(fnKeyState.usageNoun)", query: searchQuery)).font(SettingsLook.rowTitle)
-                Text(settingsHighlighted("macOS uses the same key. You can switch it back in the system’s Keyboard settings.", query: searchQuery))
+                Text(settingsHighlighted(L.f("fn also opens {0}", fnKeyState.usageNoun), query: searchQuery)).font(SettingsLook.rowTitle)
+                Text(settingsHighlighted(L.t("macOS uses the same key. You can switch it back in the system’s Keyboard settings."), query: searchQuery))
                     .font(SettingsLook.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 12)
-            Button("Set fn to Do Nothing") { fnKeyState.free() }
+            Button(L.t("Set fn to Do Nothing")) { fnKeyState.free() }
                 .pointerCursor()
         }
         .padding(.vertical, 4)
@@ -199,7 +208,7 @@ private struct DictationKeyPicker: View {
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.trailing)
                         .frame(maxWidth: 260, alignment: .trailing)
-                    Button("Cancel") { stopRecording() }
+                    Button(L.t("Cancel")) { stopRecording() }
                         .pointerCursor()
                 }
             } else {
@@ -213,12 +222,12 @@ private struct DictationKeyPicker: View {
                         Text(key.settingsTitle).tag(key)
                     }
                     Divider()
-                    Text(settings.dictationKey.customKey == nil ? "Record a key…" : "Record a different key…").tag(Self.recordRequest)
+                    Text(settings.dictationKey.customKey == nil ? L.t("Record a key…") : L.t("Record a different key…")).tag(Self.recordRequest)
                 }
                 .labelsHidden().fixedSize()
                 .pointerCursor()
                 if swallowUnavailable && settings.dictationKey.isNonModifierKey {
-                    Text("Your key also does its usual job until OpenClicky has Accessibility.")
+                    Text(L.t("Your key also does its usual job until OpenClicky has Accessibility."))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -254,9 +263,9 @@ extension DictationHotkey {
     var settingsTitle: String {
         switch self {
         case .fn: return "fn"
-        case .rightOption: return "Right Option ⌥"
-        case .rightCommand: return "Right Command ⌘"
-        case .rightControl: return "Right Control ⌃"
+        case .rightOption: return L.t("Right Option ⌥")
+        case .rightCommand: return L.t("Right Command ⌘")
+        case .rightControl: return L.t("Right Control ⌃")
         case .custom(let key): return key.label
         }
     }

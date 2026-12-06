@@ -95,14 +95,14 @@ struct SettingsCatalog {
                 view: AnyView(SettingsNavigationRow(title: title, detail: detail, destination: destination)))
         }
         return [
-            item("dictation.openWords", title: "Your words", detail: "Every take, with search. Try dictation here.",
-                 keywords: ["history", "takes", "try"], destination: .section(.words)),
-            item("dictation.openWriting", title: "How it writes", detail: "Dictionary, snippets and per-app styles.",
-                 keywords: ["dictionary", "snippets", "styles"], destination: .section(.writing)),
-            item("dictation.openOrb", title: "The orb", detail: "Style, theme, size and when it appears.",
-                 keywords: ["orb", "pill", "look", "theme", "size"], destination: .settings(.orb)),
-            item("island.openCalendars", title: "Calendars", detail: "Which calendars the island shows.",
-                 keywords: ["calendar", "calendars", "hide", "show", "account"], destination: .settings(.calendars)),
+            item("dictation.openWords", title: L.t("Your words"), detail: L.t("Every take, with search. Try dictation here."),
+                 keywords: ["history", "takes", "try", "历史", "记录", "口述", "试试"], destination: .section(.words)),
+            item("dictation.openWriting", title: L.t("How it writes"), detail: L.t("Dictionary, snippets and per-app styles."),
+                 keywords: ["dictionary", "snippets", "styles", "词典", "短语", "片段", "风格", "写作"], destination: .section(.writing)),
+            item("dictation.openOrb", title: L.t("The orb"), detail: L.t("Style, theme, size and when it appears."),
+                 keywords: ["orb", "pill", "look", "theme", "size", "悬浮球", "主题", "样式", "大小", "外观"], destination: .settings(.orb)),
+            item("island.openCalendars", title: L.t("Calendars"), detail: L.t("Which calendars the island shows."),
+                 keywords: ["calendar", "calendars", "hide", "show", "account", "日历", "显示", "隐藏", "账户"], destination: .settings(.calendars)),
         ]
     }
 
@@ -113,21 +113,25 @@ struct SettingsCatalog {
                 id: id, page: .dictation, section: section.sidebarTitle, title: title, detail: detail, keywords: keywords,
                 searchOnlyGroup: section.sidebarTitle, showsOnPage: false,
                 view: AnyView(SettingsRow(title: title, detail: detail) {
-                    Button("Open \(section.sidebarTitle)") { companionManager.showDictationWindow(section: section) }
+                    Button(L.f("Open {0}", section.sidebarTitle)) { companionManager.showDictationWindow(section: section) }
                         .pointerCursor()
                 }))
         }
         return [
-            item("words.takes", section: .words, title: "Your takes", detail: "Every take you dictated, with search and filters.",
-                 keywords: ["history", "takes", "transcript", "past", "record", "recording", "retry", "dictated"]),
-            item("words.tryIt", section: .words, title: "Try it here", detail: "A box to dictate into and see what OpenClicky writes.",
-                 keywords: ["test", "practice", "try", "scratch"]),
-            item("writing.dictionary", section: .writing, title: "Dictionary", detail: "Names and terms written exactly as you expect.",
-                 keywords: ["dictionary", "terms", "names", "spelling", "vocabulary", "words", "misheard"]),
-            item("writing.snippets", section: .writing, title: "Snippets", detail: "Say a short phrase, get a longer text.",
-                 keywords: ["snippet", "shortcut", "text expansion", "template", "signature", "address", "email"]),
-            item("writing.styles", section: .writing, title: "Styles", detail: "How you sound, app by app: the rules the AI clean-up reads.",
-                 keywords: ["style", "tone", "formal", "casual", "per app", "rules", "apps"]),
+            item("words.takes", section: .words, title: L.t("Your takes"), detail: L.t("Every take you dictated, with search and filters."),
+                 keywords: ["history", "takes", "transcript", "past", "record", "recording", "retry", "dictated",
+                            "历史", "记录", "口述", "转写", "重试", "录音"]),
+            item("words.tryIt", section: .words, title: L.t("Try it here"), detail: L.t("A box to dictate into and see what OpenClicky writes."),
+                 keywords: ["test", "practice", "try", "scratch", "测试", "练习", "试试"]),
+            item("writing.dictionary", section: .writing, title: L.t("Dictionary"), detail: L.t("Names and terms written exactly as you expect."),
+                 keywords: ["dictionary", "terms", "names", "spelling", "vocabulary", "words", "misheard",
+                            "词典", "词条", "名字", "拼写", "词汇", "听错"]),
+            item("writing.snippets", section: .writing, title: L.t("Snippets"), detail: L.t("Say a short phrase, get a longer text."),
+                 keywords: ["snippet", "shortcut", "text expansion", "template", "signature", "address", "email",
+                            "短语", "片段", "快捷", "模板", "签名", "地址", "邮件"]),
+            item("writing.styles", section: .writing, title: L.t("Styles"), detail: L.t("How you sound, app by app: the rules the AI clean-up reads."),
+                 keywords: ["style", "tone", "formal", "casual", "per app", "rules", "apps",
+                            "风格", "语气", "正式", "随意", "按应用", "规则", "应用"]),
         ]
     }
 
