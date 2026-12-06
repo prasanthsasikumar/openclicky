@@ -117,7 +117,7 @@ enum AgentSessionParser {
         if let stopReason = message["stop_reason"] as? String, stopReason == "end_turn" || stopReason == "stop_sequence" {
             parse.activity = .idle
             let textBlocks = (message["content"] as? [[String: Any]] ?? []).filter { $0["type"] as? String == "text" }
-            if let closingText = textBlocks.last?["text"] as? String, !closingText.isEmpty { parse.closingText = String(closingText.suffix(closingTextLength)) }
+            if let closingText = textBlocks.last?["text"] as? String, !closingText.isEmpty { parse.closingText = closingPart(of: closingText) }
             return parse
         }
         guard let blocks = message["content"] as? [[String: Any]], let last = blocks.last else {
@@ -180,7 +180,7 @@ enum AgentSessionParser {
                 break
             }
         }
-        if parse.activity == .idle, let lastAssistantText, !lastAssistantText.isEmpty { parse.closingText = String(lastAssistantText.suffix(closingTextLength)) }
+        if parse.activity == .idle, let lastAssistantText, !lastAssistantText.isEmpty { parse.closingText = closingPart(of: lastAssistantText) }
         return parse
     }
 
@@ -199,6 +199,15 @@ enum AgentSessionParser {
             guard let data = line.data(using: .utf8), let object = try? JSONSerialization.jsonObject(with: data) else { return nil }
             return object as? [String: Any]
         }
+    }
+
+    /// A long answer is kept as its opening line and its end from a line's start, so neither the
+    /// first sentence nor the closing question is cut in half.
+    private static func closingPart(of answer: String) -> String {
+        guard answer.count > closingTextLength else { return answer }
+        var ending = String(answer.suffix(closingTextLength))
+        if let firstNewline = ending.firstIndex(where: \.isNewline) { ending = String(ending[ending.index(after: firstNewline)...]) }
+        return firstLine(of: answer, limit: 300) + "\n" + ending
     }
 
     private static func toolDetail(filePath: String?, command: String?) -> String? {

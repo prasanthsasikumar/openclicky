@@ -25,6 +25,28 @@ final class RecordingPhoneDeckHost: PhoneDeckHost {
     var phoneDeckDictationStateChanges: AnyPublisher<PhoneDeckDictationState, Never> { dictationStateSubject.eraseToAnyPublisher() }
 }
 
+/// A host that can also run button tiles, as the app can.
+@MainActor
+final class RecordingPhoneDeckButtonHost: PhoneDeckHost, HandheldActionHost {
+    var shortcutEventsPerformed: [CompanionShortcutEvent] = []
+    var keyCombinationsPosted: [HandheldKeyCombination] = []
+    var timesTheIslandWasOpened = 0
+    var askIsListening = false
+    var dictationTakeIsInProgress = false
+
+    func performExternalShortcut(_ shortcutEvent: CompanionShortcutEvent) { shortcutEventsPerformed.append(shortcutEvent) }
+    func postKeyCombination(_ combination: HandheldKeyCombination) { keyCombinationsPosted.append(combination) }
+    func openIsland() { timesTheIslandWasOpened += 1 }
+    func goToWaitingTerminal() {}
+    func toggleWindowSwitcher() {}
+    func closeWindowSwitcher() {}
+    func toggleTabCycling() {}
+    func stopTabCycling() {}
+
+    var phoneDeckDictationState: PhoneDeckDictationState { .idle }
+    var phoneDeckDictationStateChanges: AnyPublisher<PhoneDeckDictationState, Never> { Just(.idle).eraseToAnyPublisher() }
+}
+
 struct PhoneDeckHTTPTests {
     private func parse(_ text: String) -> PhoneDeckHTTPParseResult {
         PhoneDeckHTTPRequestParser.parse(Data(text.utf8))
@@ -259,6 +281,8 @@ struct PhoneDeckRouterTests {
         var macIsLocked = false
         var dictationButtonResult = PhoneDeckRouter.DictationButtonResult.toggled
         var agentRowsGoneTo: [String] = []
+        var buttonsPressed: [String] = []
+        var layoutsSaved: [Data] = []
         var dictationButtonPresses = 0
     }
 
@@ -275,6 +299,14 @@ struct PhoneDeckRouterTests {
             goToAgent: { rowID in
                 surroundings.agentRowsGoneTo.append(rowID)
                 return rowID == "listed-row"
+            },
+            pressButton: { actionID in
+                surroundings.buttonsPressed.append(actionID)
+                return actionID == "stop"
+            },
+            saveLayout: { layoutBytes in
+                surroundings.layoutsSaved.append(layoutBytes)
+                return PhoneDeckLayout.read(fromJSON: layoutBytes) != nil
             })
     }
 
@@ -376,6 +408,26 @@ struct PhoneDeckRouterTests {
         #expect(surroundings.agentRowsGoneTo.count == 2)
     }
 
+    @Test func aButtonTileNeedsTheKeyAnUnlockedMacAndAKnownAction() {
+        let router = makeRouter()
+        #expect(router.respond(to: request("POST", "/api/press", query: ["action": "stop"])).statusCode == 401)
+        #expect(surroundings.buttonsPressed.isEmpty)
+        #expect(router.respond(to: request("POST", "/api/press", query: ["k": key, "action": "stop"])).statusCode == 200)
+        #expect(router.respond(to: request("POST", "/api/press", query: ["k": key, "action": "format-the-disk"])).statusCode == 404)
+        surroundings.macIsLocked = true
+        #expect(router.respond(to: request("POST", "/api/press", query: ["k": key, "action": "stop"])).statusCode == 423)
+        #expect(surroundings.buttonsPressed == ["stop", "format-the-disk"])
+    }
+
+    @Test func aLayoutIsKeptOnlyFromAPairedPhoneAndOnlyIfItReads() {
+        let router = makeRouter()
+        let layoutBody = #"{"screens":[[{"kind":"dictate","w":4,"h":2}]]}"#
+        #expect(router.respond(to: request("POST", "/api/layout", body: layoutBody)).statusCode == 401)
+        #expect(surroundings.layoutsSaved.isEmpty)
+        #expect(router.respond(to: request("POST", "/api/layout", query: ["k": key], body: layoutBody)).statusCode == 200)
+        #expect(router.respond(to: request("POST", "/api/layout", query: ["k": key], body: "nonsense")).statusCode == 400)
+    }
+
     @Test func anythingElseIsNotFound() {
         let router = makeRouter()
         #expect(router.respond(to: request("GET", "/api/dictate", query: ["k": key])).statusCode == 404)
@@ -454,6 +506,43 @@ struct PhoneDeckPluginTests {
         #expect(terminalRecord.sessionsBroughtForward.map(\.project) == ["site"])
         let seenSnapshot = try #require(try await nextSnapshot(from: &eventLines) { rows($0).first?["unseen"] as? Bool == false })
         #expect(rows(seenSnapshot).first?["state"] as? String == "done")
+    }
+
+    @Test func aButtonTileDoesWhatAHandheldsButtonWouldAndTheLayoutIsKept() async throws {
+        let host = RecordingPhoneDeckButtonHost()
+        let plugin = makePlugin(switchedOn: true)
+        plugin.attach(to: host)
+        defer { plugin.setEnabled(false); try? FileManager.default.removeItem(at: keyFileURL.deletingLastPathComponent()) }
+        await waitUntil { plugin.listeningPort != nil }
+        let phoneKey = PhoneDeckKey.loadOrCreate(at: keyFileURL)
+        func post(_ pathAndQuery: String, body: String = "") async throws -> Int? {
+            var request = URLRequest(url: address(plugin, pathAndQuery))
+            request.httpMethod = "POST"
+            request.httpBody = Data(body.utf8)
+            return ((try await URLSession.shared.data(for: request)).1 as? HTTPURLResponse)?.statusCode
+        }
+
+        #expect(try await post("/api/press?k=\(phoneKey)&action=stop") == 200)
+        #expect(host.shortcutEventsPerformed == [.escapePressed])
+        #expect(try await post("/api/press?k=\(phoneKey)&action=key.enter") == 200)
+        #expect(host.keyCombinationsPosted.map(\.keyCode) == [36])
+        #expect(try await post("/api/press?k=\(phoneKey)&action=island") == 200)
+        #expect(host.timesTheIslandWasOpened == 1)
+        #expect(try await post("/api/press?k=\(phoneKey)&action=type-anything") == 404)
+
+        // A phone starts with the standard screens, and one it arranges is what the next stream is sent.
+        let (firstStreamBytes, _) = try await URLSession.shared.bytes(from: address(plugin, "/events?k=\(phoneKey)"))
+        var firstStreamLines = firstStreamBytes.lines.makeAsyncIterator()
+        func screens(_ snapshot: [String: Any]) -> [[[String: Any]]] { (snapshot["layout"] as? [String: Any])?["screens"] as? [[[String: Any]]] ?? [] }
+        let standardSnapshot = try #require(try await nextSnapshot(from: &firstStreamLines) { _ in true })
+        #expect(screens(standardSnapshot).count == PhoneDeckLayout.standard.screens.count)
+        #expect((standardSnapshot["actions"] as? [[String: Any]])?.count == PhoneDeckButtonAction.all.count)
+        #expect(try await post("/api/layout?k=\(phoneKey)", body: #"{"screens":[[{"kind":"button","action":"ask","w":2,"h":1}]]}"#) == 200)
+        let arrangedSnapshot = try #require(try await nextSnapshot(from: &firstStreamLines) { screens($0).count == 1 })
+        #expect(screens(arrangedSnapshot).first?.first?["action"] as? String == "ask")
+        #expect(screens(arrangedSnapshot).first?.first?["w"] as? Int == 2)
+        plugin.resetLayout()
+        #expect(try await nextSnapshot(from: &firstStreamLines) { screens($0).count == PhoneDeckLayout.standard.screens.count } != nil)
     }
 
     @Test func aFinishedAgentWhoseTabIsInFrontHasBeenSeen() async throws {
@@ -610,7 +699,7 @@ struct PhoneDeckSettingsTests {
 
     @Test func onShowsHowToConnectAPhone() {
         let items = PhoneDeckSettings.items(plugin: makePlugin(switchedOn: true))
-        #expect(items.filter { $0.isRelevant() }.map(\.id) == ["phoneDeck.enabled", "island.openPhoneDeck", "phoneDeck.open", "phoneDeck.pairing", "phoneDeck.forget"])
+        #expect(items.filter { $0.isRelevant() }.map(\.id) == ["phoneDeck.enabled", "island.openPhoneDeck", "phoneDeck.open", "phoneDeck.pairing", "phoneDeck.forget", "phoneDeck.layout"])
     }
 
     @Test func itsPageJoinsTheSidebarOnlyWhileItIsOn() {
@@ -655,5 +744,58 @@ struct PhoneDeckTerminalTabsTests {
         let script = PhoneDeckTerminalTabs.scriptSelectingTab(onDevice: "/dev/ttys004\" then\ndo shell script \"x")
         #expect(script.contains("is \"/dev/ttys004thendoshellscriptx\" then"))
         #expect(!script.contains("do shell script"))
+    }
+}
+
+struct PhoneDeckLayoutTests {
+    private func read(_ layoutJSON: String) -> PhoneDeckLayout? {
+        PhoneDeckLayout.read(fromJSON: Data(layoutJSON.utf8))
+    }
+
+    @Test func theStandardLayoutSurvivesBeingSentAndRead() throws {
+        let sentBytes = try JSONSerialization.data(withJSONObject: PhoneDeckLayout.standard.jsonObject)
+        #expect(PhoneDeckLayout.read(fromJSON: sentBytes) == .standard)
+    }
+
+    @Test func everyStandardButtonIsAKnownAction() {
+        let standardActionIDs = PhoneDeckLayout.standard.screens.flatMap { $0 }.compactMap(\.actionID)
+        #expect(!standardActionIDs.isEmpty)
+        #expect(standardActionIDs.allSatisfy { PhoneDeckButtonAction.action(withID: $0) != nil })
+        #expect(Set(PhoneDeckButtonAction.all.map(\.id)).count == PhoneDeckButtonAction.all.count)
+    }
+
+    @Test func unknownTilesAndActionsAreDroppedAndSizesKeptWithinTheGrid() {
+        let layout = read(#"{"screens":[[{"kind":"button","action":"run-a-script"},{"kind":"camera"},{"kind":"clock","w":99,"h":-3},{"kind":"button","action":"stop"}],[],[{"kind":"nonsense"}]]}"#)
+        #expect(layout?.screens == [[
+            PhoneDeckTile(kind: .clock, actionID: nil, width: PhoneDeckTile.widestTile, height: 1),
+            PhoneDeckTile(kind: .button, actionID: "stop", width: 1, height: 1),
+        ]])
+    }
+
+    @Test func whatIsNotALayoutIsNotRead() {
+        #expect(read("nonsense") == nil)
+        #expect(read(#"{"screens":"all of them"}"#) == nil)
+        #expect(read(#"{"screens":[[]]}"#) == nil)
+    }
+
+    @Test func noMoreScreensOrTilesThanAllowed() {
+        let manyTiles = Array(repeating: #"{"kind":"clock"}"#, count: 30).joined(separator: ",")
+        let manyScreens = Array(repeating: "[\(manyTiles)]", count: 20).joined(separator: ",")
+        let layout = read("{\"screens\":[\(manyScreens)]}")
+        #expect(layout?.screens.count == PhoneDeckLayout.mostScreens)
+        #expect(layout?.screens.first?.count == PhoneDeckLayout.mostTilesOnAScreen)
+    }
+
+    @Test func thePersonsLayoutIsKeptAndCanBePutBack() {
+        let scratchSuiteName = "PhoneDeckLayoutTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: scratchSuiteName)!
+        defer { defaults.removePersistentDomain(forName: scratchSuiteName) }
+        let store = PhoneDeckLayoutStore(defaults: defaults)
+        #expect(store.layout == .standard)
+        let arranged = PhoneDeckLayout(screens: [[PhoneDeckTile(kind: .dictate, actionID: nil, width: 4, height: 2)]])
+        store.save(arranged)
+        #expect(PhoneDeckLayoutStore(defaults: defaults).layout == arranged)
+        store.reset()
+        #expect(store.layout == .standard)
     }
 }

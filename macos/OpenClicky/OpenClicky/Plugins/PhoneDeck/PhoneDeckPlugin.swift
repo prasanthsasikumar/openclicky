@@ -2,8 +2,9 @@
 //  PhoneDeckPlugin.swift
 //  OpenClicky
 //
-//  The phone deck as a plugin: a phone on the same Wi-Fi, stood on the desk, shows one line per
-//  coding agent and a large button that starts and stops a dictation take. Off unless switched on
+//  The phone deck as a plugin: a phone on the same Wi-Fi, stood on the desk, shows screens of
+//  tiles to swipe between: a line per coding agent, a large button that starts and stops a
+//  dictation take, and buttons that each do one thing on the Mac. Off unless switched on
 //  in Settings → Island › More, and while it is off nothing of it exists: no listening socket,
 //  no log watcher, no timer. Everything it needs lives in this folder; the rest of the app knows
 //  it through `PhoneDeckHost` and one line in `CompanionManager.start`.
@@ -82,6 +83,9 @@ final class PhoneDeckPlugin: ObservableObject {
     private var pairingCodeExpiryWork: DispatchWorkItem?
     private var lockObservers: [NSObjectProtocol] = []
     /// When the person last looked at each row's agent: tapped it, or had its tab in front.
+    private let layoutStore: PhoneDeckLayoutStore
+    /// Runs a button tile's action the way a handheld's button would be run.
+    private var buttonRunner: HandheldActionRunner?
     private var seenAtByRowID: [String: Date] = [:]
     private var isAskingWhichTabIsInFront = false
 
@@ -93,12 +97,14 @@ final class PhoneDeckPlugin: ObservableObject {
         self.makeServer = makeServer
         self.macIsLocked = macIsLocked
         self.terminalAccess = terminalAccess
+        layoutStore = PhoneDeckLayoutStore(defaults: defaults)
         isEnabled = defaults.bool(forKey: Self.enabledKey)
     }
 
     /// Called once as the app starts. Serving begins only if the plugin is switched on.
     func attach(to host: PhoneDeckHost) {
         self.host = host
+        if let handheldActionHost = host as? HandheldActionHost { buttonRunner = HandheldActionRunner(host: handheldActionHost) }
         if isEnabled { startServing() }
     }
 
@@ -134,6 +140,13 @@ final class PhoneDeckPlugin: ObservableObject {
         AppLog.append("phone deck: all phones forgotten")
     }
 
+    /// Puts the standard screens back on every phone.
+    func resetLayout() {
+        layoutStore.reset()
+        publishSnapshotIfChanged()
+        AppLog.append("phone deck: layout reset")
+    }
+
     /// The addresses a phone can open, the one by name first (it survives a change of network).
     var addresses: [String] {
         guard let listeningPort else { return [] }
@@ -152,7 +165,9 @@ final class PhoneDeckPlugin: ObservableObject {
             macIsLocked: macIsLocked,
             currentSnapshotJSON: { [weak self] in self?.snapshotJSON() ?? Data("{}".utf8) },
             pressDictationButton: { [weak self] in self?.pressDictationButton() ?? .stillWriting },
-            goToAgent: { [weak self] rowID in self?.goToAgent(inRowWithID: rowID) ?? false }
+            goToAgent: { [weak self] rowID in self?.goToAgent(inRowWithID: rowID) ?? false },
+            pressButton: { [weak self] actionID in self?.pressButton(withActionID: actionID) ?? false },
+            saveLayout: { [weak self] layoutBytes in self?.saveLayout(fromJSON: layoutBytes) ?? false }
         )
         router = newRouter
 
@@ -204,6 +219,7 @@ final class PhoneDeckPlugin: ObservableObject {
         for lockObserver in lockObservers { DistributedNotificationCenter.default().removeObserver(lockObserver) }
         lockObservers.removeAll()
         dictationStateSubscription = nil
+        buttonRunner?.releaseEverythingHeld(reason: "the phone deck was switched off")
         agentSessionWatcher?.onRefresh = nil
         agentSessionWatcher?.setEnabled(false)
         agentSessionWatcher = nil
@@ -229,6 +245,8 @@ final class PhoneDeckPlugin: ObservableObject {
             // A code that was typed in is used up: Settings stops showing it.
             refreshPairingCodeShowing()
         } else if theLastPhoneLeft {
+            // A question a phone's button opened would otherwise wait for a tap that cannot come.
+            buttonRunner?.releaseEverythingHeld(reason: "the last phone left")
             agentSessionWatcher?.endWatching()
             agentSessionWatcher?.setEnabled(false)
             lastSnapshotSent = nil
@@ -247,14 +265,14 @@ final class PhoneDeckPlugin: ObservableObject {
         let now = Date()
         let rows = PhoneDeckSnapshot.rows(from: agentSessionWatcher?.sessions ?? [], now: now, seenAt: seenAtByRowID)
         return PhoneDeckSnapshot.json(rows: rows, dictationState: dictationState, dictationStateSince: dictationStateSince,
-                                      dictationNote: "", macIsLocked: macIsLocked(), now: now)
+                                      dictationNote: "", macIsLocked: macIsLocked(), now: now, layout: layoutStore.layout)
     }
 
     /// The same without the clock, to tell whether anything the phone draws has changed.
     private func snapshotJSONWithoutTheClock() -> Data {
         let rows = PhoneDeckSnapshot.rows(from: agentSessionWatcher?.sessions ?? [], now: Date(), seenAt: seenAtByRowID)
         return PhoneDeckSnapshot.json(rows: rows, dictationState: dictationState, dictationStateSince: dictationStateSince,
-                                      dictationNote: "", macIsLocked: macIsLocked(), now: Date(timeIntervalSince1970: 0))
+                                      dictationNote: "", macIsLocked: macIsLocked(), now: Date(timeIntervalSince1970: 0), layout: layoutStore.layout)
     }
 
     private func publishSnapshotIfChanged() {
@@ -295,6 +313,26 @@ final class PhoneDeckPlugin: ObservableObject {
             }
             self.publishSnapshotIfChanged()
         }
+    }
+
+    // MARK: Button tiles and the layout
+
+    /// A tap on a button tile: one press of a handheld's button bound to the same action.
+    private func pressButton(withActionID actionID: String) -> Bool {
+        guard let buttonAction = PhoneDeckButtonAction.action(withID: actionID), let buttonRunner else { return false }
+        AppLog.append("phone deck: button (\(buttonAction.id))")
+        let controlID = "phoneDeck." + buttonAction.id
+        buttonRunner.handle(HandheldEvent(controlID: controlID, gesture: .single, sequence: 0),
+                            bindings: HandheldBindings([(controlID: controlID, gesture: .single, action: buttonAction.handheldAction)]))
+        return true
+    }
+
+    private func saveLayout(fromJSON layoutBytes: Data) -> Bool {
+        guard let newLayout = PhoneDeckLayout.read(fromJSON: layoutBytes) else { return false }
+        layoutStore.save(newLayout)
+        publishSnapshotIfChanged()
+        AppLog.append("phone deck: layout saved (\(newLayout.screens.count) screens)")
+        return true
     }
 
     // MARK: The dictation button

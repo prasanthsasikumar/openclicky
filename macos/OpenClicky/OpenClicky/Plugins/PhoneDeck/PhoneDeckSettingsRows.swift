@@ -32,6 +32,8 @@ enum PhoneDeckSettings {
     static let pairingDetail = "The phone asks for this once. It works for ten minutes."
     static let forgetTitle = "Forget all phones"
     static let forgetDetail = "Every phone has to pair again."
+    static let layoutTitle = "Screens and buttons"
+    static let layoutDetail = "Arrange them on the phone: hold a finger on the deck, then drag, resize, add or remove. Every paired phone shows the same screens."
     static let networkNote = "The phone and this Mac must be on the same Wi-Fi. Anyone on that network could reach the page, but only a paired phone can use it."
 
     static func items(plugin: PhoneDeckPlugin) -> [SettingsItem] {
@@ -65,6 +67,12 @@ enum PhoneDeckSettings {
                 keywords: ["phone", "deck", "forget", "unpair", "reset"],
                 isRelevant: { plugin.isEnabled },
                 view: AnyView(PhoneDeckForgetRow(plugin: plugin))),
+            SettingsItem(
+                id: "phoneDeck.layout",
+                title: layoutTitle, detail: layoutDetail,
+                keywords: ["phone", "deck", "layout", "screens", "buttons", "arrange", "reset"],
+                isRelevant: { plugin.isEnabled },
+                view: AnyView(PhoneDeckLayoutRow(plugin: plugin))),
         ]
     }
 }
@@ -144,6 +152,20 @@ struct PhoneDeckPairingRow: View {
                     .accessibilityLabel("Pairing code \(pairingCodeShowing.map(String.init).joined(separator: " "))")
             }
             Button(plugin.pairingCodeShowing == nil ? "Show a pairing code" : "New code") { plugin.showNewPairingCode() }
+                .controlSize(.small)
+                .pointerCursor()
+        }
+    }
+}
+
+// MARK: - The layout
+
+struct PhoneDeckLayoutRow: View {
+    @ObservedObject var plugin: PhoneDeckPlugin
+
+    var body: some View {
+        SettingsRow(title: PhoneDeckSettings.layoutTitle, detail: PhoneDeckSettings.layoutDetail) {
+            Button("Reset") { plugin.resetLayout() }
                 .controlSize(.small)
                 .pointerCursor()
         }

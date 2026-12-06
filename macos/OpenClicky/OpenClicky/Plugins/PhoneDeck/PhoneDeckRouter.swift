@@ -3,7 +3,7 @@
 //  OpenClicky
 //
 //  What the phone deck answers to each request: the page, the keep-awake video, pairing, the
-//  event stream, the dictation button and a tap on an agent's row. It knows who is allowed (the pairing code, then the
+//  event stream, the dictation button, a tap on an agent's row or a button tile, and the layout. It knows who is allowed (the pairing code, then the
 //  key) and nothing about sockets, so every rule here is tested by handing it a request.
 //
 
@@ -29,10 +29,15 @@ final class PhoneDeckRouter {
     /// Brings the terminal of the agent in the row with this id to the front; false if there is
     /// no such row any more.
     private let goToAgent: (String) -> Bool
+    /// Does what the button with this action id does; false for an id that is not on the list.
+    private let pressButton: (String) -> Bool
+    /// Keeps the layout a phone arranged; false if the bytes are not a layout.
+    private let saveLayout: (Data) -> Bool
 
     init(key: String, pageBytes: Data, keepAwakeVideoBytes: Data, now: @escaping () -> Date, macIsLocked: @escaping () -> Bool,
          currentSnapshotJSON: @escaping () -> Data, pressDictationButton: @escaping () -> DictationButtonResult,
-         goToAgent: @escaping (String) -> Bool = { _ in false }) {
+         goToAgent: @escaping (String) -> Bool = { _ in false }, pressButton: @escaping (String) -> Bool = { _ in false },
+         saveLayout: @escaping (Data) -> Bool = { _ in false }) {
         self.key = key
         self.pageBytes = pageBytes
         self.keepAwakeVideoBytes = keepAwakeVideoBytes
@@ -41,6 +46,8 @@ final class PhoneDeckRouter {
         self.currentSnapshotJSON = currentSnapshotJSON
         self.pressDictationButton = pressDictationButton
         self.goToAgent = goToAgent
+        self.pressButton = pressButton
+        self.saveLayout = saveLayout
     }
 
     /// Shows a new pairing code, replacing any other.
@@ -87,6 +94,17 @@ final class PhoneDeckRouter {
             guard requestCarriesTheKey(request) else { return .problem(401, "bad key") }
             guard !macIsLocked() else { return .problem(423, "The Mac is locked") }
             guard let rowID = request.queryItems["id"], goToAgent(rowID) else { return .problem(404, "That agent is no longer listed") }
+            return .json(200, [:])
+        case ("POST", "/api/press"):
+            // A tap on a button tile.
+            guard requestCarriesTheKey(request) else { return .problem(401, "bad key") }
+            guard !macIsLocked() else { return .problem(423, "The Mac is locked") }
+            guard let actionID = request.queryItems["action"], pressButton(actionID) else { return .problem(404, "No such button") }
+            return .json(200, [:])
+        case ("POST", "/api/layout"):
+            // The phone was rearranged: the Mac keeps the layout for every phone.
+            guard requestCarriesTheKey(request) else { return .problem(401, "bad key") }
+            guard saveLayout(request.body) else { return .problem(400, "That layout could not be read") }
             return .json(200, [:])
         default:
             return .problem(404, "not found")

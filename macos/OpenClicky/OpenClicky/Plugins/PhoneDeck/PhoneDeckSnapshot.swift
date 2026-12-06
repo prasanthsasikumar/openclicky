@@ -117,7 +117,7 @@ enum PhoneDeckSnapshot {
     }
 
     static func json(rows: [PhoneDeckAgentRow], dictationState: PhoneDeckDictationState, dictationStateSince: Date,
-                     dictationNote: String, macIsLocked: Bool, now: Date) -> Data {
+                     dictationNote: String, macIsLocked: Bool, now: Date, layout: PhoneDeckLayout = .standard) -> Data {
         func milliseconds(_ date: Date) -> Int { Int((date.timeIntervalSince1970 * 1000).rounded()) }
         let snapshot: [String: Any] = [
             "now": milliseconds(now),
@@ -126,6 +126,9 @@ enum PhoneDeckSnapshot {
             "sessions": macIsLocked ? [] : rows.map { row in
                 ["id": row.id, "project": row.project, "state": row.state.rawValue, "doing": row.line, "since": milliseconds(row.since), "unseen": row.isUnseen] as [String: Any]
             },
+            "layout": layout.jsonObject,
+            // What a button tile can be given, for the phone's own arranging.
+            "actions": PhoneDeckButtonAction.all.map { ["id": $0.id, "label": $0.label, "title": $0.title] },
             "dictation": ["state": dictationState.rawValue, "since": milliseconds(dictationStateSince), "note": dictationNote] as [String: Any],
         ]
         return (try? JSONSerialization.data(withJSONObject: snapshot, options: [.sortedKeys])) ?? Data("{}".utf8)

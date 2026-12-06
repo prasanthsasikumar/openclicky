@@ -79,6 +79,7 @@ enum SettingsLayout {
         // The phone deck's own page: how to open it on the phone first, then who may use it.
         Group(page: .phoneDeck, title: "", itemIDs: ["phoneDeck.open"]),
         Group(page: .phoneDeck, title: "Phones", itemIDs: ["phoneDeck.pairing", "phoneDeck.forget"]),
+        Group(page: .phoneDeck, title: "Layout", itemIDs: ["phoneDeck.layout"]),
     ]
 
     private static let accountGroups: [Group] = [

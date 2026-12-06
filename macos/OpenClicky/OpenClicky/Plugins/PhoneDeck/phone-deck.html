@@ -23,15 +23,31 @@
              max(calc(var(--u) * 6), env(safe-area-inset-bottom)) max(calc(var(--u) * 7), env(safe-area-inset-left)); }
   body[data-state="deck"] #deck, body[data-state="off"] #off, body[data-state="start"] #start, body[data-state="pair"] #pair { display: flex; }
 
-  /* ---- the deck: one line per agent, and the microphone */
-  #deck { flex-direction: row; align-items: stretch; gap: calc(var(--u) * 5); }
-  #board { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; }
-  #quiet { display: none; flex-direction: column; justify-content: center; }
-  #deck[data-empty="1"] #quiet { display: flex; } #deck[data-empty="1"] #agents { display: none; }
-  #clock { font-size: calc(var(--u) * 26); font-weight: 200; color: var(--dim); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; line-height: 1; white-space: nowrap; }
-  #clock small { font-size: 0.3em; font-weight: 500; letter-spacing: 0.04em; margin-left: 0.25em; }
-  #tally { margin-top: calc(var(--u) * 3); font-size: calc(var(--u) * 5.2); color: #3d3a35; }
-  #agents { min-height: 0; max-height: 100%; overflow: hidden; display: flex; flex-direction: column; gap: calc(var(--u) * 2); }
+  /* ---- the deck: screens to swipe between, each a grid of tiles */
+  #deck { padding: 0; flex-direction: column; }
+  #pages { flex: 1; min-height: 0; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior: none; }
+  #pages::-webkit-scrollbar { display: none; }
+  .page { flex: none; width: 100%; height: 100%; scroll-snap-align: start; scroll-snap-stop: always;
+    display: grid; grid-template-columns: repeat(var(--columns), 1fr); grid-template-rows: repeat(var(--rows), 1fr); grid-auto-rows: 1fr; grid-auto-flow: dense;
+    gap: calc(var(--u) * 3.4);
+    padding: max(calc(var(--u) * 6), env(safe-area-inset-top)) max(calc(var(--u) * 7), env(safe-area-inset-right))
+             calc(var(--u) * 7) max(calc(var(--u) * 7), env(safe-area-inset-left)); }
+  #dots { position: absolute; left: 0; right: 0; bottom: max(calc(var(--u) * 1.6), env(safe-area-inset-bottom)); display: flex; justify-content: center; gap: calc(var(--u) * 2.4); }
+  #dots i { width: calc(var(--u) * 1.8); height: calc(var(--u) * 1.8); border-radius: 50%; background: #3a362f; padding: 0; }
+  #dots i[data-on="1"] { background: var(--ink); }
+  #dots[data-count="1"] { display: none; }
+  .tile { min-width: 0; min-height: 0; overflow: hidden; border-radius: calc(var(--u) * 5); position: relative; }
+
+  /* the agents: one line each */
+  .board { display: flex; flex-direction: column; justify-content: center; }
+  .quiet { display: none; flex-direction: column; justify-content: center; }
+  .board[data-empty="1"] .quiet { display: flex; } .board[data-empty="1"] .agents { display: none; }
+  .clockface { font-size: calc(var(--u) * 26); font-weight: 200; color: var(--dim); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; line-height: 1; white-space: nowrap; }
+  .clockface small { font-size: 0.3em; font-weight: 500; letter-spacing: 0.04em; margin-left: 0.25em; }
+  .tally { margin-top: calc(var(--u) * 3); font-size: calc(var(--u) * 5.2); color: #3d3a35; }
+  .clock { display: flex; align-items: center; justify-content: center; background: #121110; }
+  .clock[data-h="1"] .clockface { font-size: calc(var(--u) * 17); }
+  .agents { min-height: 0; max-height: 100%; overflow: hidden; display: flex; flex-direction: column; gap: calc(var(--u) * 2); }
   .agent { flex: none; display: grid; grid-template-columns: auto auto 1fr auto; column-gap: calc(var(--u) * 3.2); align-items: baseline;
     padding: calc(var(--u) * 3) calc(var(--u) * 4.5); border-radius: calc(var(--u) * 4); background: #121110; }
   .agent i { width: calc(var(--u) * 3.2); height: calc(var(--u) * 3.2); border-radius: 50%; background: #3d3a35; align-self: center; }
@@ -51,20 +67,44 @@
   .agent[data-u="1"] span { grid-column: 1 / -1; grid-row: 2; color: var(--ink); font-size: calc(var(--u) * 6); line-height: 1.25; white-space: normal;
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
   .agent[data-u="1"] em { color: var(--ok); }
-  .agent:active, .agent[data-going="1"] { opacity: 0.55; }
+  body:not([data-editing="1"]) .agent:active, .agent[data-going="1"] { opacity: 0.55; }
   @keyframes breathe { 50% { opacity: 0.25; } }
 
   button { font: inherit; color: inherit; border: 0; background: none; padding: 0; }
-  #mic { flex: none; width: 27%; border-radius: calc(var(--u) * 7); border: calc(var(--u) * 0.5) solid #3a362f; background: #161412; color: var(--ink);
+  /* the microphone and the buttons */
+  .mic, .key { border: calc(var(--u) * 0.5) solid #3a362f; background: #161412; color: var(--ink);
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 3); padding: calc(var(--u) * 3); }
-  #mic svg { width: calc(var(--u) * 20); height: calc(var(--u) * 20); }
-  #micword { font-size: calc(var(--u) * 6.4); font-weight: 700; letter-spacing: 0.06em; }
-  #micnote { font-size: calc(var(--u) * 4.6); color: var(--dim); text-align: center; min-height: 1.2em; line-height: 1.2; font-variant-numeric: tabular-nums; }
-  #mic[data-d="listening"] { background: var(--accent); border-color: var(--accent); color: #fff; animation: listen 1.4s ease-in-out infinite; }
-  #mic[data-d="listening"] #micnote { color: #ffd9d1; }
-  #mic[data-d="finishing"] { opacity: 0.6; }
-  #mic[data-d="sending"] { opacity: 0.75; }
-  @keyframes listen { 50% { box-shadow: 0 0 0 calc(var(--u) * 2.2) rgba(240, 69, 43, 0.28); } }
+  .mic svg { width: calc(var(--u) * 20); height: calc(var(--u) * 20); flex: none; }
+  .mic[data-h="1"] { flex-direction: row; } .mic[data-h="1"] svg { width: calc(var(--u) * 12); height: calc(var(--u) * 12); }
+  .mic[data-h="1"][data-w="1"] .micnote { display: none; }
+  .micword { font-size: calc(var(--u) * 6.4); font-weight: 700; letter-spacing: 0.06em; }
+  .micnote { font-size: calc(var(--u) * 4.6); color: var(--dim); text-align: center; min-height: 1.2em; line-height: 1.2; font-variant-numeric: tabular-nums; }
+  .mic[data-d="listening"] { background: var(--accent); border-color: var(--accent); color: #fff; animation: listen 1.4s ease-in-out infinite; }
+  .mic[data-d="listening"] .micnote { color: #ffd9d1; }
+  .mic[data-d="finishing"] { opacity: 0.6; }
+  .mic[data-d="sending"] { opacity: 0.75; }
+  @keyframes listen { 50% { box-shadow: inset 0 0 0 calc(var(--u) * 1.6) rgba(255, 255, 255, 0.35); } }
+  .key { font-size: calc(var(--u) * 6.6); font-weight: 650; text-align: center; line-height: 1.15; }
+  body:not([data-editing="1"]) .key:active, .key[data-pressed="1"] { background: #2b2722; border-color: var(--ink); }
+  .key[data-refused="1"] { border-color: var(--accent); color: var(--accent); }
+
+  /* ---- arranging: hold a finger on the deck */
+  #editbar, #palette { display: none; }
+  body[data-editing="1"] #editbar { display: flex; flex: none; gap: calc(var(--u) * 2); align-items: center; overflow-x: auto; scrollbar-width: none;
+    padding: max(calc(var(--u) * 3), env(safe-area-inset-top)) max(calc(var(--u) * 5), env(safe-area-inset-right)) 0 max(calc(var(--u) * 5), env(safe-area-inset-left)); }
+  #editbar button { flex: none; font-size: calc(var(--u) * 4.6); font-weight: 600; padding: calc(var(--u) * 2.2) calc(var(--u) * 3.6); border-radius: calc(var(--u) * 3); background: #201d1a; color: var(--ink); white-space: nowrap; }
+  #editbar button:disabled { opacity: 0.3; }
+  #editbar #editdone { background: var(--ink); color: var(--bg); }
+  #editbar #editmsg { flex: none; font-size: calc(var(--u) * 4.4); color: var(--accent); }
+  body[data-editing="1"] .page { padding-top: calc(var(--u) * 3); }
+  body[data-editing="1"] .tile { touch-action: none; outline: calc(var(--u) * 0.4) dashed #4a453d; outline-offset: calc(var(--u) * -0.4); }
+  body[data-editing="1"] .tile[data-selected="1"] { outline: calc(var(--u) * 0.8) solid var(--accent); }
+  body[data-editing="1"] .tile[data-dragging="1"] { z-index: 5; opacity: 0.85; }
+  body[data-editing="1"] .tile * { pointer-events: none; animation: none; }
+  #palette[data-open="1"] { display: flex; position: fixed; inset: 0; z-index: 10; background: rgba(11, 10, 9, 0.94); flex-wrap: wrap; align-content: center; justify-content: center;
+    gap: calc(var(--u) * 2.4); padding: calc(var(--u) * 6); overflow-y: auto; }
+  #palette button { font-size: calc(var(--u) * 4.8); font-weight: 600; padding: calc(var(--u) * 3) calc(var(--u) * 4.4); border-radius: calc(var(--u) * 3.4); background: #201d1a; color: var(--ink); }
+  #palette button[data-cancel] { background: none; color: var(--dim); width: 100%; }
 
   /* ---- no link, the Mac locked, the first tap, pairing */
   #off, #start, #pair { flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 4); text-align: center; }
@@ -76,9 +116,9 @@
   #code:focus { border-color: var(--accent); }
   #pairmsg { min-height: 1.3em; font-size: calc(var(--u) * 5.2); color: var(--accent); }
 
+  :root { --columns: 4; --rows: 2; }
   @media (orientation: portrait) {
-    :root { --u: 0.52vw; }
-    #deck { flex-direction: column; } #mic { width: 100%; height: 26%; flex-direction: row; } #mic svg { width: calc(var(--u) * 26); height: calc(var(--u) * 26); }
+    :root { --u: 0.52vw; --columns: 2; --rows: 4; }
     .agent b { max-width: 44vw; }
   }
   @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
@@ -94,14 +134,15 @@
   </div>
 
   <div class="screen" id="deck">
-    <div id="board">
-      <div id="quiet"><div id="clock">--:--</div><div id="tally"></div></div>
-      <div id="agents"></div>
+    <div id="editbar">
+      <button id="editdone">Done</button><button id="editcancel">Cancel</button><span id="editmsg"></span>
+      <button id="editadd">＋ Tile</button><button id="editwider" data-needs-tile>Wider</button><button id="editnarrower" data-needs-tile>Narrower</button>
+      <button id="edittaller" data-needs-tile>Taller / shorter</button><button id="editremove" data-needs-tile>Remove</button>
+      <button id="editscreen">＋ Screen</button><button id="editdropscreen">Remove screen</button>
     </div>
-    <button id="mic" data-d="idle" aria-label="Dictate">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>
-      <div id="micword">DICTATE</div><div id="micnote"></div>
-    </button>
+    <div id="pages"></div>
+    <div id="dots"></div>
+    <div id="palette"></div>
   </div>
 
   <div class="screen" id="off"><div id="offmsg">No link to the Mac</div></div>
@@ -125,24 +166,84 @@
     drawBoard();
   }
 
+  // ---- screens of tiles
+  const standardLayout = { screens: [[{ kind: 'agents', w: 3, h: 2 }, { kind: 'dictate', w: 1, h: 2 }]] };
+  let editing = false, draft = null, selected = null, layoutDrawn = '';
+  const layoutNow = () => editing ? draft : ((state && state.layout && state.layout.screens && state.layout.screens.length) ? state.layout : standardLayout);
+  const columnsNow = () => innerHeight > innerWidth ? 2 : 4;
+  const pageIndex = () => { const pages = $('pages'); return pages.clientWidth ? Math.round(pages.scrollLeft / pages.clientWidth) : 0; };
+  const actionLabel = (actionID) => (((state && state.actions) || []).find((action) => action.id === actionID) || { label: actionID }).label;
+  const micSVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>';
+
+  function makeTile(tile) {
+    let element;
+    if (tile.kind === 'agents') {
+      element = document.createElement('div'); element.className = 'tile board';
+      element.innerHTML = '<div class="quiet"><div class="clockface">--:--</div><div class="tally">No agents running</div></div><div class="agents"></div>';
+    } else if (tile.kind === 'dictate') {
+      element = document.createElement('button'); element.className = 'tile mic'; element.dataset.d = 'idle'; element.setAttribute('aria-label', 'Dictate');
+      element.innerHTML = micSVG + '<div><div class="micword">DICTATE</div><div class="micnote"></div></div>';
+    } else if (tile.kind === 'clock') {
+      element = document.createElement('div'); element.className = 'tile clock'; element.innerHTML = '<div class="clockface">--:--</div>';
+    } else {
+      element = document.createElement('button'); element.className = 'tile key'; element.dataset.action = tile.action; element.textContent = actionLabel(tile.action);
+    }
+    const width = Math.min(tile.w || 1, columnsNow());
+    element.style.gridColumn = 'span ' + width; element.style.gridRow = 'span ' + (tile.h || 1);
+    element.dataset.w = width; element.dataset.h = tile.h || 1;
+    return element;
+  }
+  function drawPages() {
+    const layout = layoutNow();
+    const wanted = JSON.stringify(layout) + editing + JSON.stringify(selected) + columnsNow() + ((state && state.actions) || []).length;
+    if (wanted === layoutDrawn) return;
+    layoutDrawn = wanted;
+    const pages = $('pages'), showing = Math.min(pageIndex(), layout.screens.length - 1);
+    pages.innerHTML = '';
+    layout.screens.forEach((tiles, screenNumber) => {
+      const page = document.createElement('div'); page.className = 'page';
+      tiles.forEach((tile, tileNumber) => {
+        const element = makeTile(tile); element.dataset.screen = screenNumber; element.dataset.tile = tileNumber;
+        if (selected && selected.screen === screenNumber && selected.tile === tileNumber) element.dataset.selected = '1';
+        page.append(element);
+      });
+      pages.append(page);
+    });
+    pages.scrollLeft = showing * pages.clientWidth;
+    drawDots();
+  }
+  function drawDots() {
+    const dots = $('dots'), count = layoutNow().screens.length, showing = pageIndex();
+    dots.dataset.count = count;
+    if (dots.children.length !== count) { dots.innerHTML = ''; for (let number = 0; number < count; number++) dots.append(document.createElement('i')); }
+    [...dots.children].forEach((dot, number) => { dot.dataset.on = number === showing ? '1' : '0'; });
+  }
+  $('pages').addEventListener('scroll', drawDots, { passive: true });
+  addEventListener('resize', () => { if (state && document.body.dataset.state === 'deck') drawBoard(); });
+
   // ---- the board
   const ago = (time) => {
     const seconds = Math.max(0, Math.round((Date.now() - skew - time) / 1000));
     return seconds < 60 ? 'now' : seconds < 3600 ? Math.floor(seconds / 60) + 'm' : Math.floor(seconds / 3600) + 'h ' + String(Math.floor(seconds % 3600 / 60)).padStart(2, '0') + 'm';
   };
-  let drawnRows = '';
   function drawBoard() {
+    drawPages();
+    const date = new Date();
+    const clockText = (date.getHours() % 12 || 12) + ':' + String(date.getMinutes()).padStart(2, '0') + '<small>' + (date.getHours() < 12 ? 'AM' : 'PM') + '</small>';
+    for (const face of document.querySelectorAll('.clockface')) if (face.innerHTML !== clockText) face.innerHTML = clockText;
+    for (const board of document.querySelectorAll('.board')) drawAgents(board);
+    drawMic();
+  }
+  function drawAgents(board) {
     const sessions = state.sessions || [];
-    // The clock is the empty screen: it shows only when no agent has anything to say.
-    $('deck').dataset.empty = sessions.length ? '0' : '1';
-    $('tally').textContent = 'No agents running';
-    drawClock(); drawMic();
-    if (!sessions.length) { drawnRows = ''; return; }
-    const box = $('agents');
+    // The clock is the empty board: it shows only when no agent has anything to say.
+    board.dataset.empty = sessions.length ? '0' : '1';
+    if (!sessions.length) { board.dataset.rows = ''; return; }
+    const box = board.querySelector('.agents');
     // The rows are built again only when they change, so a finger already on one is not lost.
-    const rowsWanted = JSON.stringify(sessions.map((session) => [session.id, session.state, session.doing, session.unseen])) + innerWidth + 'x' + innerHeight;
-    if (rowsWanted !== drawnRows) {
-      drawnRows = rowsWanted; box.innerHTML = '';
+    const rowsWanted = JSON.stringify(sessions.map((session) => [session.id, session.state, session.doing, session.unseen])) + board.clientWidth + 'x' + board.clientHeight;
+    if (rowsWanted !== board.dataset.rows) {
+      board.dataset.rows = rowsWanted; box.innerHTML = '';
       for (const session of sessions) {
         const row = document.createElement('div'); row.className = 'agent'; row.dataset.s = session.state; row.dataset.id = session.id;
         if (session.unseen) row.dataset.u = '1';
@@ -162,31 +263,21 @@
       row.lastChild.textContent = when;
     });
   }
-  // A tap on a row brings that agent's terminal to the front on the Mac.
-  $('agents').addEventListener('click', async (event) => {
-    const row = event.target.closest('.agent');
-    if (!row || demo) return;
-    row.dataset.going = '1';
-    if (navigator.vibrate) navigator.vibrate(20);
-    try { await fetch('/api/agent?k=' + encodeURIComponent(key) + '&id=' + encodeURIComponent(row.dataset.id), { method: 'POST' }); } catch { /* the stream will say if the Mac is away */ }
-    delete row.dataset.going;
-  });
-  function drawClock() {
-    const date = new Date();
-    $('clock').innerHTML = (date.getHours() % 12 || 12) + ':' + String(date.getMinutes()).padStart(2, '0') + '<small>' + (date.getHours() < 12 ? 'AM' : 'PM') + '</small>';
-  }
 
   // ---- the microphone: one tap starts a dictation on the Mac, the next ends it
   let micBusy = false, micProblem = '', micProblemAt = 0;
   function drawMic() {
     const dictation = (state && state.dictation) || { state: 'idle', since: 0, note: '' };
-    $('mic').dataset.d = micBusy ? 'sending' : dictation.state;
     const seconds = Math.max(0, Math.round((Date.now() - skew - dictation.since) / 1000));
-    if (dictation.state === 'listening') { $('micword').textContent = 'LISTENING'; $('micnote').textContent = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0') + ' · tap to stop'; }
-    else if (dictation.state === 'finishing') { $('micword').textContent = 'WRITING'; $('micnote').textContent = ''; }
-    else { $('micword').textContent = 'DICTATE'; $('micnote').textContent = micProblem && Date.now() - micProblemAt < 8000 ? micProblem : ''; }
+    let word = 'DICTATE', note = micProblem && Date.now() - micProblemAt < 8000 ? micProblem : '';
+    if (dictation.state === 'listening') { word = 'LISTENING'; note = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0') + ' · tap to stop'; }
+    else if (dictation.state === 'finishing') { word = 'WRITING'; note = ''; }
+    for (const mic of document.querySelectorAll('.mic')) {
+      mic.dataset.d = micBusy ? 'sending' : dictation.state;
+      mic.querySelector('.micword').textContent = word; mic.querySelector('.micnote').textContent = note;
+    }
   }
-  $('mic').addEventListener('click', async () => {
+  async function tapMic() {
     if (micBusy || !state || demo) return;
     if (state.dictation && state.dictation.state === 'finishing') return;
     micBusy = true; micProblem = ''; drawMic();
@@ -196,8 +287,137 @@
       if (!response.ok) { micProblem = (await response.json().catch(() => ({}))).error || 'The Mac did not answer'; micProblemAt = Date.now(); }
     } catch { micProblem = 'The Mac did not answer'; micProblemAt = Date.now(); }
     micBusy = false; drawMic();
-  });
+  }
+  // A tap on an agent's row brings that agent's terminal to the front on the Mac.
+  async function tapAgent(row) {
+    if (demo) return;
+    row.dataset.going = '1';
+    if (navigator.vibrate) navigator.vibrate(20);
+    try { await fetch('/api/agent?k=' + encodeURIComponent(key) + '&id=' + encodeURIComponent(row.dataset.id), { method: 'POST' }); } catch { /* the stream will say if the Mac is away */ }
+    delete row.dataset.going;
+  }
+  async function tapKey(button) {
+    if (demo) return;
+    button.dataset.pressed = '1';
+    if (navigator.vibrate) navigator.vibrate(20);
+    let accepted = false;
+    try { accepted = (await fetch('/api/press?k=' + encodeURIComponent(key) + '&action=' + encodeURIComponent(button.dataset.action), { method: 'POST' })).ok; } catch { /* refused below */ }
+    setTimeout(() => { delete button.dataset.pressed; }, 120);
+    if (!accepted) { button.dataset.refused = '1'; setTimeout(() => { delete button.dataset.refused; }, 900); }
+  }
   setInterval(() => { if (state && document.body.dataset.state === 'deck') drawBoard(); }, 1000);
+
+  // ---- fingers: a tap, a long hold that starts arranging, and while arranging a drag
+  let press = null, swallowNextClick = false;
+  $('pages').addEventListener('pointerdown', (event) => {
+    const tile = event.target.closest('.tile');
+    press = { x: event.clientX, y: event.clientY, tile, dragging: false, holdTimer: null };
+    if (!editing) press.holdTimer = setTimeout(() => { swallowNextClick = true; startEditing(); press = null; }, 650);
+  });
+  $('pages').addEventListener('pointermove', (event) => {
+    if (!press) return;
+    const movedX = event.clientX - press.x, movedY = event.clientY - press.y;
+    if (Math.hypot(movedX, movedY) < 12 && !press.dragging) return;
+    clearTimeout(press.holdTimer);
+    if (!editing || !press.tile) return;
+    if (!press.dragging) { press.dragging = true; press.tile.dataset.dragging = '1'; press.tile.setPointerCapture(event.pointerId); }
+    press.tile.style.transform = 'translate(' + movedX + 'px,' + movedY + 'px)';
+  });
+  const endPress = (event) => {
+    if (!press) return;
+    clearTimeout(press.holdTimer);
+    if (press.dragging) {
+      swallowNextClick = true; setTimeout(() => { swallowNextClick = false; }, 300);
+      const dragged = press.tile; dragged.style.visibility = 'hidden';
+      const target = (document.elementFromPoint(event.clientX, event.clientY) || document.body).closest('.tile');
+      const fromScreen = +dragged.dataset.screen, fromTile = +dragged.dataset.tile;
+      if (target && +target.dataset.screen === fromScreen && target !== dragged) {
+        const tiles = draft.screens[fromScreen], [moved] = tiles.splice(fromTile, 1);
+        tiles.splice(+target.dataset.tile, 0, moved);
+        selected = { screen: fromScreen, tile: +target.dataset.tile };
+      }
+      layoutDrawn = ''; drawEditing();
+    }
+    press = null;
+  };
+  $('pages').addEventListener('pointerup', endPress);
+  $('pages').addEventListener('pointercancel', () => { if (press) { clearTimeout(press.holdTimer); if (press.dragging) { layoutDrawn = ''; drawEditing(); } press = null; } });
+  $('pages').addEventListener('contextmenu', (event) => event.preventDefault());
+  $('pages').addEventListener('click', (event) => {
+    if (swallowNextClick) { swallowNextClick = false; return; }
+    const tile = event.target.closest('.tile');
+    if (editing) { selected = tile ? { screen: +tile.dataset.screen, tile: +tile.dataset.tile } : null; drawEditing(); return; }
+    const row = event.target.closest('.agent');
+    if (row) tapAgent(row);
+    else if (tile && tile.classList.contains('mic')) tapMic();
+    else if (tile && tile.classList.contains('key')) tapKey(tile);
+  });
+  $('dots').addEventListener('click', (event) => {
+    const number = [...$('dots').children].indexOf(event.target);
+    if (number >= 0) $('pages').scrollTo({ left: number * $('pages').clientWidth, behavior: 'smooth' });
+  });
+
+  // ---- arranging the screens
+  function startEditing() {
+    if (demo && demo !== 'edit') return;
+    draft = JSON.parse(JSON.stringify(layoutNow())); selected = null; editing = true;
+    if (navigator.vibrate) navigator.vibrate(40);
+    drawEditing();
+  }
+  function drawEditing() {
+    document.body.dataset.editing = editing ? '1' : '0';
+    for (const button of document.querySelectorAll('#editbar [data-needs-tile]')) button.disabled = !selected;
+    $('editdropscreen').disabled = !editing || draft.screens.length < 2;
+    drawBoard();
+  }
+  const selectedTile = () => selected && draft.screens[selected.screen] && draft.screens[selected.screen][selected.tile];
+  const changeTile = (change) => { const tile = selectedTile(); if (tile) { change(tile); drawEditing(); } };
+  $('editwider').addEventListener('click', () => changeTile((tile) => { tile.w = Math.min(4, (tile.w || 1) + 1); }));
+  $('editnarrower').addEventListener('click', () => changeTile((tile) => { tile.w = Math.max(1, (tile.w || 1) - 1); }));
+  $('edittaller').addEventListener('click', () => changeTile((tile) => { tile.h = (tile.h || 1) === 1 ? 2 : 1; }));
+  $('editremove').addEventListener('click', () => {
+    if (!selectedTile()) return;
+    draft.screens[selected.screen].splice(selected.tile, 1); selected = null; drawEditing();
+  });
+  $('editscreen').addEventListener('click', () => {
+    if (draft.screens.length >= 6) return;
+    draft.screens.push([]); selected = null; drawEditing();
+    $('pages').scrollTo({ left: (draft.screens.length - 1) * $('pages').clientWidth, behavior: 'smooth' });
+  });
+  $('editdropscreen').addEventListener('click', () => {
+    if (draft.screens.length < 2) return;
+    draft.screens.splice(pageIndex(), 1); selected = null; drawEditing();
+  });
+  $('editadd').addEventListener('click', () => {
+    const palette = $('palette'); palette.innerHTML = '';
+    const choices = [{ title: 'Agents', tile: { kind: 'agents', w: 3, h: 2 } }, { title: 'Dictate', tile: { kind: 'dictate', w: 1, h: 2 } }, { title: 'Clock', tile: { kind: 'clock', w: 2, h: 1 } }]
+      .concat(((state && state.actions) || []).map((action) => ({ title: action.title, tile: { kind: 'button', action: action.id, w: 1, h: 1 } })));
+    for (const choice of choices) {
+      const button = document.createElement('button'); button.textContent = choice.title;
+      button.addEventListener('click', () => {
+        const tiles = draft.screens[Math.min(pageIndex(), draft.screens.length - 1)];
+        if (tiles.length < 8) { tiles.push(choice.tile); selected = null; }
+        palette.dataset.open = '0'; drawEditing();
+      });
+      palette.append(button);
+    }
+    const cancel = document.createElement('button'); cancel.textContent = 'Cancel'; cancel.dataset.cancel = '1';
+    cancel.addEventListener('click', () => { palette.dataset.open = '0'; });
+    palette.append(cancel); palette.dataset.open = '1';
+  });
+  const stopEditing = () => { editing = false; draft = null; selected = null; $('editmsg').textContent = ''; drawEditing(); };
+  $('editcancel').addEventListener('click', stopEditing);
+  $('editdone').addEventListener('click', async () => {
+    const arranged = { screens: draft.screens.filter((tiles) => tiles.length) };
+    if (!arranged.screens.length) { $('editmsg').textContent = 'Add a tile first'; return; }
+    if (!demo) {
+      try {
+        const response = await fetch('/api/layout?k=' + encodeURIComponent(key), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(arranged) });
+        if (!response.ok) { $('editmsg').textContent = 'The Mac did not keep it'; return; }
+      } catch { $('editmsg').textContent = 'The Mac did not answer'; return; }
+    }
+    state.layout = arranged; stopEditing();
+  });
 
   // ---- pairing
   $('code').addEventListener('input', async () => {
@@ -253,7 +473,7 @@
     keepAwake(); connect(); render();
   });
 
-  // ?demo=board|listening|quiet draws a canned screen with no Mac attached, for looking at the layout.
+  // ?demo=board|listening|quiet|buttons|edit draws a canned screen with no Mac attached, for looking at the layout.
   if (demo) {
     const minutesAgo = (minutes) => Date.now() - minutes * 60e3;
     started = true; linked = true;
@@ -265,7 +485,12 @@
         { id: 'd', project: 'AISEE-BIN', state: 'done', unseen: true, doing: 'Shall I also add the weekly summary to the dashboard, or leave it for the next pass?', since: minutesAgo(8) },
         { id: 'e', project: 'clicky-deck', state: 'done', doing: 'The hooks are installed.', since: minutesAgo(9) },
       ],
-      dictation: { state: demo === 'listening' ? 'listening' : 'idle', since: Date.now() - 12e3, note: '' } };
+      dictation: { state: demo === 'listening' ? 'listening' : 'idle', since: Date.now() - 12e3, note: '' },
+      actions: [['ask', 'Ask'], ['handsFree', 'Hands-free'], ['stop', 'Stop'], ['terminal', 'Waiting terminal'], ['key.enter', 'Enter ⏎'], ['key.escape', 'Esc'], ['windows', 'Windows'], ['island', 'Island']]
+        .map(([id, label]) => ({ id, label, title: label })),
+      layout: { screens: [[{ kind: 'agents', w: 3, h: 2 }, { kind: 'dictate', w: 1, h: 2 }],
+        ['ask', 'handsFree', 'stop', 'terminal', 'key.enter', 'key.escape', 'windows', 'island'].map((action) => ({ kind: 'button', action, w: 1, h: 1 }))] } };
+    if (demo === 'buttons' || demo === 'edit') setTimeout(() => { $('pages').scrollLeft = $('pages').clientWidth; if (demo === 'edit') { startEditing(); selected = { screen: 1, tile: 2 }; drawEditing(); } }, 50);
   }
   render();
 })();
