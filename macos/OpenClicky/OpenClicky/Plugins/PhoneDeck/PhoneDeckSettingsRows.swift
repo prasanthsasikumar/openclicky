@@ -3,8 +3,9 @@
 //  OpenClicky
 //
 //  The phone deck in Settings. Everyone gets one switch, folded under Island › More. Someone who
-//  switches it on gets, right under it, the address to open on the phone (as a code to scan and
-//  as text), a button that shows a pairing code, and a way to make every phone pair again.
+//  switches it on gets a Phone deck page in the sidebar (and a row that opens it): the address to
+//  open on the phone, as a code to scan and as text, a button that shows a pairing code, and a
+//  way to make every phone pair again.
 //  `SettingsLayout` places the rows; this file builds them.
 //
 
@@ -40,6 +41,12 @@ enum PhoneDeckSettings {
                 title: switchTitle, detail: switchDetail,
                 keywords: ["phone", "deck", "remote", "stream deck", "dictation button", "agents", "plugin", "wi-fi"],
                 view: AnyView(PhoneDeckSwitchRow(plugin: plugin))),
+            SettingsItem(
+                id: "island.openPhoneDeck",
+                title: "Phone deck", detail: DictationSettingsPage.phoneDeck.subtitle,
+                keywords: ["phone", "deck", "connect", "pair", "qr"],
+                isRelevant: { plugin.isEnabled },
+                view: AnyView(SettingsNavigationRow(title: "Phone deck", detail: DictationSettingsPage.phoneDeck.subtitle, destination: .settings(.phoneDeck)))),
             SettingsItem(
                 id: "phoneDeck.open",
                 title: openTitle, detail: "The address of the deck on your network.",
@@ -96,7 +103,7 @@ struct PhoneDeckOpenRow: View {
                 Image(nsImage: codeImage)
                     .interpolation(.none)
                     .resizable()
-                    .frame(width: 96, height: 96)
+                    .frame(width: 148, height: 148)
                     .padding(6)
                     .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.white))
                     .accessibilityLabel("A code to scan that opens \(firstAddress)")

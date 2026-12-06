@@ -475,14 +475,23 @@ struct PhoneDeckSettingsTests {
 
     @Test func onShowsHowToConnectAPhone() {
         let items = PhoneDeckSettings.items(plugin: makePlugin(switchedOn: true))
-        #expect(items.filter { $0.isRelevant() }.map(\.id) == ["phoneDeck.enabled", "phoneDeck.open", "phoneDeck.pairing", "phoneDeck.forget"])
+        #expect(items.filter { $0.isRelevant() }.map(\.id) == ["phoneDeck.enabled", "island.openPhoneDeck", "phoneDeck.open", "phoneDeck.pairing", "phoneDeck.forget"])
     }
 
-    @Test func everyRowHasAPlaceOnTheIslandPage() {
+    @Test func itsPageJoinsTheSidebarOnlyWhileItIsOn() {
+        #expect(!DictationSettingsPage.sidebarPages(handheldIsOn: false, phoneDeckIsOn: false).contains(.phoneDeck))
+        #expect(DictationSettingsPage.sidebarPages(handheldIsOn: false, phoneDeckIsOn: true) == [.dictation, .clicky, .island, .phoneDeck, .account, .privacy, .general])
+        #expect(DictationSettingsPage.sidebarPages(handheldIsOn: true, phoneDeckIsOn: true) == [.dictation, .clicky, .island, .handheld, .phoneDeck, .account, .privacy, .general])
+    }
+
+    @Test func theSwitchIsOnTheIslandPageAndTheRestOnItsOwn() {
         let items = PhoneDeckSettings.items(plugin: makePlugin(switchedOn: true))
         let arranged = SettingsLayout.arrange(items)
         #expect(Set(arranged.map(\.id)) == Set(items.map(\.id)))
-        for item in arranged { #expect(item.page == .island, "\(item.id) is on \(item.page)") }
+        for item in arranged {
+            let expectedPage: DictationSettingsPage = ["phoneDeck.enabled", "island.openPhoneDeck"].contains(item.id) ? .island : .phoneDeck
+            #expect(item.page == expectedPage, "\(item.id) is on \(item.page)")
+        }
     }
 
     @Test func theAddressBecomesACodeToScan() {

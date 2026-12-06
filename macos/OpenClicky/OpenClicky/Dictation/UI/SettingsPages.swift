@@ -14,12 +14,13 @@ import Combine
 import SwiftUI
 
 /// The settings pages. Six are in the sidebar (`sidebarPages`, in its order); The orb, Calendars and
-/// Handheld (the handheld plugin's bindings, `Plugins/Handheld`) are opened from a row on their parent page and keep the parent selected in the sidebar. The
+/// Handheld (the handheld plugin's bindings, `Plugins/Handheld`) are opened from a row on their parent page and keep the parent selected in the sidebar;
+/// Phone deck (`Plugins/PhoneDeck`) joins the sidebar the same way Handheld does, only while its plugin is on. The
 /// order follows the Claude Design "OpenClicky settings — redesign mockups": the two things
 /// OpenClicky does (Dictation, Clicky), where it lives (Island), what pays for it (Keys & Account),
 /// what it may see (Privacy), then General. `SettingsLayout` says which rows each page holds.
 enum DictationSettingsPage: String, CaseIterable, Identifiable {
-    case dictation, clicky, island, account, privacy, general, orb, calendars, handheld
+    case dictation, clicky, island, account, privacy, general, orb, calendars, handheld, phoneDeck
     var id: String { rawValue }
 
     /// The pages the sidebar lists, in order.
@@ -27,9 +28,12 @@ enum DictationSettingsPage: String, CaseIterable, Identifiable {
 
     /// The sidebar as it is drawn: the six pages, and Handheld after Island for someone who has
     /// switched the handheld plugin on. Everyone else never sees it.
-    static func sidebarPages(handheldIsOn: Bool) -> [DictationSettingsPage] {
-        guard handheldIsOn else { return sidebarPages }
-        return [.dictation, .clicky, .island, .handheld, .account, .privacy, .general]
+    /// Phone deck follows it for someone who has switched that plugin on.
+    static func sidebarPages(handheldIsOn: Bool, phoneDeckIsOn: Bool = false) -> [DictationSettingsPage] {
+        var pagesAfterIsland: [DictationSettingsPage] = []
+        if handheldIsOn { pagesAfterIsland.append(.handheld) }
+        if phoneDeckIsOn { pagesAfterIsland.append(.phoneDeck) }
+        return [.dictation, .clicky, .island] + pagesAfterIsland + [.account, .privacy, .general]
     }
 
     /// The sidebar page a page opened from a row belongs to; a sidebar page is its own.
@@ -37,7 +41,7 @@ enum DictationSettingsPage: String, CaseIterable, Identifiable {
         switch self {
         case .orb: return .dictation
         case .calendars: return .island
-        case .dictation, .clicky, .island, .account, .privacy, .general, .handheld: return self
+        case .dictation, .clicky, .island, .account, .privacy, .general, .handheld, .phoneDeck: return self
         }
     }
 
@@ -52,6 +56,7 @@ enum DictationSettingsPage: String, CaseIterable, Identifiable {
         case .orb: return "The orb"
         case .calendars: return "Calendars"
         case .handheld: return "Handheld"
+        case .phoneDeck: return "Phone deck"
         }
     }
 
@@ -80,6 +85,7 @@ enum DictationSettingsPage: String, CaseIterable, Identifiable {
         case .orb: return "The small narrator that shows while you dictate."
         case .calendars: return "Which calendars the island shows."
         case .handheld: return "What each button on your handheld does."
+        case .phoneDeck: return "A phone on your desk that starts dictation and shows your coding agents."
         }
     }
 
@@ -95,6 +101,7 @@ enum DictationSettingsPage: String, CaseIterable, Identifiable {
         case .orb: return "capsule.fill"
         case .calendars: return "calendar"
         case .handheld: return "dot.radiowaves.left.and.right"
+        case .phoneDeck: return "iphone"
         }
     }
 
@@ -104,6 +111,7 @@ enum DictationSettingsPage: String, CaseIterable, Identifiable {
         case .clicky: return Color(red: 0.686, green: 0.322, blue: 0.871)
         case .island, .calendars: return Color(red: 0.11, green: 0.11, blue: 0.118)
         case .handheld: return Color(red: 0.96, green: 0.49, blue: 0.11)
+        case .phoneDeck: return Color(red: 0.941, green: 0.271, blue: 0.169)
         case .account: return Color(red: 0.204, green: 0.78, blue: 0.349)
         case .privacy: return Color(red: 0.369, green: 0.361, blue: 0.902)
         case .general: return Color(red: 0.557, green: 0.557, blue: 0.576)

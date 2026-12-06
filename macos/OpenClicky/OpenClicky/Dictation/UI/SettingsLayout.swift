@@ -68,14 +68,17 @@ enum SettingsLayout {
             "timer.focusMinutes", "timer.breakMinutes", "timer.longBreakMinutes",
             // The handheld plugin: one switch for the few who own a device, its page only once it is on.
             "handheld.enabled", "island.openHandheld",
-            // The phone deck plugin: one switch, and how to connect a phone only once it is on.
-            "phoneDeck.enabled", "phoneDeck.open", "phoneDeck.pairing", "phoneDeck.forget",
+            // The phone deck plugin: one switch for everyone, its page only once it is on.
+            "phoneDeck.enabled", "island.openPhoneDeck",
         ]),
         Group(page: .calendars, title: nil, itemIDs: ["calendar.calendars", "calendar.calendar.*"]),
         // The device first, with no header above it; which device is connected goes last.
         Group(page: .handheld, title: "", itemIDs: ["handheld.device", "handheld.modelOffer", "handheld.binding.*", "handheld.mouseNote"]),
         Group(page: .handheld, title: "Microphone", itemIDs: ["handheld.microphone"]),
         Group(page: .handheld, title: "Device", itemIDs: ["handheld.status", "handheld.makerAppNote"]),
+        // The phone deck's own page: how to open it on the phone first, then who may use it.
+        Group(page: .phoneDeck, title: "", itemIDs: ["phoneDeck.open"]),
+        Group(page: .phoneDeck, title: "Phones", itemIDs: ["phoneDeck.pairing", "phoneDeck.forget"]),
     ]
 
     private static let accountGroups: [Group] = [
