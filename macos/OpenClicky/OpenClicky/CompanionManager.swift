@@ -3210,7 +3210,7 @@ final class CompanionManager: ObservableObject {
     /// The Home tab's (i): the buddy types out what OpenClicky does, next to itself; a hidden
     /// buddy is shown for the duration.
     func explainWhatOpenClickyDoes() {
-        let typeHint = isVoiceOverRunning ? "" : "tap control twice to type instead, "
+        let typeHint = isVoiceOverRunning ? "" : L.t("tap control twice to type instead, ")
         let message = L.f("hi, i'm openclicky. hold {0} and ask about anything on your screen. i'll answer out loud and point at what you need. {1}hold fn to dictate into any app, and real work goes to the agent.", activeTalkShortcut.spokenName, typeHint)
         if !isOverlayVisible {
             transientHideTask?.cancel()

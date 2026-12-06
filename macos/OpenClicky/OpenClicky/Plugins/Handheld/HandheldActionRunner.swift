@@ -314,7 +314,7 @@ extension CompanionManager: HandheldActionHost {
             ?? notchHUDManager.agentSessions.sessions.first
         guard let sessionToShow else {
             AppLog.append("handheld: go to the waiting terminal (no session to go to)")
-            showAskCaption("no terminal session to go to", holdSeconds: 2)
+            showAskCaption(L.t("no terminal session to go to"), holdSeconds: 2)
             return
         }
         TerminalWindowFinder.bringForward(sessionToShow)

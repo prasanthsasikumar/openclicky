@@ -293,7 +293,7 @@ enum NotchVoiceDestination {
         if unavailableReason == DictationEngineResolver.parakeetLanguageNotHeardReason { return .languageSettings }
         if engine.isOnDevice { return .dictationSettings }
         // A missing key is added on Keys & Plans; a missing sign-in on Account.
-        if engine == .sarvam || unavailableReason == "needs your own key" { return .keySettings }
+        if engine == .sarvam || unavailableReason == DictationEngineResolver.needsOwnKeyReason || unavailableReason == "needs your own key" { return .keySettings }
         return .accountSettings
     }
 
@@ -453,7 +453,7 @@ struct NotchEngineWarning: Equatable {
         self.engine = engine
         heading = L.f("{0} CAN'T HEAR YOU YET", engine.displayName.uppercased())
         // The resolver's reasons are either "needs …" (said of the engine) or a whole sentence.
-        if unavailableReason.hasPrefix("needs") {
+        if unavailableReason.hasPrefix("needs") || unavailableReason.hasPrefix("需要") {
             message = L.f("{0} {1}. dictation stays off until then.", engine.displayName.lowercased(), unavailableReason)
         } else {
             message = L.f("{0}. dictation stays off until then.", unavailableReason)
@@ -632,6 +632,17 @@ final class AgentResultPanelState: ObservableObject {
     @Published var summary: String = ""
     @Published var status: String = ""
     @Published var isLoading = false
+
+    /// User-facing status label shared by the result card and the island's Agent row.
+    func localizedStatus(isProcessing: Bool = false) -> String {
+        if isProcessing { return L.t("Working") }
+        switch status {
+        case "completed", "done": return L.t("Done")
+        case "loading": return "…"
+        case "error": return L.t("Error")
+        default: return status.capitalized
+        }
+    }
 }
 
 struct AgentResultView: View {
@@ -731,13 +742,7 @@ struct AgentResultView: View {
     }
 
     private var statusLabel: String {
-        if companionManager.voiceState == .processing { return L.t("Working") }
-        switch state.status {
-        case "completed", "done": return L.t("Done")
-        case "loading": return "…"
-        case "error": return L.t("Error")
-        default: return state.status.capitalized
-        }
+        state.localizedStatus(isProcessing: companionManager.voiceState == .processing)
     }
 
     private var statusColor: Color {

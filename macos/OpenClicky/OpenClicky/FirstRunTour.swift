@@ -397,7 +397,7 @@ final class FirstRunTourController: ObservableObject {
             // Still after the hello? The pointer goes and points at "let’s go".
             watchForIdleMouse(after: 4) { [weak self] in
                 guard let self, self.step == .meet else { return }
-                self.companionManager?.pointAtTourPrimaryButton(saying: "tap let’s go")
+                self.companionManager?.pointAtTourPrimaryButton(saying: L.t("tap let’s go"))
             }
             // Nothing to type to get going: a Mac with no key and no account starts as a guest on
             // OpenClicky's credits, so asking and tasks work in this very tour.

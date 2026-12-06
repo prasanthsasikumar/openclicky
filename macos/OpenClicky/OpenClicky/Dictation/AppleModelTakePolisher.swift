@@ -33,14 +33,14 @@ enum AppleModelTakePolisherAvailability {
         if #available(macOS 26, *) {
             switch SystemLanguageModel.default.availability {
             case .available: return nil
-            case .unavailable(.deviceNotEligible): return "this mac can't run apple intelligence"
-            case .unavailable(.appleIntelligenceNotEnabled): return "apple intelligence is off"
-            case .unavailable(.modelNotReady): return "apple's model is still downloading"
-            case .unavailable: return "apple's model is unavailable"
+            case .unavailable(.deviceNotEligible): return L.t("this mac can't run apple intelligence")
+            case .unavailable(.appleIntelligenceNotEnabled): return L.t("apple intelligence is off")
+            case .unavailable(.modelNotReady): return L.t("apple's model is still downloading")
+            case .unavailable: return L.t("apple's model is unavailable")
             }
         }
         #endif
-        return "needs macos 26"
+        return L.t("needs macos 26")
     }
 }
 

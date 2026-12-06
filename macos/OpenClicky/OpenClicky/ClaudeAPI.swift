@@ -74,7 +74,7 @@ class ClaudeAPI {
             throw ProviderRouteUnavailable(capability: .claude, sentence: sentence)
         case .answerProvider(let source):
             // analyzeImageStreaming hands these to an AnswerProvider before building a request.
-            throw ProviderRouteUnavailable(capability: .claude, sentence: "\(source.displayName) answers through its own provider")
+            throw ProviderRouteUnavailable(capability: .claude, sentence: L.f("{0} answers through its own provider", source.displayName))
         case .backend, .openAIDirect:
             request = URLRequest(url: apiURL)
             request.httpMethod = "POST"

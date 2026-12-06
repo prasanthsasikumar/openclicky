@@ -285,7 +285,7 @@ enum OpenClickyConfiguration {
     static let settingsFileUnreadableNotification = Notification.Name("openClickySettingsFileUnreadable")
 
     nonisolated static func unreadableSettingsFileSentence(reason: String) -> String {
-        "your settings file (~/.openclicky/shell.json) has a mistake in it: \(reason). openclicky won't change it until it's fixed."
+        L.f("your settings file (~/.openclicky/shell.json) has a mistake in it: {0}. openclicky won't change it until it's fixed.", reason)
     }
 
     /// Logs and shows the problem once per distinct problem (every refused write would repeat it).

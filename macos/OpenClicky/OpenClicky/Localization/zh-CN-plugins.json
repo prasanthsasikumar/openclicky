@@ -264,5 +264,9 @@
   "{0} · click a button or its label to choose another, drag the device to turn it": "{0} · 点按钮或它的标签换个功能，拖动设备可以转动它",
   "{0} · paused": "{0} · 已暂停",
   "{0}. Click a button on it to choose what it does.": "{0}。点它上面的按钮，选它做什么。",
-  "~{0} min": "约 {0} 分钟"
+  "~{0} min": "约 {0} 分钟",
+  "no terminal session to go to": "当前没有可跳转的终端会话",
+  "tab cycling needs the Accessibility permission": "标签页切换需要辅助功能权限",
+  "tab cycling on: turn the wheel": "标签页切换已开启：滚动滚轮即可切换",
+  "tab cycling off": "标签页切换已关闭"
 }

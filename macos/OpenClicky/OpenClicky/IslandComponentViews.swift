@@ -202,7 +202,7 @@ struct AgentIslandView: View {
                     IslandIndeterminateBar()
                         .frame(height: 2)
                 } else if !result.status.isEmpty {
-                    Text(result.status)
+                    Text(result.localizedStatus())
                         .font(.system(size: 11))
                         .foregroundColor(DS.HUD.text3)
                         .lineLimit(1)

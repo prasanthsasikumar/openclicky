@@ -622,5 +622,20 @@
   "style": "种风格",
   "styles": "种风格",
   "Never checked.": "从未检查过。",
-  "Last checked {0}.": "上次检查于 {0}。"
+  "Last checked {0}.": "上次检查于 {0}。",
+  "microphone permission is required for push to talk.": "按住说话需要麦克风权限。",
+  "speech recognition permission is required for push to talk.": "按住说话需要语音识别权限。",
+  "this mac can't run apple intelligence": "这台 Mac 无法运行 Apple 智能",
+  "apple intelligence is off": "Apple 智能未开启",
+  "apple's model is still downloading": "Apple 模型仍在下载中",
+  "apple's model is unavailable": "Apple 模型当前不可用",
+  "needs macos 26": "需要 macOS 26",
+  "needs an openclicky account or your openai key": "需要登录 OpenClicky 账户或填写你的 OpenAI 密钥",
+  "needs an openclicky account: assemblyai runs on openclicky's key": "需要登录 OpenClicky 账户：AssemblyAI 使用 OpenClicky 自己的密钥",
+  "needs your own key": "需要你自己的密钥",
+  "needs its {0} download": "需要先下载 {0} 模型",
+  "parakeet doesn't hear this language; pick auto-detect or a european language": "Parakeet 不支持此语言；请选择自动检测或一种欧洲语言",
+  "needs your sarvam key": "需要你的 Sarvam 密钥",
+  "apple intelligence on this mac, one of your own keys (settings → account), or an openclicky account": "本机上的 Apple 智能、你自己的密钥（设置 → 密钥与账户）或 OpenClicky 账户",
+  "{0}.": "{0}。"
 }

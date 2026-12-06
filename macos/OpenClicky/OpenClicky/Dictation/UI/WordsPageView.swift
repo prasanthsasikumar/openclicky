@@ -111,7 +111,7 @@ struct WordsPageView: View {
                         Text(settings.engine.howToDictateTitle).font(SettingsLook.rowTitle)
                     }
                     if let unavailableReason {
-                        Text(Self.sentenceCased(unavailableReason) + ".")
+                        Text(L.f("{0}.", Self.sentenceCased(unavailableReason)))
                             .font(SettingsLook.caption).foregroundStyle(SettingsLook.danger)
                             .fixedSize(horizontal: false, vertical: true)
                     } else {

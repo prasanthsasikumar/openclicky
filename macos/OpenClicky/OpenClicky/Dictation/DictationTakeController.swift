@@ -56,32 +56,38 @@ enum DictationEngineResolver {
         case .sarvam:
             return sarvamUnavailableReason(sarvamKey: sarvamKey)
         case .openclicky, .assemblyai:
-            guard isConfigured else { return "needs an openclicky account or your openai key" }
-            if kind == .account { return "needs your own key" }
-            if choice == .assemblyai && !signedIn { return "needs an openclicky account: assemblyai runs on openclicky's key" }
+            guard isConfigured else { return L.t("needs an openclicky account or your openai key") }
+            if kind == .account { return needsOwnKeyReason }
+            if choice == .assemblyai && !signedIn { return L.t("needs an openclicky account: assemblyai runs on openclicky's key") }
             return nil
         }
     }
+
+    static var needsOwnKeyReason: String { L.t("needs your own key") }
 
     /// Parakeet's half of `unavailableReason`. Its provider reads the same function, so the provider
     /// and the resolver can never disagree about whether Parakeet can run.
     static func parakeetUnavailableReason(isInstalled: Bool, bareLanguageCode: String?) -> String? {
         if !ParakeetDictation.hears(bareLanguageCode: bareLanguageCode) { return parakeetLanguageNotHeardReason }
-        return isInstalled ? nil : "needs its \(ParakeetDictation.downloadSizeText) download"
+        return isInstalled ? nil : L.f("needs its {0} download", ParakeetDictation.downloadSizeText)
     }
 
     /// Installed but pinned to a language Parakeet does not hear: the island says this, not "download".
-    static let parakeetLanguageNotHeardReason = "parakeet doesn't hear this language; pick auto-detect or a european language"
+    static var parakeetLanguageNotHeardReason: String {
+        L.t("parakeet doesn't hear this language; pick auto-detect or a european language")
+    }
 
     /// Sarvam's half of `unavailableReason`; its provider reads the same function.
     static func sarvamUnavailableReason(sarvamKey: String?) -> String? {
         let trimmedSarvamKey = sarvamKey?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return trimmedSarvamKey.isEmpty ? "needs your sarvam key" : nil
+        return trimmedSarvamKey.isEmpty ? L.t("needs your sarvam key") : nil
     }
 
     /// The ways to get a model, for a Hey Clicky edit or a history question asked with none set up.
     /// Apple's model comes first because it is free and needs nothing but the Mac.
-    static let howToGetAModelSentence = "apple intelligence on this mac, one of your own keys (settings → account), or an openclicky account"
+    static var howToGetAModelSentence: String {
+        L.t("apple intelligence on this mac, one of your own keys (settings → account), or an openclicky account")
+    }
 
     /// The model that polishes takes and answers Hey Clicky: Apple's on-device model where the Mac
     /// has it, else Sarvam with a key, else the person's

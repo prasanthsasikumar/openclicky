@@ -81,7 +81,7 @@ final class OpenClickyAuthSession: ObservableObject {
         }
     }
 
-    nonisolated static let unreachableMessage = "couldn't reach openclicky right now, try again in a minute."
+    nonisolated static var unreachableMessage: String { L.sentence("couldn't reach openclicky right now, try again in a minute.") }
 
     nonisolated struct Session: Decodable, Equatable { let access_token: String; let refresh_token: String; let expires_in: Double }
     nonisolated enum StartOutcome: Equatable { case signedIn(Session, confirmed: Bool), codeSent, failed(String) }
@@ -112,14 +112,16 @@ final class OpenClickyAuthSession: ObservableObject {
         post(backendBaseURL, "/auth/confirm", ["code": code], token: token)
     }
 
-    nonisolated static let badCodeMessage = "that code didn't work. check it, or ask for a new one."
-    nonisolated static let accountsUnavailableMessage = "openclicky's accounts are having trouble right now, try again in a few minutes."
+    nonisolated static var badCodeMessage: String { L.t("that code didn't work. check it, or ask for a new one.") }
+    nonisolated static var accountsUnavailableMessage: String { L.t("openclicky's accounts are having trouble right now, try again in a few minutes.") }
 
     /// "wait about 3 minutes" when the backend said how long (Retry-After, in seconds).
     nonisolated static func slowDownMessage(retryAfterSeconds: Int?) -> String {
-        guard let retryAfterSeconds, retryAfterSeconds > 0 else { return "too many tries, wait a few minutes and try again." }
+        guard let retryAfterSeconds, retryAfterSeconds > 0 else { return L.t("too many tries, wait a few minutes and try again.") }
         let minutes = max(1, Int((Double(retryAfterSeconds) / 60).rounded(.up)))
-        return "too many tries, wait about \(minutes) minute\(minutes == 1 ? "" : "s") and try again."
+        return minutes == 1
+            ? L.t("too many tries, wait about 1 minute and try again.")
+            : L.f("too many tries, wait about {0} minutes and try again.", minutes)
     }
 
     /// Retry-After as whole seconds (the HTTP-date form is not used by the backend).
@@ -133,7 +135,7 @@ final class OpenClickyAuthSession: ObservableObject {
         switch error {
         case "accounts_full": return AccountLimitError.accountsFull.message
         case "device_limit": return AccountLimitError.deviceLimit.message
-        case "bad_email": return "that doesn't look like an email address."
+        case "bad_email": return L.t("that doesn't look like an email address.")
         case "bad_code": return badCodeMessage
         case "slow_down": return slowDownMessage(retryAfterSeconds: retryAfterSeconds)
         // The backend was reached; its account store was not. "can't reach" would send people to their wifi.
@@ -587,9 +589,9 @@ final class OpenClickyAuthSession: ObservableObject {
         }
     }
 
-    nonisolated static let askAgainSentence = "please ask that again."
-    nonisolated static let spokenSignInExpiredSentence = "your openclicky sign-in has expired. sign in again in settings, account."
-    nonisolated static let ownKeyRefusedSentence = "your own api key was refused. check it in settings, keys & plans."
+    nonisolated static var askAgainSentence: String { L.sentence("please ask that again.") }
+    nonisolated static var spokenSignInExpiredSentence: String { L.sentence("your openclicky sign-in has expired. sign in again in settings, account.") }
+    nonisolated static var ownKeyRefusedSentence: String { L.sentence("your own api key was refused. check it in settings, keys & plans.") }
 
     nonisolated static func spokenSentence(after outcome: RejectionOutcome) -> String {
         switch outcome {
@@ -626,7 +628,7 @@ final class OpenClickyAuthSession: ObservableObject {
     }
 
     nonisolated static let httpStatusKey = "OpenClickyAuthHTTPStatus"
-    nonisolated static let sessionExpiredMessage = "your sign-in expired, sign in again with your email."
+    nonisolated static var sessionExpiredMessage: String { L.sentence("your sign-in expired, sign in again with your email.") }
 
     /// A 4xx from the token endpoint means this refresh token is dead; a 429, a 5xx or no answer
     /// (status 0) may pass, so the session is kept and tried again later.
