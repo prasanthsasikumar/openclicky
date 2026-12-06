@@ -57,13 +57,13 @@ final class HandheldTabCycling {
         self.say = say
         guard startEventTap() else {
             AppLog.append("handheld: tab cycling not started (no event tap; accessibility permission?)")
-            say("tab cycling needs the Accessibility permission")
+            say(L.t("tab cycling needs the Accessibility permission"))
             return
         }
         isOn = true
         restartIdleTimer()
         AppLog.append("handheld: tab cycling on")
-        say("tab cycling on: turn the wheel")
+        say(L.t("tab cycling on: turn the wheel"))
     }
 
     func stop(reason: String) {
@@ -81,7 +81,7 @@ final class HandheldTabCycling {
         eventTap = nil
         eventTapRunLoopSource = nil
         AppLog.append("handheld: tab cycling off (\(reason))")
-        say?("tab cycling off")
+        say?(L.t("tab cycling off"))
     }
 
     private func restartIdleTimer() {

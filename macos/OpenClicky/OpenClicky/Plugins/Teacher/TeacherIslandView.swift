@@ -14,11 +14,11 @@ import SwiftUI
 /// and the same one in Settings), off until it is flipped.
 struct TeacherIslandComponent: IslandComponent {
     let id = TeacherPlugin.id
-    let title = "Teacher"
+    let title = L.t("Teacher")
     let symbolName = "scribble.variable"
     let preferredHeight: CGFloat = 64
     let isPlugin = false
-    let settingsDetail: String? = "Ask \"teach me how Pythagoras works\" and Clicky draws it in handwriting in an empty part of your screen while it explains. What a drawing can't show comes up as a picture from Wikimedia Commons (only the search words are sent)."
+    let settingsDetail: String? = L.t("Ask \"teach me how Pythagoras works\" and Clicky draws it in handwriting in an empty part of your screen while it explains. What a drawing can't show comes up as a picture from Wikimedia Commons (only the search words are sent).")
     func isAvailable(in context: IslandContext) -> Bool { true }
     @MainActor func makeView(companionManager: CompanionManager, model: NotchHUDModel) -> AnyView {
         AnyView(TeacherIslandView(board: TeacherBoard.shared))
@@ -37,7 +37,7 @@ struct TeacherIslandView: View {
                 .foregroundStyle(.white.opacity(0.85))
             VStack(alignment: .leading, spacing: 2) {
                 if let lesson = board.lesson {
-                    Text("on the board")
+                    Text(L.t("on the board"))
                         .font(.system(size: 11))
                         .foregroundStyle(.white.opacity(0.55))
                     Text(lesson.title)
@@ -45,17 +45,17 @@ struct TeacherIslandView: View {
                         .foregroundStyle(.white)
                         .lineLimit(1)
                 } else if !isOn {
-                    Text("lessons are off")
+                    Text(L.t("lessons are off"))
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.7))
-                    Text("switch on and ask me to teach you something")
+                    Text(L.t("switch on and ask me to teach you something"))
                         .font(.system(size: 11))
                         .foregroundStyle(.white.opacity(0.45))
                 } else {
-                    Text("ask me to teach you something")
+                    Text(L.t("ask me to teach you something"))
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(.white)
-                    Text("i'll draw it on your screen while i explain")
+                    Text(L.t("i'll draw it on your screen while i explain"))
                         .font(.system(size: 11))
                         .foregroundStyle(.white.opacity(0.55))
                 }
@@ -65,7 +65,7 @@ struct TeacherIslandView: View {
                 Button {
                     board.clear(reason: "the island")
                 } label: {
-                    Text("clear")
+                    Text(L.t("clear"))
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 12)
@@ -75,7 +75,7 @@ struct TeacherIslandView: View {
                 .buttonStyle(.plain)
                 .onHover { isHoveringClear = $0 }
                 .pointerCursor()
-                .accessibilityLabel("Clear the board")
+                .accessibilityLabel(L.t("Clear the board"))
             }
             // The row's own switch pauses lessons; the row stays, so it is here to switch back on.
             // Settings › Island is where the Teacher leaves the island altogether.
@@ -91,8 +91,8 @@ struct TeacherIslandView: View {
             .controlSize(.small)
             .labelsHidden()
             .pointerCursor()
-            .help(isOn ? "Lessons are on" : "Lessons are off")
-            .accessibilityLabel("Teacher lessons")
+            .help(isOn ? L.t("Lessons are on") : L.t("Lessons are off"))
+            .accessibilityLabel(L.t("Teacher lessons"))
         }
         .padding(.horizontal, 16)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

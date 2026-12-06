@@ -73,11 +73,60 @@
   const query = new URLSearchParams(window.location.search);
   const motionQuery = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
   let still = false;             // marks appear in place: no pen, no travel
+  // The screen language the app asked for (beginStream/continueStream {lang}): the page's own chrome (the quiz panel,
+  // the buttons over a drawing) speaks it; the model's words (a question, its choices, its right/wrong line) never do.
+  let language = 'en';
+  const isChinese = () => language === 'zh-CN' || language === 'zh';
+  const t = (english, chinese) => (isChinese() ? chinese : english);
   function takeOptions(message) {
     const asked = typeof message.reduceMotion === 'boolean' ? message.reduceMotion : query.has('motion') ? query.get('motion') === 'reduce' : null;
     still = asked != null ? asked : !!(motionQuery && motionQuery.matches);
     const sound = 'sound' in message ? message.sound : query.has('sound') ? Number(query.get('sound')) || query.get('sound') === 'true' : false;
     if (Sound) Sound.set(sound === true ? 1 : typeof sound === 'number' ? sound : 0);
+    language = typeof message.lang === 'string' && message.lang ? message.lang : 'en';
+    localizeChrome();
+  }
+
+  // ------------------------------------------------------------------ the page's own words
+  // The quiz panel and the buttons over a finished drawing, in the language the app asked for. The model's words (q.q,
+  // q.right, q.wrong, the choices) are passed through untouched: they are part of the answer, not the harness.
+  function questionCount(index, count) {
+    if (count <= 1) return t('Question', '题目');
+    return isChinese() ? '第 ' + index + ' 题（共 ' + count + ' 题）' : 'Question ' + index + ' of ' + count;
+  }
+  const rightFeedback = q => q.right || t("Yes, that's right!", '答对了！');
+  const wrongFeedback = (q, chosen) => q.wrong || t("Not quite: it's " + chosen + '.', '不太对，是' + chosen + '。');
+  function scoreLine(score, count) {
+    const all = score === count;
+    const verdict = all ? t('. Brilliant!', '。太棒了！') : score >= count / 2 ? t('. Well done!', '。做得不错！') : t('. Good try!', '。再试试！');
+    return t('You got ' + score + ' out of ' + count, '你答对了 ' + score + ' 题，共 ' + count + ' 题') + verdict;
+  }
+  function spokenChoices(choices) {
+    if (choices.length <= 1) return choices[0];
+    if (isChinese()) return choices.slice(0, -1).join('，') + '，或 ' + choices[choices.length - 1] + '？';
+    return choices.slice(0, -1).join(', ') + ' or ' + choices[choices.length - 1] + '?';
+  }
+  const noPhotoFound = () => t('no photo found', '没有找到图片');
+
+  // The buttons' labels and the grip's tooltip are in index.html in English; in Chinese they are written over here. The
+  // label is its own span (index.html) so setting it never touches the icon beside it.
+  function setButtonLabel(button, label) {
+    const labelNode = button.querySelector('.label');
+    if (labelNode) labelNode.textContent = label;
+  }
+  function localizeChrome() {
+    const labels = [
+      [tools.querySelector('[data-act="quiz"]'), t('Quiz me', '考考我'), t('A few questions about this drawing', '关于这幅画的几个问题')],
+      [tools.querySelector('[data-save="picture"]'), t('Picture', '图片'), t('Save a picture of this drawing (PNG)', '保存这幅画的图片（PNG）')],
+      [tools.querySelector('[data-save="video"]'), t('Video', '视频'), t('Save a video of this drawing being drawn, with its voice (MP4)', '保存这幅画绘制过程的视频，带它的语音（MP4）')],
+    ];
+    for (const [button, label, title] of labels) {
+      if (!button) continue;
+      button.title = title;
+      setButtonLabel(button, label);
+    }
+    grip.title = t('Drag to make the drawing bigger or smaller', '拖动可以放大或缩小这幅画');
+    if (document.documentElement) document.documentElement.lang = isChinese() ? 'zh-CN' : 'en';
   }
 
   const now = () => performance.now() / 1000;
@@ -723,7 +772,6 @@
     }
   }
 
-  const spokenChoices = choices => choices.length > 1 ? choices.slice(0, -1).join(', ') + ' or ' + choices[choices.length - 1] + '?' : choices[0];
   function speakQuestion(quiz) {
     if (quiz.gone || quiz.i >= quiz.questions.length) return;
     quiz.unspoken = false;
@@ -735,7 +783,7 @@
     const q = quiz.questions[quiz.i], n = quiz.questions.length;
     quiz.panel.textContent = '';
     const add = (tag, className, text) => { const node = document.createElement(tag); node.className = className; if (text != null) node.textContent = text; return node; };
-    quiz.panel.appendChild(add('div', 'count', n > 1 ? 'Question ' + (quiz.i + 1) + ' of ' + n : 'Question'));
+    quiz.panel.appendChild(add('div', 'count', questionCount(quiz.i + 1, n)));
     quiz.panel.appendChild(add('div', 'question', q.q));
     const choices = add('div', 'choices');
     // Two columns when the choices are short and there's room; one otherwise.
@@ -763,7 +811,7 @@
       if (b === q.answer) button.classList.add('right');
       else if (b === j) button.classList.add('wrong');
     });
-    const said = right ? (q.right || "Yes, that's right!") : (q.wrong || "Not quite: it's " + q.choices[q.answer] + '.');
+    const said = right ? rightFeedback(q) : wrongFeedback(q, q.choices[q.answer]);
     const feedback = quiz.panel.querySelector('.feedback');
     feedback.textContent = said;
     feedback.className = 'feedback ' + (right ? 'right' : 'wrong');
@@ -781,8 +829,8 @@
       quiz.i++;
       quiz.answered = false;
       if (quiz.i < quiz.questions.length) { showQuestion(quiz); speakQuestion(quiz); return; }
-      const n = quiz.questions.length, all = quiz.score === n;
-      const score = 'You got ' + quiz.score + ' out of ' + n + (all ? '. Brilliant!' : quiz.score >= n / 2 ? '. Well done!' : '. Good try!');
+      const n = quiz.questions.length;
+      const score = scoreLine(quiz.score, n);
       quiz.panel.textContent = '';
       const done = document.createElement('div');
       done.className = 'question done';
@@ -968,7 +1016,7 @@
     const { box, group } = photo;
     if (message.failed || !message.data) {
       const note = el('text', { x: box.x + box.w / 2, y: box.y + box.h / 2, 'font-size': 18, 'text-anchor': 'middle', fill: TONES.grey, stroke: 'none' });
-      note.textContent = 'no photo found';
+      note.textContent = noPhotoFound();
       group.appendChild(note);
       return;
     }
@@ -1228,7 +1276,11 @@
   window.addEventListener('error', event => send({ type: 'error', text: 'page: ' + event.message + ' (' + (event.filename || '').split('/').pop() + ':' + event.lineno + ')' }));
   window.addEventListener('unhandledrejection', event => send({ type: 'error', text: 'page: ' + (event.reason && event.reason.message || event.reason) }));
   // For a preview in an ordinary browser: window.drawStage.handle({type: 'beginStream', ...}).
-  window.drawStage = { handle, reportHits, place, isAsleep: false };
+  window.drawStage = {
+    handle, reportHits, place, isAsleep: false,
+    // The page's own words, for the node tests (and a preview's console): the same functions the quiz panel uses.
+    words: { questionCount, rightFeedback, wrongFeedback, scoreLine, spokenChoices, noPhotoFound, language: () => language },
+  };
   reset();
   requestAnimationFrame(tick);
   send({ type: 'ready' });

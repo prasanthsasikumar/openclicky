@@ -12,11 +12,11 @@ import SwiftUI
 /// A plugin: what Music or Spotify is playing, with controls.
 struct MediaIslandComponent: IslandComponent {
     let id = IslandPluginRegistry.mediaID
-    let title = "Now playing"
+    let title = L.t("Now playing")
     let symbolName = "music.note"
     let preferredHeight: CGFloat = 84
     let isPlugin = true
-    let settingsDetail: String? = "Shows what Music or Spotify is playing, with artwork, progress and controls. macOS asks once per player to let OpenClicky control it."
+    let settingsDetail: String? = L.t("Shows what Music or Spotify is playing, with artwork, progress and controls. macOS asks once per player to let OpenClicky control it.")
     func isAvailable(in context: IslandContext) -> Bool { true }
     @MainActor func makeView(companionManager: CompanionManager, model: NotchHUDModel) -> AnyView {
         AnyView(MediaIslandView(media: companionManager.notchHUDManager.media))
@@ -28,7 +28,7 @@ struct MediaIslandView: View {
 
     /// The empty state's second line when macOS refused the player.
     static func hint(refused player: MediaPlayer) -> String {
-        "allow openclicky to control \(player.displayName) in system settings → privacy & security → automation"
+        L.f("allow openclicky to control {0} in system settings → privacy & security → automation", player.displayName)
     }
 
     var body: some View {
@@ -37,10 +37,10 @@ struct MediaIslandView: View {
                 track(snapshot)
             } else {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("nothing playing")
+                    Text(L.t("nothing playing"))
                         .font(.system(size: 13))
                         .foregroundColor(DS.HUD.text)
-                    Text(media.refusedPlayer.map(Self.hint(refused:)) ?? "play something in music or spotify")
+                    Text(media.refusedPlayer.map(Self.hint(refused:)) ?? L.t("play something in music or spotify"))
                         .font(.system(size: 11))
                         .foregroundColor(DS.HUD.text3)
                         .lineLimit(2)
@@ -71,9 +71,9 @@ struct MediaIslandView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 6) {
-                control("backward.fill", help: "previous track") { Task { await media.previous() } }
-                control(snapshot.isPlaying ? "pause.fill" : "play.fill", help: snapshot.isPlaying ? "pause" : "play") { Task { await media.playPause() } }
-                control("forward.fill", help: "next track") { Task { await media.next() } }
+                control("backward.fill", help: L.t("previous track")) { Task { await media.previous() } }
+                control(snapshot.isPlaying ? "pause.fill" : "play.fill", help: snapshot.isPlaying ? L.t("pause") : L.t("play")) { Task { await media.playPause() } }
+                control("forward.fill", help: L.t("next track")) { Task { await media.next() } }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -141,6 +141,6 @@ private struct MediaProgressBar: View {
         }
         .frame(height: 12)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(MediaFormatter.clock(snapshot.position)) of \(MediaFormatter.clock(snapshot.duration))")
+        .accessibilityLabel(L.f("{0} of {1}", MediaFormatter.clock(snapshot.position), MediaFormatter.clock(snapshot.duration)))
     }
 }

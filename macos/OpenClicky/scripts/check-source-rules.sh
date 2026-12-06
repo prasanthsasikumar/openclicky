@@ -63,6 +63,14 @@ for name in BuddyDictationManager.swift AppleSpeechTranscriptionProvider.swift \
     }' "$file")
 done
 
+# The screen language: every L.t/L.f key has a translation in every dictionary, every dictionary
+# entry is used, no key is built with interpolation, and no dictionary repeats or empties a line.
+if ! command -v node >/dev/null 2>&1; then
+  fail "node is required for check-localization.mjs"
+elif ! node "$(dirname "$0")/check-localization.mjs"; then
+  fail "the screen language's dictionaries and the L.t/L.f keys disagree"
+fi
+
 if (( failures > 0 )); then
   echo "$failures source rule(s) broken"
   exit 1

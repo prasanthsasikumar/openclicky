@@ -265,7 +265,7 @@ final class WeatherStore: NSObject, ObservableObject {
         }
         let placemarks = try? await CLGeocoder().reverseGeocodeLocation(location)
         guard let placemark = placemarks?.first, let name = placemark.locality ?? placemark.name else {
-            return "My Location"
+            return L.t("My Location")
         }
         lastReverseGeocodedLocation = location
         lastReverseGeocodedCityName = name
@@ -274,15 +274,15 @@ final class WeatherStore: NSObject, ObservableObject {
 
     private static func failureMessage(for error: Error) -> String {
         if case WeatherAPIError.placeNotFound(let placeName) = error {
-            return "Can't find \u{201C}\(placeName)\u{201D}"
+            return L.f("Can't find “{0}”", placeName)
         }
         if error is CLError {
-            return "Can't find your location"
+            return L.t("Can't find your location")
         }
         if let urlError = error as? URLError, urlError.code == .notConnectedToInternet {
-            return "You're offline"
+            return L.t("You're offline")
         }
-        return "Weather unavailable"
+        return L.t("Weather unavailable")
     }
 
     // MARK: - location callbacks, on the main thread

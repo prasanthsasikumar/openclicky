@@ -49,7 +49,7 @@ struct PlateCardView: View {
             }
             .overlay {
                 if isStamped {
-                    Text("GOT IT")
+                    Text(L.t("GOT IT"))
                         .font(.system(size: 30, weight: .black, design: .rounded))
                         .tracking(2)
                         .foregroundColor(PlatePaper.stamp)
@@ -59,7 +59,7 @@ struct PlateCardView: View {
                         .rotationEffect(.degrees(-11))
                         .opacity(0.9)
                         .transition(reduceMotion ? .opacity : .scale(scale: 1.9).combined(with: .opacity))
-                        .accessibilityLabel("taken on")
+                        .accessibilityLabel(L.t("taken on"))
                 }
             }
             .accessibilityElement(children: .contain)
@@ -75,7 +75,7 @@ struct PlateCardView: View {
                     .foregroundColor(PlatePaper.ink2)
                 Spacer()
                 if let minutes = suggestion.minutes {
-                    Text("~\(minutes) min")
+                    Text(L.f("~{0} min", minutes))
                         .font(.system(size: 11, weight: .medium))
                         .foregroundColor(PlatePaper.ink3)
                 }
@@ -122,26 +122,26 @@ struct PlateCardView: View {
 
     private var stripLabel: String {
         switch suggestion.kind {
-        case .draft: return "a draft"
-        case .research: return "some reading"
-        case .watch: return "a check"
-        case .list: return "a list"
-        case .numbers: return "some numbers"
-        case .message: return "a message"
-        case .schedule: return "some dates"
-        case .code: return "some code"
+        case .draft: return L.t("a draft")
+        case .research: return L.t("some reading")
+        case .watch: return L.t("a check")
+        case .list: return L.t("a list")
+        case .numbers: return L.t("some numbers")
+        case .message: return L.t("a message")
+        case .schedule: return L.t("some dates")
+        case .code: return L.t("some code")
         }
     }
 
     private var buttonRow: some View {
         HStack(spacing: 8) {
-            Button("Go ahead", action: onDoIt)
+            Button(L.t("Go ahead"), action: onDoIt)
                 .buttonStyle(PlatePillStyle(isPrimary: true))
-                .accessibilityHint("hands this job to the agent")
-            Button("Change it", action: onAdjust)
+                .accessibilityHint(L.t("hands this job to the agent"))
+            Button(L.t("Change it"), action: onAdjust)
                 .buttonStyle(PlatePillStyle(isPrimary: false))
             Button(action: onSkip) {
-                Text("Bin it")
+                Text(L.t("Bin it"))
                     .font(.system(size: 12.5, weight: .medium))
                     .foregroundColor(PlatePaper.ink3)
                     .padding(.horizontal, 8)
@@ -157,7 +157,7 @@ struct PlateCardView: View {
     private var adjustRow: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text("What should be different?")
+                Text(L.t("What should be different?"))
                     .font(.system(size: 12.5, weight: .semibold))
                     .foregroundColor(PlatePaper.ink)
                 Spacer()
@@ -170,14 +170,14 @@ struct PlateCardView: View {
                 }
                 .buttonStyle(.plain)
                 .pointerCursor()
-                .accessibilityLabel("cancel the change")
+                .accessibilityLabel(L.t("cancel the change"))
             }
-            PlateTextField(text: $adjustment, placeholder: "Type it here", onSubmit: onDoIt, onEscape: onCancelAdjust)
+            PlateTextField(text: $adjustment, placeholder: L.t("Type it here"), onSubmit: onDoIt, onEscape: onCancelAdjust)
                 .frame(height: 30)
                 .padding(.horizontal, 9)
                 .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white))
                 .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(PlatePaper.blue, lineWidth: 1.5))
-            Text("return hands it over that way")
+            Text(L.t("return hands it over that way"))
                 .font(.system(size: 11))
                 .foregroundColor(PlatePaper.ink3)
         }

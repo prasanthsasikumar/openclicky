@@ -56,19 +56,19 @@ extension BillingSummary {
     /// One calm line under the usage bar and in the island ("plenty left this month · resets on
     /// nov 1"). `resetDay` is `monthResetDay(...)`; nil when the date could not be read.
     func allowanceSentence(resetDay: String?) -> String {
-        let onResetDay = resetDay.map { "on \($0)" } ?? "on the 1st"
+        let onResetDay = resetDay.map { L.f("on {0}", $0) } ?? L.t("on the 1st")
         switch allowanceStanding {
-        case .plenty: return "plenty left this month · resets \(onResetDay)"
-        case .runningLow: return "running low this month · resets \(onResetDay)"
-        case .usedUpThisMonth: return "this month's free allowance is used, it comes back \(onResetDay)"
-        case .usedUpToday: return "today's free allowance is used, it comes back tomorrow"
-        case .sharedBudgetUsedUp: return "the free allowance is used up for now"
-        case .paused: return "this account is paused, dictation still works"
+        case .plenty: return L.f("plenty left this month · resets {0}", onResetDay)
+        case .runningLow: return L.f("running low this month · resets {0}", onResetDay)
+        case .usedUpThisMonth: return L.f("this month's free allowance is used, it comes back {0}", onResetDay)
+        case .usedUpToday: return L.t("today's free allowance is used, it comes back tomorrow")
+        case .sharedBudgetUsedUp: return L.t("the free allowance is used up for now")
+        case .paused: return L.t("this account is paused, dictation still works")
         case .unconfirmed:
             let limit = guestLimitUsd ?? 0, spent = guestSpentUsd ?? 0
-            if limit > 0 && spent >= limit { return "the starter allowance is used, confirm your email to keep going" }
+            if limit > 0 && spent >= limit { return L.t("the starter allowance is used, confirm your email to keep going") }
             let percent = limit > 0 ? Int((spent / limit * 100).rounded()) : 0
-            return "confirm your email to unlock the full free allowance · \(percent)% of the starter used"
+            return L.f("confirm your email to unlock the full free allowance · {0}% of the starter used", percent)
         }
     }
 
@@ -90,8 +90,8 @@ extension BillingSummary {
         }
         func count(_ number: Int) -> String { number.formatted(.number.locale(locale)) }
         // No daily limit (0) is the norm since 2026-10-12: only the month is shown then.
-        let todayPart = dailyLimitUsd > 0 ? " · \(dollars(spentTodayUsd)) of \(dollars(dailyLimitUsd)) today" : ""
-        return "\(dollars(spentMonthUsd)) of \(dollars(monthlyLimitUsd)) this month\(todayPart) · \(count(ttsCharsMonth)) spoken characters of \(count(ttsCharsLimit))"
+        let todayPart = dailyLimitUsd > 0 ? L.f(" · {0} of {1} today", dollars(spentTodayUsd), dollars(dailyLimitUsd)) : ""
+        return L.f("{0} of {1} this month{2} · {3} spoken characters of {4}", dollars(spentMonthUsd), dollars(monthlyLimitUsd), todayPart, count(ttsCharsMonth), count(ttsCharsLimit))
     }
 }
 
@@ -139,9 +139,9 @@ final class BillingStatusModel: ObservableObject {
         // A refused sign-in has already been refreshed once, or signed out; its sentence says which.
         if let signInError = error as? BackendSignInError { return signInError.localizedDescription }
         switch (error as NSError).code {
-        case 401: return "your sign-in ran out, sign in again."
+        case 401: return L.t("your sign-in ran out, sign in again.")
         case 503: return AccountLimitError.serviceTroubleMessage
-        default: return "couldn't load your allowance right now."
+        default: return L.t("couldn't load your allowance right now.")
         }
     }
 }

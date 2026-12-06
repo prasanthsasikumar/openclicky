@@ -516,7 +516,7 @@ final class BuddyDictationManager: NSObject, ObservableObject {
     private func requestMicrophoneAndSpeechPermissionsIfNeeded() async -> Bool {
         let hasMicrophonePermission = await requestMicrophonePermissionIfNeeded()
         guard hasMicrophonePermission else {
-            lastErrorMessage = "microphone permission is required for push to talk."
+            lastErrorMessage = L.t("microphone permission is required for push to talk.")
             return false
         }
 
@@ -526,7 +526,7 @@ final class BuddyDictationManager: NSObject, ObservableObject {
 
         let hasSpeechRecognitionPermission = await requestSpeechRecognitionPermissionIfNeeded()
         guard hasSpeechRecognitionPermission else {
-            lastErrorMessage = "speech recognition permission is required for push to talk."
+            lastErrorMessage = L.t("speech recognition permission is required for push to talk.")
             return false
         }
 
@@ -572,13 +572,13 @@ final class BuddyDictationManager: NSObject, ObservableObject {
     private func cachedPermissionsAllowRecording() -> Bool {
         let microphoneStatus = AVCaptureDevice.authorizationStatus(for: .audio)
         if microphoneStatus == .denied || microphoneStatus == .restricted {
-            lastErrorMessage = "microphone permission is required for push to talk."
+            lastErrorMessage = L.t("microphone permission is required for push to talk.")
             return false
         }
         if transcriptionProvider.requiresSpeechRecognitionPermission {
             let speechStatus = SFSpeechRecognizer.authorizationStatus()
             if speechStatus == .denied || speechStatus == .restricted {
-                lastErrorMessage = "speech recognition permission is required for push to talk."
+                lastErrorMessage = L.t("speech recognition permission is required for push to talk.")
                 return false
             }
         }

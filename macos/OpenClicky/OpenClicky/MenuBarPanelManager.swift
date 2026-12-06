@@ -63,15 +63,15 @@ final class MenuBarPanelManager: NSObject {
         header.view = headerView
         menu.addItem(header)
         menu.addItem(.separator())
-        addItem(to: menu, title: "Agent Mode", action: #selector(toggleAgentMode), isOn: companionManager.isAgentModeEnabled)
+        addItem(to: menu, title: L.t("Agent Mode"), action: #selector(toggleAgentMode), isOn: companionManager.isAgentModeEnabled)
         menu.addItem(.separator())
-        addItem(to: menu, title: "Open OpenClicky", action: #selector(openWindow))
-        addItem(to: menu, title: "Open the Island", action: #selector(openIsland))
-        addItem(to: menu, title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
+        addItem(to: menu, title: L.t("Open OpenClicky"), action: #selector(openWindow))
+        addItem(to: menu, title: L.t("Open the Island"), action: #selector(openIsland))
+        addItem(to: menu, title: L.t("Settings…"), action: #selector(openSettings), keyEquivalent: ",")
         addItem(to: menu, title: PlateMenu.title(waiting: companionManager.plateController.waitingCount), action: #selector(showPlate))
-        addItem(to: menu, title: "Replay Welcome…", action: #selector(replayWelcome))
+        addItem(to: menu, title: L.t("Replay Welcome…"), action: #selector(replayWelcome))
         menu.addItem(.separator())
-        addItem(to: menu, title: "Quit OpenClicky", action: #selector(quit), keyEquivalent: "q")
+        addItem(to: menu, title: L.t("Quit OpenClicky"), action: #selector(quit), keyEquivalent: "q")
         statusItem.menu = menu
         statusItem.button?.performClick(nil)
         // The menu is attached only for the click, or AppKit would keep it attached for good.
@@ -88,10 +88,10 @@ final class MenuBarPanelManager: NSObject {
     /// "Ready", or what OpenClicky is busy with.
     private var statusText: String {
         switch companionManager.voiceState {
-        case .idle: return companionManager.agentActivityText == nil ? "Ready" : "Agent working"
-        case .listening: return "Listening"
-        case .processing: return "Thinking"
-        case .responding: return "Speaking"
+        case .idle: return companionManager.agentActivityText == nil ? L.t("Ready") : L.t("Agent working")
+        case .listening: return L.t("Listening")
+        case .processing: return L.t("Thinking")
+        case .responding: return L.t("Speaking")
         }
     }
 
@@ -126,15 +126,18 @@ private struct StatusMenuHeader: View {
     let statusText: String
     let dictationKey: String
 
+    /// The dot is green only while nothing is going on ("Ready" is the idle row in every language).
+    private var isReady: Bool { statusText == L.t("Ready") }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 8) {
-                Circle().fill(statusText == "Ready" ? Color(nsColor: .systemGreen) : Color(nsColor: .systemOrange)).frame(width: 8, height: 8)
+                Circle().fill(isReady ? Color(nsColor: .systemGreen) : Color(nsColor: .systemOrange)).frame(width: 8, height: 8)
                 Text("OpenClicky").font(.system(size: 13, weight: .bold))
                 Spacer()
                 Text(statusText).font(.system(size: 13)).foregroundStyle(.secondary)
             }
-            Text("Hold \(TalkShortcut.current.keycapLabel) to talk · hold \(dictationKey) to dictate").font(.system(size: 12)).foregroundStyle(.secondary)
+            Text(L.f("Hold {0} to talk · hold {1} to dictate", TalkShortcut.current.keycapLabel, dictationKey)).font(.system(size: 12)).foregroundStyle(.secondary)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 6)

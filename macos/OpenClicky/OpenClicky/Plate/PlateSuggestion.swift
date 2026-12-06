@@ -46,9 +46,9 @@ enum PlateRating: String, Codable, CaseIterable {
 
     var buttonTitle: String {
         switch self {
-        case .liked: return "Yes"
-        case .okay: return "Some were"
-        case .terrible: return "Not really"
+        case .liked: return L.t("Yes")
+        case .okay: return L.t("Some were")
+        case .terrible: return L.t("Not really")
         }
     }
 }
@@ -93,19 +93,19 @@ enum PlateSchedule {
         formatter.locale = locale
         formatter.dateFormat = "EEEE"
         let hour = calendar.component(.hour, from: date)
-        let part = hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening"
-        return "\(formatter.string(from: date)) \(part)"
+        let part = hour < 12 ? L.t("morning") : hour < 18 ? L.t("afternoon") : L.t("evening")
+        return L.f("{0} {1}", formatter.string(from: date), part)
     }
 
     static func headline(count: Int) -> String {
-        count == 1 ? "1 job I could take on today" : "\(count) jobs I could take on today"
+        count == 1 ? L.t("1 job I could take on today") : L.f("{0} jobs I could take on today", count)
     }
 
     /// "about 20 min · you get a ranked table", for the slip under a card.
     static func footnote(minutes: Int?, result: String?) -> String? {
         var parts: [String] = []
-        if let minutes, minutes > 0 { parts.append("about \(minutes) min") }
-        if let result = result?.trimmingCharacters(in: .whitespacesAndNewlines), !result.isEmpty { parts.append("you get \(result)") }
+        if let minutes, minutes > 0 { parts.append(L.f("about {0} min", minutes)) }
+        if let result = result?.trimmingCharacters(in: .whitespacesAndNewlines), !result.isEmpty { parts.append(L.f("you get {0}", result)) }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 }
@@ -114,9 +114,9 @@ enum PlateSchedule {
 enum PlateMenu {
     static func title(waiting: Int) -> String {
         switch waiting {
-        case 0: return "What Could You Take On Today?"
-        case 1: return "Today's Offer (1)…"
-        default: return "Today's Offers (\(waiting))…"
+        case 0: return L.t("What Could You Take On Today?")
+        case 1: return L.t("Today's Offer (1)…")
+        default: return L.f("Today's Offers ({0})…", waiting)
         }
     }
 }

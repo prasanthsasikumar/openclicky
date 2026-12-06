@@ -19,7 +19,9 @@ extension SettingsCatalog {
             SettingsItem(
                 id: "dictation.engine.\(choice.rawValue)",
                 title: choice.settingsTitle, detail: choice.settingsDetail,
-                keywords: choice.searchKeywords,
+                // The engine's own words are English (DictationSettings carries them); the Chinese
+                // search words are added here so a search in either language finds the row.
+                keywords: choice.searchKeywords + ["引擎", "听写", "转写", "语音识别", "听写引擎", "离线"],
                 // Sarvam hears Indian languages: offered in India, and wherever it is already chosen.
                 isRelevant: { [settings] in choice != .sarvam || region.offersIndianOptions || settings.engine == .sarvam },
                 view: AnyView(VoiceProviderOption(choice: choice, settings: settings, companionManager: companionManager)))
@@ -27,13 +29,15 @@ extension SettingsCatalog {
         return dictationKeyItems() + engineItems + [
             SettingsItem(
                 id: "dictation.language",
-                title: "Language", detail: "Pins every engine to one language, or lets it detect.",
-                keywords: ["language", "english", "hindi", "tamil", "spanish", "french", "german", "pin", "auto-detect", "detect"],
+                title: L.t("Language"), detail: L.t("Pins every engine to one language, or lets it detect."),
+                keywords: ["language", "english", "hindi", "tamil", "spanish", "french", "german", "pin", "auto-detect", "detect",
+                           "语言", "英语", "印地语", "自动检测", "检测"],
                 view: AnyView(DictationLanguageRow(settings: settings))),
             SettingsItem(
                 id: "dictation.script",
-                title: "Script for Indian languages", detail: "Same words, written two ways.",
-                keywords: ["script", "roman", "native", "devanagari", "hinglish", "transliteration"],
+                title: L.t("Script for Indian languages"), detail: L.t("Same words, written two ways."),
+                keywords: ["script", "roman", "native", "devanagari", "hinglish", "transliteration",
+                           "文字", "罗马", "天城文", "转写"],
                 // Only India, and only while the words could be in an Indian language.
                 isRelevant: { [settings] in
                     settings.region.offersIndianOptions && (settings.language == .auto || settings.language.isIndian)
@@ -41,46 +45,51 @@ extension SettingsCatalog {
                 view: AnyView(DictationScriptRow(settings: settings))),
             SettingsItem(
                 id: "dictation.cleanUp",
-                title: "Clean up my words with AI", detail: "Adds punctuation and fixes numbers.",
-                keywords: ["polish", "clean up", "cleanup", "clean-up", "ai", "punctuation", "grammar", "apple intelligence", "model", "offline takes"],
+                title: L.t("Clean up my words with AI"), detail: L.t("Adds punctuation and fixes numbers."),
+                keywords: ["polish", "clean up", "cleanup", "clean-up", "ai", "punctuation", "grammar", "apple intelligence", "model", "offline takes",
+                           "润色", "整理", "标点", "语法", "数字", "模型"],
                 view: AnyView(DictationCleanUpRow(settings: settings))),
             SettingsItem(
                 id: "dictation.input",
-                title: "Input", detail: "Automatic follows the Mac’s default, but skips the headphone jack when nothing there can hear. Clicky listens through it too.",
-                keywords: ["microphone", "mic", "device", "input", "headset", "airpods"],
+                title: L.t("Input"), detail: L.t("Automatic follows the Mac’s default, but skips the headphone jack when nothing there can hear. Clicky listens through it too."),
+                keywords: ["microphone", "mic", "device", "input", "headset", "airpods",
+                           "麦克风", "输入", "设备", "耳机"],
                 view: AnyView(MicrophoneInputRow(settings: settings))),
             SettingsItem(
                 id: "dictation.micTest",
-                title: "Test your microphone", detail: "Hear whether the chosen input picks you up.",
-                keywords: ["microphone", "mic", "level", "test"],
+                title: L.t("Test your microphone"), detail: L.t("Hear whether the chosen input picks you up."),
+                keywords: ["microphone", "mic", "level", "test",
+                           "麦克风", "电平", "测试"],
                 view: AnyView(MicrophoneTestRow(settings: settings))),
             SettingsItem(
                 id: "dictation.inactivityTimeout",
-                title: "End a quiet take after", detail: "A tapped take finishes on its own after this much silence.",
-                keywords: ["inactivity", "timeout", "silence", "minutes", "quiet"],
-                view: AnyView(SettingsRow(title: "End a quiet take after", detail: "A tapped take finishes on its own after this much silence.") {
+                title: L.t("End a quiet take after"), detail: L.t("A tapped take finishes on its own after this much silence."),
+                keywords: ["inactivity", "timeout", "silence", "minutes", "quiet",
+                           "静音", "超时", "安静", "分钟"],
+                view: AnyView(SettingsRow(title: L.t("End a quiet take after"), detail: L.t("A tapped take finishes on its own after this much silence.")) {
                     InactivityTimeoutPicker(settings: settings)
                 })),
             SettingsItem(
                 id: "dictation.pasteLast",
-                title: "Paste last take", detail: "Put your last take at the cursor again.",
-                keywords: ["paste", "again", "re-insert", "last"],
-                view: AnyView(SettingsRow(title: "Paste last take", detail: "Put your last take at the cursor again.") {
-                    Button("Paste Now") { companionManager.dictationTakeController.pasteLast() }
+                title: L.t("Paste last take"), detail: L.t("Put your last take at the cursor again."),
+                keywords: ["paste", "again", "re-insert", "last", "粘贴", "上一次", "重新插入"],
+                view: AnyView(SettingsRow(title: L.t("Paste last take"), detail: L.t("Put your last take at the cursor again.")) {
+                    Button(L.t("Paste Now")) { companionManager.dictationTakeController.pasteLast() }
                         .pointerCursor()
                 })),
             SettingsItem(
                 id: "dictation.sounds",
-                title: "Sounds", detail: "Tones when a take starts, stops or finishes.",
-                keywords: ["sound", "tone", "earcon", "audio", "beep", "mute", "quiet"],
-                view: AnyView(SettingsRow(title: "Sounds", detail: "Tones when a take starts, stops or finishes.") {
+                title: L.t("Sounds"), detail: L.t("Tones when a take starts, stops or finishes."),
+                keywords: ["sound", "tone", "earcon", "audio", "beep", "mute", "quiet",
+                           "声音", "音调", "提示音", "静音"],
+                view: AnyView(SettingsRow(title: L.t("Sounds"), detail: L.t("Tones when a take starts, stops or finishes.")) {
                     SettingsToggle(settings: settings, keyPath: \.sounds)
                 })),
             SettingsItem(
                 id: "dictation.haptics",
-                title: "Haptics", detail: "A trackpad tap on start, stop and result.",
-                keywords: ["trackpad", "vibration", "tap", "haptic"],
-                view: AnyView(SettingsRow(title: "Haptics", detail: "A trackpad tap on start, stop and result.") {
+                title: L.t("Haptics"), detail: L.t("A trackpad tap on start, stop and result."),
+                keywords: ["trackpad", "vibration", "tap", "haptic", "触控板", "振动", "触感"],
+                view: AnyView(SettingsRow(title: L.t("Haptics"), detail: L.t("A trackpad tap on start, stop and result.")) {
                     SettingsToggle(settings: settings, keyPath: \.haptics)
                 })),
         ]
@@ -134,7 +143,7 @@ private struct VoiceProviderOption: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("\(choice.settingsTitle), \(choice.audioDestinationTag)")
+            .accessibilityLabel(L.f("{0}, {1}", choice.settingsTitle, choice.audioDestinationTag))
             .accessibilityHint(unavailableReason ?? choice.settingsDetail)
             .accessibilityAddTraits(isSelected ? .isSelected : [])
 
@@ -144,7 +153,7 @@ private struct VoiceProviderOption: View {
                 HStack(spacing: 8) {
                     Text(unavailableReason).font(SettingsLook.caption).foregroundStyle(SettingsLook.danger)
                         .fixedSize(horizontal: false, vertical: true)
-                    Button(choice == .sarvam ? "Add Key…" : "Sign In…") { companionManager.showSettings(.account) }
+                    Button(choice == .sarvam ? L.t("Add Key…") : L.t("Sign In…")) { companionManager.showSettings(.account) }
                         .controlSize(.small)
                 }
                 .padding(.leading, 24)
@@ -162,21 +171,21 @@ private struct ParakeetDownloadRow: View {
         HStack(spacing: 8) {
             switch parakeet.state {
             case .notInstalled:
-                caption("Not downloaded yet. Takes stay with Apple’s recogniser until it is.")
-                Button("Download \(ParakeetDictation.downloadSizeText)") { parakeet.download() }.controlSize(.small)
+                caption(L.t("Not downloaded yet. Takes stay with Apple’s recogniser until it is."))
+                Button(L.f("Download {0}", ParakeetDictation.downloadSizeText)) { parakeet.download() }.controlSize(.small)
             case .downloading(let fraction):
-                caption("Downloading, \(Int((fraction * 100).rounded()))%. Takes stay with Apple’s recogniser until it’s ready.")
+                caption(L.f("Downloading, {0}%. Takes stay with Apple’s recogniser until it’s ready.", Int((fraction * 100).rounded())))
                 ProgressView(value: fraction).frame(width: 100)
-                Button("Cancel") { parakeet.cancelDownload() }.controlSize(.small)
+                Button(L.t("Cancel")) { parakeet.cancelDownload() }.controlSize(.small)
             case .unpacking:
-                caption("Unpacking. Almost there.")
+                caption(L.t("Unpacking. Almost there."))
                 ProgressView().controlSize(.small)
             case .failed(let message):
                 Text(message).font(SettingsLook.caption).foregroundStyle(SettingsLook.danger)
-                Button("Try Again") { parakeet.download() }.controlSize(.small)
+                Button(L.t("Try Again")) { parakeet.download() }.controlSize(.small)
             case .installed:
-                caption("Downloaded. It loads while you speak, so takes start straight away.")
-                Button("Remove") { parakeet.remove() }.controlSize(.small)
+                caption(L.t("Downloaded. It loads while you speak, so takes start straight away."))
+                Button(L.t("Remove")) { parakeet.remove() }.controlSize(.small)
             }
         }
     }
@@ -206,7 +215,8 @@ private struct InactivityTimeoutPicker: View {
 
     var body: some View {
         Picker("", selection: $settings.inactivityTimeoutMinutes) {
-            Text("1 minute").tag(1); Text("3 minutes").tag(3); Text("5 minutes").tag(5); Text("10 minutes").tag(10); Text("Never").tag(0)
+            Text(L.t("1 minute")).tag(1); Text(L.t("3 minutes")).tag(3); Text(L.t("5 minutes")).tag(5)
+            Text(L.t("10 minutes")).tag(10); Text(L.t("Never")).tag(0)
         }
         .labelsHidden().fixedSize()
         .pointerCursor()
@@ -222,12 +232,12 @@ private struct MicrophoneInputRow: View {
     @State private var devices = MicrophoneDevices.available()
 
     var body: some View {
-        SettingsRow(title: "Input", detail: detail) {
+        SettingsRow(title: L.t("Input"), detail: detail) {
             Picker("", selection: Binding(get: { HandheldMicrophone.standInUID(plugin: handheld) ?? settings.preferredMicrophoneUID ?? "" }, set: {
                 HandheldMicrophone.thePersonPickedAMicrophone(plugin: handheld)
                 settings.preferredMicrophoneUID = $0.isEmpty ? nil : $0
             })) {
-                Text("Automatic (\(MicrophoneDevices.effectiveInputName(preferredUID: nil) ?? "none"))").tag("")
+                Text(L.f("Automatic ({0})", MicrophoneDevices.effectiveInputName(preferredUID: nil) ?? L.t("none"))).tag("")
                 ForEach(devices) { device in Text(device.name).tag(device.uid) }
             }
             .labelsHidden().frame(maxWidth: 260)
@@ -238,15 +248,15 @@ private struct MicrophoneInputRow: View {
 
     private var detail: String {
         if HandheldMicrophone.standInUID(plugin: handheld) != nil {
-            return "Now: \(currentName), the handheld’s own microphone, while it is connected. Pick another here to stop using it."
+            return L.f("Now: {0}, the handheld’s own microphone, while it is connected. Pick another here to stop using it.", currentName)
         }
-        return "Automatic follows the Mac’s default, skipping a headphone jack with no microphone. Now: \(currentName)."
+        return L.f("Automatic follows the Mac’s default, skipping a headphone jack with no microphone. Now: {0}.", currentName)
     }
 
     private var currentName: String {
         let uid = HandheldMicrophone.standInUID(plugin: handheld) ?? settings.preferredMicrophoneUID
         if let uid, let device = devices.first(where: { $0.uid == uid }) { return device.name }
-        return MicrophoneDevices.effectiveInputName(preferredUID: nil) ?? "no microphone found"
+        return MicrophoneDevices.effectiveInputName(preferredUID: nil) ?? L.t("no microphone found")
     }
 }
 
@@ -260,10 +270,10 @@ private struct MicrophoneTestRow: View {
     @State private var testStartProblem: String?
 
     var body: some View {
-        SettingsRow(title: "Test your microphone", detail: testRowDetail) {
+        SettingsRow(title: L.t("Test your microphone"), detail: testRowDetail) {
             HStack(spacing: 12) {
                 if isTesting { OrbLevelBars(level: testLevel, color: SettingsLook.success).frame(width: 40, height: 16) }
-                Button(isTesting ? "Stop" : "Speak to Test") { isTesting ? stopTest() : startTest() }
+                Button(isTesting ? L.t("Stop") : L.t("Speak to Test")) { isTesting ? stopTest() : startTest() }
                     .pointerCursor()
             }
         }
@@ -271,9 +281,9 @@ private struct MicrophoneTestRow: View {
     }
 
     private var testRowDetail: String {
-        if isTesting { return "Speak, and the bars should follow your voice." }
+        if isTesting { return L.t("Speak, and the bars should follow your voice.") }
         if let testStartProblem { return testStartProblem }
-        return "Hear whether the chosen input picks you up."
+        return L.t("Hear whether the chosen input picks you up.")
     }
 
     private func startTest() {
@@ -287,7 +297,7 @@ private struct MicrophoneTestRow: View {
         let microphoneName = MicrophoneDevices.effectiveInputName(preferredUID: microphoneUID) ?? "no microphone"
         AppLog.append("microphone test: \(microphoneName), \(Int(format.sampleRate)) Hz, \(format.channelCount) ch, permission \(AVCaptureDevice.authorizationStatus(for: .audio).rawValue)")
         guard format.sampleRate > 0 else {
-            testStartProblem = "\(microphoneName) gave no audio. Check Privacy & Security › Microphone, or pick another input."
+            testStartProblem = L.f("{0} gave no audio. Check Privacy & Security › Microphone, or pick another input.", microphoneName)
             AppLog.append("microphone test: no input format")
             return
         }
@@ -302,7 +312,7 @@ private struct MicrophoneTestRow: View {
             isTesting = true
         } catch {
             input.removeTap(onBus: 0)
-            testStartProblem = "\(microphoneName) wouldn't start (\((error as NSError).code)). Pick another input, or reconnect it."
+            testStartProblem = L.f("{0} wouldn't start ({1}). Pick another input, or reconnect it.", microphoneName, (error as NSError).code)
             AppLog.append("microphone test: start failed: \(error)")
         }
     }
@@ -338,7 +348,7 @@ private struct DictationLanguageRow: View {
     @AppStorage("dictation.lastPinnedLanguage") private var lastPinnedLanguageCode = ""
 
     var body: some View {
-        SettingsRow(title: "Language", detail: "Pins every engine to one language, or lets it detect.") {
+        SettingsRow(title: L.t("Language"), detail: L.t("Pins every engine to one language, or lets it detect.")) {
             HStack(spacing: 8) {
                 Picker("", selection: Binding(
                     get: { settings.language == .auto },
@@ -349,12 +359,12 @@ private struct DictationLanguageRow: View {
                             settings.languageCode = languageToPin.code
                         }
                     })) {
-                    Text("Auto-detect").tag(true)
-                    Text("Pin one").tag(false)
+                    Text(L.t("Auto-detect")).tag(true)
+                    Text(L.t("Pin one")).tag(false)
                 }
                 .pickerStyle(.segmented).labelsHidden().fixedSize().tint(SettingsLook.accent)
                 .pointerCursor()
-                .accessibilityLabel("Language")
+                .accessibilityLabel(L.t("Language"))
 
                 if settings.language != .auto {
                     Picker("", selection: Binding(
@@ -366,7 +376,7 @@ private struct DictationLanguageRow: View {
                     }
                     .labelsHidden().fixedSize()
                     .pointerCursor()
-                    .accessibilityLabel("Pinned language")
+                    .accessibilityLabel(L.t("Pinned language"))
                 }
             }
         }
@@ -384,14 +394,14 @@ private struct DictationScriptRow: View {
     @ObservedObject var settings: DictationSettings
 
     var body: some View {
-        SettingsRow(title: "Script for Indian languages", detail: "Same words, written two ways. The AI clean-up writes it.") {
+        SettingsRow(title: L.t("Script for Indian languages"), detail: L.t("Same words, written two ways. The AI clean-up writes it.")) {
             Picker("", selection: $settings.script) {
-                Text("Native · नमस्ते, आप कैसे हैं?").tag(DictationScript.native)
-                Text("Roman · namaste, aap kaise hain?").tag(DictationScript.roman)
+                Text(L.t("Native · नमस्ते, आप कैसे हैं?")).tag(DictationScript.native)
+                Text(L.t("Roman · namaste, aap kaise hain?")).tag(DictationScript.roman)
             }
             .labelsHidden().fixedSize()
             .pointerCursor()
-            .accessibilityLabel("Script for Indian languages")
+            .accessibilityLabel(L.t("Script for Indian languages"))
         }
     }
 }
@@ -412,9 +422,11 @@ struct DictationCleanUpRow: View {
     var body: some View {
         let _ = shellSettingsRevision.revision
         let hasModel = DictationEngineResolver.makePolisher() != nil
-        let needsModelNote = hasModel ? "" : " Needs an AI key (Settings → Keys & Account) or a free OpenClicky account."
+        let needsModelNote = hasModel ? "" : L.t(" Needs an AI key (Settings → Keys & Account) or a free OpenClicky account.")
         let tidiedOnThisMac = AppleModelTakePolisherAvailability.isAvailable(languageCode: settings.languageCode)
-        let whereWordsAreTidied = tidiedOnThisMac ? "Apple Intelligence tidies your words on this Mac" : "Your words are sent online to be tidied"
+        let whereWordsAreTidied = tidiedOnThisMac
+            ? L.t("Apple Intelligence tidies your words on this Mac")
+            : L.t("Your words are sent online to be tidied")
         let cleanUpIsOn = Binding<Bool>(
             get: { Self.cleanUpSwitchShowsOn(settings: settings) },
             set: { isOn in
@@ -422,8 +434,8 @@ struct DictationCleanUpRow: View {
                 settings.choosePolishOfflineTakes(isOn)
             })
         SettingsRow(
-            title: "Clean up my words with AI",
-            detail: "Adds punctuation and fixes numbers. " + whereWordsAreTidied + ", so they appear when you let go. Off: words type straight in as you speak." + needsModelNote) {
+            title: L.t("Clean up my words with AI"),
+            detail: L.f("Adds punctuation and fixes numbers. {0}, so they appear when you let go. Off: words type straight in as you speak.{1}", whereWordsAreTidied, needsModelNote)) {
             SettingsSwitch(isOn: cleanUpIsOn)
         }
     }

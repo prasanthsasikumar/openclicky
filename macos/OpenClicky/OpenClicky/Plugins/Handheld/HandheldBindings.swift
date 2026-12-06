@@ -48,19 +48,19 @@ enum HandheldAction: Codable, Equatable {
 
     var title: String {
         switch self {
-        case .dictateHold: return "Dictate (hold)"
-        case .dictateToggle: return "Dictate (press to start, press to stop)"
-        case .askHold: return "Ask Clicky (hold)"
-        case .askToggle: return "Ask Clicky (press to start, press to stop)"
-        case .handsFreeToggle: return "Hands-free on / off"
-        case .typeQuestion: return "Type a question"
-        case .stop: return "Stop"
-        case .goToWaitingTerminal: return "Go to the waiting terminal"
-        case .openIsland: return "Open the island"
-        case .switchWindows: return "Switch windows"
-        case .cycleTabs: return "Cycle tabs with the wheel"
+        case .dictateHold: return L.t("Dictate (hold)")
+        case .dictateToggle: return L.t("Dictate (press to start, press to stop)")
+        case .askHold: return L.t("Ask Clicky (hold)")
+        case .askToggle: return L.t("Ask Clicky (press to start, press to stop)")
+        case .handsFreeToggle: return L.t("Hands-free on / off")
+        case .typeQuestion: return L.t("Type a question")
+        case .stop: return L.t("Stop")
+        case .goToWaitingTerminal: return L.t("Go to the waiting terminal")
+        case .openIsland: return L.t("Open the island")
+        case .switchWindows: return L.t("Switch windows")
+        case .cycleTabs: return L.t("Cycle tabs with the wheel")
         case .keyCombination(let keyCombination): return keyCombination.displayText
-        case .nothing: return "Nothing"
+        case .nothing: return L.t("Nothing")
         }
     }
 

@@ -17,11 +17,11 @@ import SwiftUI
 /// A plugin: the camera's picture on the island.
 struct MirrorIslandComponent: IslandComponent {
     let id = IslandPluginRegistry.mirrorID
-    let title = "Mirror"
+    let title = L.t("Mirror")
     let symbolName = "camera"
     let preferredHeight: CGFloat = 196
     let isPlugin = true
-    let settingsDetail: String? = "A quick look at yourself before a call, from the island's band. The camera runs only while the mirror is on the island, and nothing is recorded."
+    let settingsDetail: String? = L.t("A quick look at yourself before a call, from the island's band. The camera runs only while the mirror is on the island, and nothing is recorded.")
     func isAvailable(in context: IslandContext) -> Bool { true }
     @MainActor func makeView(companionManager: CompanionManager, model: NotchHUDModel) -> AnyView {
         AnyView(MirrorIslandView(camera: MirrorCamera.shared, model: model))
@@ -34,9 +34,9 @@ enum MirrorPermissionNote {
     static func text(for status: AVAuthorizationStatus) -> String? {
         switch status {
         case .authorized, .notDetermined: return nil
-        case .denied: return "Camera access is off for OpenClicky. Turn it on in System Settings › Privacy & Security › Camera."
-        case .restricted: return "The camera is not allowed on this Mac."
-        @unknown default: return "The camera is not available."
+        case .denied: return L.t("Camera access is off for OpenClicky. Turn it on in System Settings › Privacy & Security › Camera.")
+        case .restricted: return L.t("The camera is not allowed on this Mac.")
+        @unknown default: return L.t("The camera is not available.")
         }
     }
 
@@ -131,7 +131,7 @@ struct MirrorIslandView: View {
                     Image(systemName: "camera.fill").font(.system(size: 20)).foregroundStyle(.white.opacity(0.6))
                     Text(note).font(.system(size: 12)).foregroundStyle(.white.opacity(0.8)).multilineTextAlignment(.center)
                     if camera.status == .denied {
-                        Button("Open System Settings") { NSWorkspace.shared.open(MirrorPermissionNote.systemSettingsURL) }
+                        Button(L.t("Open System Settings")) { NSWorkspace.shared.open(MirrorPermissionNote.systemSettingsURL) }
                             .buttonStyle(IslandPillButtonStyle())
                             .pointerCursor()
                     }
@@ -158,8 +158,8 @@ struct MirrorIslandView: View {
             .onHover { isHoveringClose = $0 }
             .pointerCursor()
             .padding(10)
-            .help("Close the mirror")
-            .accessibilityLabel("Close the mirror")
+            .help(L.t("Close the mirror"))
+            .accessibilityLabel(L.t("Close the mirror"))
         }
         .padding(.vertical, 12)
         .onAppear { camera.start() }
@@ -181,7 +181,7 @@ struct MirrorHomeColumn: View {
                     Image(systemName: "camera.fill").font(.system(size: 16)).foregroundStyle(.white.opacity(0.6))
                     Text(note).font(.system(size: 11)).foregroundStyle(.white.opacity(0.8)).multilineTextAlignment(.center)
                     if camera.status == .denied {
-                        Button("Open System Settings") { NSWorkspace.shared.open(MirrorPermissionNote.systemSettingsURL) }
+                        Button(L.t("Open System Settings")) { NSWorkspace.shared.open(MirrorPermissionNote.systemSettingsURL) }
                             .buttonStyle(IslandPillButtonStyle())
                             .pointerCursor()
                     }
@@ -207,8 +207,8 @@ struct MirrorHomeColumn: View {
             .onHover { isHoveringClose = $0 }
             .pointerCursor()
             .padding(8)
-            .help("Close the mirror")
-            .accessibilityLabel("Close the mirror")
+            .help(L.t("Close the mirror"))
+            .accessibilityLabel(L.t("Close the mirror"))
         }
         .onAppear { camera.start() }
         .onDisappear { camera.dismiss() }

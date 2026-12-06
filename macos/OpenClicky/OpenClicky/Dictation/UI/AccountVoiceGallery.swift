@@ -67,7 +67,8 @@ struct AccountVoiceGallery: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            SettingsRow(title: Self.title, detail: Self.detail) { EmptyView() }
+            SettingsRow(title: L.t("Free voice"),
+                        detail: L.t("Tap a voice to hear it. Answers use it from the next question.")) { EmptyView() }
             LazyVGrid(columns: columns, spacing: 8) {
                 ForEach(AccountVoices.all) { voice in
                     tile(voice, isChosen: freeVoiceSpeaks && voice.id == chosenID)
@@ -87,7 +88,7 @@ struct AccountVoiceGallery: View {
         }
         .buttonStyle(.plain)
         .pointerCursor()
-        .accessibilityLabel("\(voice.name), \(voice.trait)")
+        .accessibilityLabel(L.f("{0}, {1}", voice.name, voice.trait))
         .accessibilityAddTraits(isChosen ? .isSelected : [])
     }
 

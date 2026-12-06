@@ -19,92 +19,93 @@ extension SettingsCatalog {
         return [
             SettingsItem(
                 id: "privacy.microphone",
-                title: "Microphone", detail: PrivacyPermission.microphone.detail,
-                keywords: ["permission", "mic", "audio", "grant"],
+                title: L.t("Microphone"), detail: PrivacyPermission.microphone.detail,
+                keywords: ["permission", "mic", "audio", "grant", "权限", "麦克风", "音频", "授权"],
                 view: AnyView(PermissionRow(permission: .microphone))),
             SettingsItem(
                 id: "privacy.accessibility",
-                title: "Accessibility", detail: PrivacyPermission.accessibility.detail,
-                keywords: ["permission", "paste", "grant", "keys", "event tap", "terminal", "live typing"],
+                title: L.t("Accessibility"), detail: PrivacyPermission.accessibility.detail,
+                keywords: ["permission", "paste", "grant", "keys", "event tap", "terminal", "live typing",
+                           "权限", "辅助功能", "粘贴", "授权", "终端"],
                 view: AnyView(PermissionRow(permission: .accessibility))),
             SettingsItem(
                 id: "privacy.speechRecognition",
-                title: "Speech recognition", detail: PrivacyPermission.speechRecognition.detail,
-                keywords: ["permission", "offline", "apple", "grant", "siri"],
+                title: L.t("Speech recognition"), detail: PrivacyPermission.speechRecognition.detail,
+                keywords: ["permission", "offline", "apple", "grant", "siri", "权限", "语音识别", "离线", "授权"],
                 view: AnyView(PermissionRow(permission: .speechRecognition))),
             SettingsItem(
                 id: "privacy.readNearbyText",
-                title: "Read nearby text", detail: "Helps spell names and terms on screen right.",
-                keywords: ["context", "screen", "spelling", "names", "accessibility"],
-                view: AnyView(SettingsRow(title: "Read nearby text", detail: "Helps spell names and terms on screen right.") {
+                title: L.t("Read nearby text"), detail: L.t("Helps spell names and terms on screen right."),
+                keywords: ["context", "screen", "spelling", "names", "accessibility", "屏幕", "上下文", "拼写", "名字"],
+                view: AnyView(SettingsRow(title: L.t("Read nearby text"), detail: L.t("Helps spell names and terms on screen right.")) {
                     SettingsToggle(settings: settings, keyPath: \.readNearbyText)
                 })),
             SettingsItem(
                 id: "privacy.pauseBeforeSendingScreen",
-                title: "Pause before sending my screen", detail: "A moment to press esc before Clicky sends your screen.",
-                keywords: ["screenshot", "screen", "cancel", "esc", "send", "wait", "consent"],
-                view: AnyView(SettingsRow(title: "Pause before sending my screen", detail: "A moment to press esc before Clicky sends your screen.") {
+                title: L.t("Pause before sending my screen"), detail: L.t("A moment to press esc before Clicky sends your screen."),
+                keywords: ["screenshot", "screen", "cancel", "esc", "send", "wait", "consent", "截图", "屏幕", "取消", "发送", "等待"],
+                view: AnyView(SettingsRow(title: L.t("Pause before sending my screen"), detail: L.t("A moment to press esc before Clicky sends your screen.")) {
                     SettingsToggle(settings: settings, keyPath: \.pauseBeforeSendingScreen)
                 })),
             SettingsItem(
                 id: "privacy.memoryOnThisMac",
-                title: "Keep my memory on this Mac only", detail: "History, dictionary and styles stay here. Questions to Clicky still go online.",
-                keywords: ["local", "memory", "cloud", "sync", "data"],
-                view: AnyView(SettingsRow(title: "Keep my memory on this Mac only", detail: "History, dictionary and styles stay here. Questions to Clicky still go online.") {
+                title: L.t("Keep my memory on this Mac only"), detail: L.t("History, dictionary and styles stay here. Questions to Clicky still go online."),
+                keywords: ["local", "memory", "cloud", "sync", "data", "本地", "记忆", "云", "同步", "数据"],
+                view: AnyView(SettingsRow(title: L.t("Keep my memory on this Mac only"), detail: L.t("History, dictionary and styles stay here. Questions to Clicky still go online.")) {
                     SettingsToggle(settings: settings, keyPath: \.keepMemoryOnThisMac)
                 })),
             SettingsItem(
                 id: "privacy.incognito",
-                title: "Incognito", detail: "Takes still paste, but nothing is saved to history.",
-                keywords: ["private", "history", "don't save"],
-                view: AnyView(SettingsRow(title: "Incognito", detail: "Takes still paste, but nothing is saved to history.") {
+                title: L.t("Incognito"), detail: L.t("Takes still paste, but nothing is saved to history."),
+                keywords: ["private", "history", "don't save", "无痕", "隐私", "历史", "不保存"],
+                view: AnyView(SettingsRow(title: L.t("Incognito"), detail: L.t("Takes still paste, but nothing is saved to history.")) {
                     SettingsToggle(settings: settings, keyPath: \.incognito)
                 })),
             SettingsItem(
                 id: "privacy.clipboardHistory",
-                title: "Clipboard history", detail: "Capture what you copy, so it shows in history too.",
-                keywords: ["clipboard", "copy", "pasteboard"],
-                view: AnyView(SettingsRow(title: "Clipboard history", detail: "Capture what you copy, so it shows in history too.") {
+                title: L.t("Clipboard history"), detail: L.t("Capture what you copy, so it shows in history too."),
+                keywords: ["clipboard", "copy", "pasteboard", "剪贴板", "复制", "历史"],
+                view: AnyView(SettingsRow(title: L.t("Clipboard history"), detail: L.t("Capture what you copy, so it shows in history too.")) {
                     SettingsToggle(settings: settings, keyPath: \.clipboardHistoryEnabled)
                 })),
             SettingsItem(
                 id: "privacy.retryFailedTakes",
-                title: "Keep failed takes to retry", detail: "Up to 100 takes or 1 GB. Off removes them now.",
-                keywords: ["retry", "audio", "recording", "failed", "network"],
+                title: L.t("Keep failed takes to retry"), detail: L.t("Up to 100 takes or 1 GB. Off removes them now."),
+                keywords: ["retry", "audio", "recording", "failed", "network", "重试", "录音", "失败", "网络"],
                 view: AnyView(RetryFailedTakesRow(settings: settings, companionManager: companionManager))),
             SettingsItem(
                 id: "privacy.deleteTakes",
-                title: "Delete all takes", detail: "Your dictionary and snippets stay.",
-                keywords: ["delete", "wipe", "history", "erase", "data"],
+                title: L.t("Delete all takes"), detail: L.t("Your dictionary and snippets stay."),
+                keywords: ["delete", "wipe", "history", "erase", "data", "删除", "清空", "历史", "数据"],
                 view: AnyView(DeleteTakesRow(companionManager: companionManager))),
             SettingsItem(
                 id: "privacy.whereHistory",
-                title: "History", detail: path(TakeStore.defaultFileURL),
-                keywords: ["sqlite", "database", "file", "folder", "takes"],
-                view: AnyView(SettingsRow(title: "History", detail: path(TakeStore.defaultFileURL)) {
-                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([TakeStore.defaultFileURL]) }
+                title: L.t("History"), detail: path(TakeStore.defaultFileURL),
+                keywords: ["sqlite", "database", "file", "folder", "takes", "数据库", "文件", "文件夹", "历史"],
+                view: AnyView(SettingsRow(title: L.t("History"), detail: path(TakeStore.defaultFileURL)) {
+                    Button(L.t("Show in Finder")) { NSWorkspace.shared.activateFileViewerSelecting([TakeStore.defaultFileURL]) }
                         .pointerCursor()
                 })),
             SettingsItem(
                 id: "privacy.whereSpace",
-                title: "Styles, dictionary, snippets", detail: path(DictationSpaceStore.defaultDirectoryURL),
-                keywords: ["json", "file", "folder", "shortcuts"],
-                view: AnyView(SettingsRow(title: "Styles, dictionary, snippets", detail: path(DictationSpaceStore.defaultDirectoryURL)) {
-                    Button("Show in Finder") { NSWorkspace.shared.open(DictationSpaceStore.defaultDirectoryURL) }
+                title: L.t("Styles, dictionary, snippets"), detail: path(DictationSpaceStore.defaultDirectoryURL),
+                keywords: ["json", "file", "folder", "shortcuts", "文件", "文件夹", "风格", "词典"],
+                view: AnyView(SettingsRow(title: L.t("Styles, dictionary, snippets"), detail: path(DictationSpaceStore.defaultDirectoryURL)) {
+                    Button(L.t("Show in Finder")) { NSWorkspace.shared.open(DictationSpaceStore.defaultDirectoryURL) }
                         .pointerCursor()
                 })),
             SettingsItem(
                 id: "privacy.whereKeys",
-                title: "Keys and account", detail: "~/.openclicky/shell.json",
-                keywords: ["shell.json", "token", "file", "key"],
-                view: AnyView(SettingsRow(title: "Keys and account", detail: "~/.openclicky/shell.json") {
-                    Button("Show in Finder") { OpenClickyConfiguration.revealSettingsFile() }
+                title: L.t("Keys and account"), detail: "~/.openclicky/shell.json",
+                keywords: ["shell.json", "token", "file", "key", "密钥", "账户", "令牌"],
+                view: AnyView(SettingsRow(title: L.t("Keys and account"), detail: "~/.openclicky/shell.json") {
+                    Button(L.t("Show in Finder")) { OpenClickyConfiguration.revealSettingsFile() }
                         .pointerCursor()
                 })),
             SettingsItem(
                 id: "privacy.summary",
-                title: "Privacy summary", detail: PrivacySummaryNote.text,
-                keywords: ["policy", "privacy", "what leaves", "readme"],
+                title: L.t("Privacy summary"), detail: PrivacySummaryNote.text,
+                keywords: ["policy", "privacy", "what leaves", "readme", "政策", "隐私", "数据", "说明"],
                 chrome: .footer,
                 view: AnyView(PrivacySummaryNote())),
         ]
@@ -118,17 +119,17 @@ private enum PrivacyPermission {
 
     var title: String {
         switch self {
-        case .microphone: return "Microphone"
-        case .accessibility: return "Accessibility"
-        case .speechRecognition: return "Speech recognition"
+        case .microphone: return L.t("Microphone")
+        case .accessibility: return L.t("Accessibility")
+        case .speechRecognition: return L.t("Speech recognition")
         }
     }
 
     var detail: String {
         switch self {
-        case .microphone: return "Listens only during a take. With This Mac as the engine, audio never leaves it."
-        case .accessibility: return "Pastes into other apps and reads nearby text. Terminals get the words when you let go."
-        case .speechRecognition: return "Apple’s on-device recogniser, for This Mac."
+        case .microphone: return L.t("Listens only during a take. With This Mac as the engine, audio never leaves it.")
+        case .accessibility: return L.t("Pastes into other apps and reads nearby text. Terminals get the words when you let go.")
+        case .speechRecognition: return L.t("Apple’s on-device recogniser, for This Mac.")
         }
     }
 
@@ -175,7 +176,7 @@ private struct PermissionRow: View {
 
     private var detail: String {
         if permission == .accessibility && !isGranted {
-            return permission.detail + " Can’t see OpenClicky in the list? The island’s permission card can drag it in for you, and reset a stale row."
+            return permission.detail + L.t(" Can’t see OpenClicky in the list? The island’s permission card can drag it in for you, and reset a stale row.")
         }
         return permission.detail
     }
@@ -185,11 +186,11 @@ private struct PermissionRow: View {
             if isGranted {
                 HStack(spacing: 6) {
                     Circle().fill(SettingsLook.success).frame(width: 8, height: 8)
-                    Text("Allowed").font(SettingsLook.rowTitle).foregroundStyle(.secondary)
+                    Text(L.t("Allowed")).font(SettingsLook.rowTitle).foregroundStyle(.secondary)
                 }
                 .accessibilityElement(children: .combine)
             } else {
-                Button("Allow…") { permission.request() }
+                Button(L.t("Allow…")) { permission.request() }
                     .buttonStyle(.borderedProminent)
                     .tint(SettingsLook.accent)
                     .pointerCursor()
@@ -206,7 +207,7 @@ private struct RetryFailedTakesRow: View {
     let companionManager: CompanionManager
 
     var body: some View {
-        SettingsRow(title: "Keep failed takes to retry", detail: "Up to 100 takes or 1 GB. Off removes them now.") {
+        SettingsRow(title: L.t("Keep failed takes to retry"), detail: L.t("Up to 100 takes or 1 GB. Off removes them now.")) {
             SettingsSwitch(isOn: Binding(get: { settings.retainFailedTakeAudio }, set: { isOn in
                 settings.retainFailedTakeAudio = isOn
                 if !isOn { companionManager.dictationTakeController.audioStore.discardAll() }
@@ -220,23 +221,26 @@ private struct DeleteTakesRow: View {
     @State private var isConfirmingDelete = false
 
     var body: some View {
-        SettingsRow(title: "Delete all takes", detail: "Your dictionary and snippets stay.") {
-            Button("Delete History…", role: .destructive) { isConfirmingDelete = true }
+        SettingsRow(title: L.t("Delete all takes"), detail: L.t("Your dictionary and snippets stay.")) {
+            Button(L.t("Delete History…"), role: .destructive) { isConfirmingDelete = true }
                 .foregroundStyle(SettingsLook.danger)
                 .pointerCursor()
         }
-        .confirmationDialog("Delete every take on this Mac?", isPresented: $isConfirmingDelete) {
-            Button("Delete All History", role: .destructive) {
+        .confirmationDialog(L.t("Delete every take on this Mac?"), isPresented: $isConfirmingDelete) {
+            Button(L.t("Delete All History"), role: .destructive) {
                 try? companionManager.dictationTakeStore?.deleteAll()
                 companionManager.dictationTakeController.audioStore.discardAll()
                 companionManager.dictationTakeController.historyDidChange()
             }
-        } message: { Text("This can’t be undone.") }
+        } message: { Text(L.t("This can’t be undone.")) }
     }
 }
 
 private struct PrivacySummaryNote: View {
-    static let text = "With This Mac as the engine, what you dictate stays on this Mac unless AI clean-up is on (edits need it too). The other engines send audio to the provider you chose. Questions to Clicky always go online with a picture of your screen, and fast voice and hands-free send your voice to OpenAI."
+    static var text: String {
+        L.t("With This Mac as the engine, what you dictate stays on this Mac unless AI clean-up is on (edits need it too). The other engines send audio to the provider you chose. Questions to Clicky always go online with a picture of your screen, and fast voice and hands-free send your voice to OpenAI.")
+    }
+
     @Environment(\.settingsSearchQuery) private var searchQuery
 
     var body: some View {
@@ -244,7 +248,7 @@ private struct PrivacySummaryNote: View {
             Text(settingsHighlighted(Self.text, query: searchQuery))
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 3) {
-                Text("The full privacy policy is in the project’s")
+                Text(L.t("The full privacy policy is in the project’s"))
                 Button("README") { openExternalLink("https://github.com/prasanthsasikumar/openclicky#readme") }
                     .buttonStyle(.link)
                     .pointerCursor()

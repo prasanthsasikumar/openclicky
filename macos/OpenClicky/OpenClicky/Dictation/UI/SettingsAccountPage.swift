@@ -18,37 +18,39 @@ extension SettingsCatalog {
         [
             SettingsItem(
                 id: "account.profile",
-                title: "Account", detail: "Sign in or out. A free account adds AI polish and spoken answers; dictation on this Mac works without one.",
-                keywords: ["account", "sign in", "sign up", "sign out", "log in", "log out", "create", "email", "code", "free"],
+                title: L.t("Account"), detail: L.t("Sign in or out. A free account adds AI polish and spoken answers; dictation on this Mac works without one."),
+                keywords: ["account", "sign in", "sign up", "sign out", "log in", "log out", "create", "email", "code", "free",
+                           "账户", "登录", "注册", "退出", "邮箱", "验证码", "免费"],
                 view: AnyView(AccountProfileRow())),
             SettingsItem(
                 id: "account.plan",
-                title: "Free allowance", detail: "How much of this month’s free allowance is used.",
-                keywords: ["billing", "allowance", "usage", "plan", "cost", "price", "limit"],
+                title: L.t("Free allowance"), detail: L.t("How much of this month’s free allowance is used."),
+                keywords: ["billing", "allowance", "usage", "plan", "cost", "price", "limit",
+                           "额度", "用量", "计费", "套餐", "费用", "上限"],
                 view: AnyView(PlanSummary())),
             SettingsItem(
                 id: "account.usage.sarvam",
-                title: "Sarvam", detail: "Billed by Sarvam to your key.",
-                keywords: ["sarvam", "billing", "engine", "dashboard"],
+                title: "Sarvam", detail: L.t("Billed by Sarvam to your key."),
+                keywords: ["sarvam", "billing", "engine", "dashboard", "计费", "引擎", "面板"],
                 isRelevant: { OpenClickyConfiguration.settings.sarvamKey?.isEmpty == false },
-                view: AnyView(SettingsRow(title: "Sarvam", detail: "Billed by Sarvam to your key.") {
-                    Button("Dashboard ↗") { openExternalLink("https://dashboard.sarvam.ai") }
+                view: AnyView(SettingsRow(title: "Sarvam", detail: L.t("Billed by Sarvam to your key.")) {
+                    Button(L.t("Dashboard ↗")) { openExternalLink("https://dashboard.sarvam.ai") }
                         .pointerCursor()
                 })),
             SettingsItem(
                 id: "account.usage.backend",
-                title: "OpenAI and AssemblyAI", detail: "Through OpenClicky.",
-                keywords: ["openai", "assemblyai", "allowance", "metered", "engine"],
+                title: L.t("OpenAI and AssemblyAI"), detail: L.t("Through OpenClicky."),
+                keywords: ["openai", "assemblyai", "allowance", "metered", "engine", "额度", "计费", "引擎"],
                 view: AnyView(BackendEngineUsageRow())),
             SettingsItem(
                 id: "account.backendHost",
-                title: "Host", detail: "Where OpenClicky’s model calls go. Change it in shell.json.",
-                keywords: ["backend", "server", "url", "host", "shell.json"],
+                title: L.t("Host"), detail: L.t("Where OpenClicky’s model calls go. Change it in shell.json."),
+                keywords: ["backend", "server", "url", "host", "shell.json", "服务器", "主机", "地址"],
                 view: AnyView(BackendDetailsRow(kind: .host))),
             SettingsItem(
                 id: "account.backendToken",
-                title: "Session token", detail: "Written when you sign in.",
-                keywords: ["token", "bearer", "shell.json", "session"],
+                title: L.t("Session token"), detail: L.t("Written when you sign in."),
+                keywords: ["token", "bearer", "shell.json", "session", "令牌", "会话"],
                 view: AnyView(BackendDetailsRow(kind: .token))),
         ]
     }
@@ -57,34 +59,35 @@ extension SettingsCatalog {
         [
             SettingsItem(
                 id: "account.keys",
-                title: "Your keys", detail: "Keys from AI providers (they answer, clean up and speak) and voice services.",
+                title: L.t("Your keys"), detail: L.t("Keys from AI providers (they answer, clean up and speak) and voice services."),
                 keywords: ["api key", "byok", "own key", "provider", "add key", "openai", "openaiApiKey", "anthropic", "claude",
                            "anthropicApiKey", "openrouter", "llama", "deepseek", "gemini", "google", "ai studio", "groq",
                            "mistral", "xai", "grok", "opencode", "zen", "kimi", "sarvam", "saaras", "elevenlabs", "polly", "google cloud", "voice", "test",
-                           "model", "any model", "openrouter model"],
+                           "model", "any model", "openrouter model",
+                           "密钥", "自有密钥", "添加密钥", "模型", "语音"],
                 view: AnyView(ProviderKeysList())),
             SettingsItem(
                 id: "account.keysNote",
-                title: "Where keys go", detail: "Your keys go straight to that provider, never through OpenClicky, and are used instead of the free credits. Stored in ~/.openclicky/shell.json.",
-                keywords: ["shell.json", "byok"],
+                title: L.t("Where keys go"), detail: L.t("Your keys go straight to that provider, never through OpenClicky, and are used instead of the free credits. Stored in ~/.openclicky/shell.json."),
+                keywords: ["shell.json", "byok", "密钥", "存储"],
                 chrome: .footer,
-                view: AnyView(SettingsFootnote(text: "Your keys go straight to that provider, never through OpenClicky, and are used instead of the free credits. Stored in ~/.openclicky/shell.json."))),
+                view: AnyView(SettingsFootnote(text: L.t("Your keys go straight to that provider, never through OpenClicky, and are used instead of the free credits. Stored in ~/.openclicky/shell.json.")))),
             SettingsItem(
                 id: "account.claudeCodePlan",
-                title: "Claude Code (your Claude plan)", detail: "Answer questions through Claude Code, signed in to your Claude plan.",
-                keywords: ["claude code", "claude plan", "pro", "max", "subscription", "anthropic"],
+                title: L.t("Claude Code (your Claude plan)"), detail: L.t("Answer questions through Claude Code, signed in to your Claude plan."),
+                keywords: ["claude code", "claude plan", "pro", "max", "subscription", "anthropic", "订阅", "套餐"],
                 view: AnyView(PlanSubscriptionRow(plan: .claudeCodePlan))),
             SettingsItem(
                 id: "account.codexPlan",
-                title: "Codex (your ChatGPT plan)", detail: "Answer questions through Codex, signed in with ChatGPT.",
-                keywords: ["codex", "chatgpt", "plus", "pro", "subscription", "openai"],
+                title: L.t("Codex (your ChatGPT plan)"), detail: L.t("Answer questions through Codex, signed in with ChatGPT."),
+                keywords: ["codex", "chatgpt", "plus", "pro", "subscription", "openai", "订阅", "套餐"],
                 view: AnyView(PlanSubscriptionRow(plan: .codexPlan))),
             SettingsItem(
                 id: "account.plansNote",
-                title: "What a plan can do", detail: "A plan answers, points and does quick actions like opening apps; bigger tasks need the agent.",
-                keywords: ["subscription", "plan"],
+                title: L.t("What a plan can do"), detail: L.t("A plan answers, points and does quick actions like opening apps; bigger tasks need the agent."),
+                keywords: ["subscription", "plan", "订阅", "套餐"],
                 chrome: .footer,
-                view: AnyView(SettingsFootnote(text: "A plan answers questions, points, and does quick actions like opening apps or making folders. Bigger tasks need the agent. Codex answers in one go, a few seconds after you ask."))),
+                view: AnyView(SettingsFootnote(text: L.t("A plan answers questions, points, and does quick actions like opening apps or making folders. Bigger tasks need the agent. Codex answers in one go, a few seconds after you ask.")))),
         ]
     }
 }
@@ -113,23 +116,23 @@ private struct AccountProfileRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 if let accountEmail = authSession.accountEmail {
                     Text(accountEmail).font(.system(size: 15, weight: .semibold))
-                    Text("Signing out keeps your history on this Mac.").font(.system(size: 12)).foregroundStyle(.secondary)
+                    Text(L.t("Signing out keeps your history on this Mac.")).font(.system(size: 12)).foregroundStyle(.secondary)
                     if billing.summary?.isUnconfirmed == true {
                         HStack(spacing: 6) {
-                            Text(resendNote ?? "Unconfirmed. Check your inbox for the code.")
+                            Text(resendNote ?? L.t("Unconfirmed. Check your inbox for the code."))
                                 .font(SettingsLook.caption).foregroundStyle(.secondary)
-                            Button("Resend", action: resend).buttonStyle(.link).font(SettingsLook.caption).pointerCursor()
+                            Button(L.t("Resend"), action: resend).buttonStyle(.link).font(SettingsLook.caption).pointerCursor()
                         }
                         GuestConfirmationCodeField(onConfirmed: { billing.refresh() })
                     }
                 } else if authSession.isGuestWithoutEmail {
-                    Text("Trying OpenClicky").font(.system(size: 15, weight: .semibold))
-                    Text("Free on OpenClicky’s credits, on this Mac. Add your email to keep the account, or your own key for more.")
+                    Text(L.t("Trying OpenClicky")).font(.system(size: 15, weight: .semibold))
+                    Text(L.t("Free on OpenClicky’s credits, on this Mac. Add your email to keep the account, or your own key for more."))
                         .font(.system(size: 12)).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 } else {
-                    Text("Not signed in").font(.system(size: 15, weight: .semibold))
-                    Text("A free account adds AI polish and spoken answers. Dictation on this Mac works without one.")
+                    Text(L.t("Not signed in")).font(.system(size: 15, weight: .semibold))
+                    Text(L.t("A free account adds AI polish and spoken answers. Dictation on this Mac works without one."))
                         .font(.system(size: 12)).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     // Signed out by a dead sign-in, not by the person: say why, where they look.
@@ -141,13 +144,13 @@ private struct AccountProfileRow: View {
             }
             Spacer(minLength: 12)
             if authSession.accountEmail != nil {
-                Button("Sign Out") {
+                Button(L.t("Sign Out")) {
                     authSession.signOut()
                     ShellSettingsRevision.shared.noteChanged()
                 }
                 .pointerCursor()
             } else {
-                Button(authSession.isGuestWithoutEmail ? "Add Email…" : "Sign In…") { showsAccountSheet = true }
+                Button(authSession.isGuestWithoutEmail ? L.t("Add Email…") : L.t("Sign In…")) { showsAccountSheet = true }
                     .buttonStyle(.borderedProminent)
                     .tint(SettingsLook.accent)
                     .pointerCursor()
@@ -171,7 +174,7 @@ private struct AccountProfileRow: View {
     private func resend() {
         resendWork.start {
             let sent = await authSession.resendLink()
-            resendNote = sent ? "Sent. Check your inbox." : "Couldn’t send it. Try again in a minute."
+            resendNote = sent ? L.t("Sent. Check your inbox.") : L.t("Couldn’t send it. Try again in a minute.")
         }
     }
 }
@@ -189,18 +192,18 @@ private struct PlanSummary: View {
         VStack(alignment: .leading, spacing: 6) {
             if let summary = billing.summary {
                 if summary.byok {
-                    meterHeader(trailing: "Your keys")
-                    Text("OpenClicky meters nothing: every request runs on your own key.").font(SettingsLook.caption).foregroundStyle(.secondary)
+                    meterHeader(trailing: L.t("Your keys"))
+                    Text(L.t("OpenClicky meters nothing: every request runs on your own key.")).font(SettingsLook.caption).foregroundStyle(.secondary)
                 } else if !summary.isMetered {
-                    meterHeader(trailing: "Not metered")
-                    Text("This backend meters nothing: every request runs without an allowance.").font(SettingsLook.caption).foregroundStyle(.secondary)
+                    meterHeader(trailing: L.t("Not metered"))
+                    Text(L.t("This backend meters nothing: every request runs without an allowance.")).font(SettingsLook.caption).foregroundStyle(.secondary)
                 } else if summary.isSwitchedOff {
-                    meterHeader(trailing: "Paused")
+                    meterHeader(trailing: L.t("Paused"))
                     Text(BillingSummary.switchedOffMessage)
                         .font(SettingsLook.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 } else {
-                    meterHeader(trailing: "\(Int((summary.fractionUsed * 100).rounded()))% used")
+                    meterHeader(trailing: L.f("{0}% used", Int((summary.fractionUsed * 100).rounded())))
                     ProgressView(value: min(1, max(0, summary.fractionUsed)))
                         .progressViewStyle(.linear)
                         .tint(SettingsLook.accent)
@@ -211,21 +214,21 @@ private struct PlanSummary: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.top, 4)
                     } label: {
-                        Text("Details").font(SettingsLook.caption).foregroundStyle(.secondary)
+                        Text(L.t("Details")).font(SettingsLook.caption).foregroundStyle(.secondary)
                     }
                 }
             } else if OpenClickyConfiguration.usesOwnKeys {
-                meterHeader(trailing: "Your keys")
-                Text("No account needed: your keys in shell.json go straight to OpenAI and Anthropic, and nothing is metered.")
+                meterHeader(trailing: L.t("Your keys"))
+                Text(L.t("No account needed: your keys in shell.json go straight to OpenAI and Anthropic, and nothing is metered."))
                     .font(SettingsLook.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             } else if !OpenClickyConfiguration.hasAccountToken {
                 // No sign-in, so there is no allowance to fetch (a plan or another key can make the
                 // app "configured" without one; waiting for a summary then said Loading… forever).
-                meterHeader(trailing: "Sign in to see usage")
+                meterHeader(trailing: L.t("Sign in to see usage"))
                 ProgressView(value: 0).progressViewStyle(.linear).tint(SettingsLook.accent)
             } else {
-                meterHeader(trailing: billing.errorText ?? "Loading…")
+                meterHeader(trailing: billing.errorText ?? L.t("Loading…"))
             }
         }
         .padding(.vertical, 2)
@@ -235,7 +238,7 @@ private struct PlanSummary: View {
 
     private func meterHeader(trailing: String) -> some View {
         HStack {
-            Text("Free allowance").font(SettingsLook.rowTitle)
+            Text(L.t("Free allowance")).font(SettingsLook.rowTitle)
             Spacer()
             Text(trailing).font(.system(size: 12)).foregroundStyle(.secondary)
         }
@@ -251,17 +254,17 @@ private struct BackendEngineUsageRow: View {
         let badge: String
         if OpenClickyConfiguration.usesOwnKeys {
             detail = OpenClickyConfiguration.hasAccountToken
-                ? "OpenAI runs straight on your own key, not metered. AssemblyAI is on your account."
-                : "OpenAI runs straight on your own key, not metered. AssemblyAI needs an account."
-            badge = "Your key"
+                ? L.t("OpenAI runs straight on your own key, not metered. AssemblyAI is on your account.")
+                : L.t("OpenAI runs straight on your own key, not metered. AssemblyAI needs an account.")
+            badge = L.t("Your key")
         } else if OpenClickyConfiguration.hasAccountToken {
-            detail = "Through OpenClicky, counted against your free allowance."
-            badge = "Allowance"
+            detail = L.t("Through OpenClicky, counted against your free allowance.")
+            badge = L.t("Allowance")
         } else {
-            detail = "Through OpenClicky. Needs an account or your own OpenAI key."
-            badge = "Needs account"
+            detail = L.t("Through OpenClicky. Needs an account or your own OpenAI key.")
+            badge = L.t("Needs account")
         }
-        return SettingsRow(title: "OpenAI and AssemblyAI", detail: detail) {
+        return SettingsRow(title: L.t("OpenAI and AssemblyAI"), detail: detail) {
             Text(badge).font(.system(size: 12, design: .monospaced)).foregroundStyle(.secondary)
         }
     }
@@ -297,20 +300,20 @@ enum KeyProvider: String, CaseIterable, Identifiable {
 
     var detail: String {
         switch self {
-        case .openAI: return "Answers, fast voice and hands-free."
-        case .anthropic: return "Claude answers your questions about the screen."
-        case .openRouter: return "One key for Claude, GPT, Gemini, Llama and more."
-        case .gemini: return "Answers and a voice. From Google AI Studio."
-        case .groq: return "Very fast answers on open models."
-        case .mistral: return "Mistral’s own models."
-        case .xai: return "Grok, from xAI."
-        case .deepseek: return "Answers about what’s on screen. Your key goes straight to DeepSeek."
-        case .openCode: return "Your OpenCode Zen key: Kimi, GLM, DeepSeek and more. From opencode.ai/zen."
-        case .sarvam: return "Speaks answers in a natural voice (Bulbul), and the Sarvam dictation engine for Indian languages."
-        case .elevenLabs: return "Speaks answers in ElevenLabs’ voice, on your own ElevenLabs account."
-        case .googleCloud: return "Speaks answers. A Google Cloud API key with the Text-to-Speech API switched on; an AI Studio key won’t do."
-        case .amazonPolly: return "Speaks answers in Amazon’s neural voices. Paste access key ID:secret key, then :region if it isn’t us-east-1."
-        case .spotify: return "Finds the song you asked for. Paste client id:client secret from developer.spotify.com; without it OpenClicky’s own lookup is used."
+        case .openAI: return L.t("Answers, fast voice and hands-free.")
+        case .anthropic: return L.t("Claude answers your questions about the screen.")
+        case .openRouter: return L.t("One key for Claude, GPT, Gemini, Llama and more.")
+        case .gemini: return L.t("Answers and a voice. From Google AI Studio.")
+        case .groq: return L.t("Very fast answers on open models.")
+        case .mistral: return L.t("Mistral’s own models.")
+        case .xai: return L.t("Grok, from xAI.")
+        case .deepseek: return L.t("Answers about what’s on screen. Your key goes straight to DeepSeek.")
+        case .openCode: return L.t("Your OpenCode Zen key: Kimi, GLM, DeepSeek and more. From opencode.ai/zen.")
+        case .sarvam: return L.t("Speaks answers in a natural voice (Bulbul), and the Sarvam dictation engine for Indian languages.")
+        case .elevenLabs: return L.t("Speaks answers in ElevenLabs’ voice, on your own ElevenLabs account.")
+        case .googleCloud: return L.t("Speaks answers. A Google Cloud API key with the Text-to-Speech API switched on; an AI Studio key won’t do.")
+        case .amazonPolly: return L.t("Speaks answers in Amazon’s neural voices. Paste access key ID:secret key, then :region if it isn’t us-east-1.")
+        case .spotify: return L.t("Finds the song you asked for. Paste client id:client secret from developer.spotify.com; without it OpenClicky’s own lookup is used.")
         }
     }
 
@@ -321,11 +324,11 @@ enum KeyProvider: String, CaseIterable, Identifiable {
         case .openRouter: return "sk-or-…"
         case .gemini: return "AIza…"
         case .groq: return "gsk_…"
-        case .mistral: return "Mistral key"
+        case .mistral: return L.t("Mistral key")
         case .xai: return "xai-…"
         case .deepseek: return "sk-…"
         case .openCode: return "sk-…"
-        case .sarvam: return "Sarvam key"
+        case .sarvam: return L.t("Sarvam key")
         case .elevenLabs: return "sk_…"
         case .googleCloud: return "AIza…"
         case .amazonPolly: return "AKIA…:secret"
@@ -411,17 +414,17 @@ private struct ProviderKeysList: View {
             }
             Group {
                 if unsaved.isEmpty {
-                    SettingsRow(title: "Every provider has a key", detail: addStatus) { EmptyView() }
+                    SettingsRow(title: L.t("Every provider has a key"), detail: addStatus) { EmptyView() }
                 } else {
                     addRow(unsaved)
                 }
             }
             .onAppear { if !unsaved.contains(newProvider), let first = unsaved.first { newProvider = first } }
-            .confirmationDialog("Remove the \(pendingRemoval?.title ?? "") key?", isPresented: Binding(
+            .confirmationDialog(L.f("Remove the {0} key?", pendingRemoval?.title ?? ""), isPresented: Binding(
                 get: { pendingRemoval != nil }, set: { if !$0 { pendingRemoval = nil } })) {
-                Button("Remove", role: .destructive) { if let pendingRemoval { remove(pendingRemoval) } }
+                Button(L.t("Remove"), role: .destructive) { if let pendingRemoval { remove(pendingRemoval) } }
             } message: {
-                Text("It’s deleted from ~/.openclicky/shell.json. Keep a copy if you’ll need it again.")
+                Text(L.t("It’s deleted from ~/.openclicky/shell.json. Keep a copy if you’ll need it again."))
             }
         }
     }
@@ -430,20 +433,20 @@ private struct ProviderKeysList: View {
         let masked = "••••" + String((provider.savedKey ?? "").suffix(4))
         return SettingsRow(title: provider.title, detail: rowStatus[provider] ?? "\(provider.detail) \(masked)") {
             HStack(spacing: 8) {
-                Button(checking.contains(provider) ? "Testing…" : "Test") { test(provider) }
+                Button(checking.contains(provider) ? L.t("Testing…") : L.t("Test")) { test(provider) }
                     .disabled(checking.contains(provider))
-                    .help(provider.speechVoice == nil ? "Ask it what colour a red square is" : "Have it say a word")
+                    .help(provider.speechVoice == nil ? L.t("Ask it what colour a red square is") : L.t("Have it say a word"))
                     .pointerCursor(isEnabled: !checking.contains(provider))
-                Button("Remove") { pendingRemoval = provider }
+                Button(L.t("Remove")) { pendingRemoval = provider }
                     .pointerCursor()
             }
         }
     }
 
     private func addRow(_ unsaved: [KeyProvider]) -> some View {
-        SettingsRow(title: "Add a key", detail: addStatus ?? newProvider.detail) {
+        SettingsRow(title: L.t("Add a key"), detail: addStatus ?? newProvider.detail) {
             HStack(spacing: 8) {
-                Picker("Provider", selection: $newProvider) {
+                Picker(L.t("Provider"), selection: $newProvider) {
                     ForEach(unsaved) { Text($0.title).tag($0) }
                 }
                 .labelsHidden()
@@ -455,8 +458,8 @@ private struct ProviderKeysList: View {
                     .textFieldStyle(.roundedBorder)
                     .frame(width: 130)
                     .onSubmit(add)
-                    .accessibilityLabel("\(newProvider.title) key")
-                Button("Add", action: add)
+                    .accessibilityLabel(L.f("{0} key", newProvider.title))
+                Button(L.t("Add"), action: add)
                     .fixedSize()
                     .disabled(newKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     .pointerCursor(isEnabled: !(newKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
@@ -480,7 +483,7 @@ private struct ProviderKeysList: View {
     private func remove(_ provider: KeyProvider) {
         save(nil, for: provider)
         rowStatus[provider] = nil
-        addStatus = "\(provider.title) key removed."
+        addStatus = L.f("{0} key removed.", provider.title)
         newProvider = provider
     }
 
@@ -494,7 +497,7 @@ private struct ProviderKeysList: View {
     private func test(_ provider: KeyProvider) {
         guard provider.savedKey != nil else { return }
         checking.insert(provider)
-        rowStatus[provider] = "Checking…"
+        rowStatus[provider] = L.t("Checking…")
         Task {
             let sentence: String
             if let source = provider.answerSource {
@@ -504,7 +507,7 @@ private struct ProviderKeysList: View {
                 // A voice key is checked by having it say one word.
                 do {
                     _ = try await CloudVoiceSpeaker.audio(for: "ok", voice: voice)
-                    sentence = "✓ Works. It can speak your answers."
+                    sentence = L.t("✓ Works. It can speak your answers.")
                 } catch {
                     sentence = error.localizedDescription
                 }
@@ -512,9 +515,9 @@ private struct ProviderKeysList: View {
                 // Spotify credentials are checked by looking one song up.
                 let route = MusicLookupRoute.route(credentials: provider.savedKey, backendURL: nil)
                 let tracks = await MusicLookup(route: route).search("test")
-                sentence = tracks.first.map { "✓ Works. Found \($0.name)." } ?? "✗ Spotify refused the credentials."
+                sentence = tracks.first.map { L.f("✓ Works. Found {0}.", $0.name) } ?? L.t("✗ Spotify refused the credentials.")
             } else {
-                sentence = "Saved."
+                sentence = L.t("Saved.")
             }
             rowStatus[provider] = sentence
             checking.remove(provider)
@@ -525,12 +528,14 @@ private struct ProviderKeysList: View {
 /// Under a saved OpenRouter key: the model it answers with, any id OpenRouter lists. Empty is the
 /// default. Written to shell.json's `answerModels`, the same field a hand edit uses.
 private struct OpenRouterModelRow: View {
-    static let caption = "Any OpenRouter model that can see images, e.g. openai/gpt-4.1-mini. Leave empty for the default."
+    static var caption: String {
+        L.t("Any OpenRouter model that can see images, e.g. openai/gpt-4.1-mini. Leave empty for the default.")
+    }
     @State private var typed = AnswerModelOverrides.model(for: .openRouter, in: OpenClickyConfiguration.settings.answerModels ?? [:]) ?? ""
     @FocusState private var isFocused: Bool
 
     var body: some View {
-        SettingsRow(title: "Model", detail: Self.caption) {
+        SettingsRow(title: L.t("Model"), detail: Self.caption) {
             TextField("", text: $typed, prompt: Text(AnswerSource.openRouter.defaultModel ?? ""))
                 .labelsHidden()
                 .textFieldStyle(.roundedBorder)
@@ -539,7 +544,7 @@ private struct OpenRouterModelRow: View {
                 .onSubmit(save)
                 .onChange(of: isFocused) { _, focused in if !focused { save() } }
                 .onDisappear(perform: save)
-                .accessibilityLabel("OpenRouter model")
+                .accessibilityLabel(L.t("OpenRouter model"))
         }
         .padding(.leading, 16)
     }
@@ -571,13 +576,13 @@ private struct PlanSubscriptionRow: View {
         SettingsRow(title: title, detail: detail) {
             HStack(spacing: 8) {
                 if status == .ready {
-                    Button(isChecking ? "Testing…" : "Test", action: test)
+                    Button(isChecking ? L.t("Testing…") : L.t("Test"), action: test)
                         .disabled(isChecking)
-                        .help("Ask it what colour a red square is")
+                        .help(L.t("Ask it what colour a red square is"))
                         .pointerCursor(isEnabled: !isChecking)
                 }
                 if status == .notInstalled {
-                    Button("Get It ↗") { openExternalLink(plan == .claudeCodePlan ? "https://claude.com/product/claude-code" : "https://developers.openai.com/codex/cli") }
+                    Button(L.t("Get It ↗")) { openExternalLink(plan == .claudeCodePlan ? "https://claude.com/product/claude-code" : "https://developers.openai.com/codex/cli") }
                         .pointerCursor()
                 }
                 SettingsSwitch(isOn: Binding(get: { isOn }, set: { newValue in
@@ -598,7 +603,7 @@ private struct PlanSubscriptionRow: View {
 
     private func test() {
         isChecking = true
-        checkSentence = "Checking… a plan takes a few seconds."
+        checkSentence = L.t("Checking… a plan takes a few seconds.")
         Task {
             checkSentence = await AnswerSourceCheck.run(plan, credentials: ProviderRouter.currentCredentials(),
                                                         modelOverrides: OpenClickyConfiguration.settings.answerModels ?? [:]).sentence
@@ -610,10 +615,14 @@ private struct PlanSubscriptionRow: View {
         if let checkSentence { return checkSentence }
         let command = plan == .claudeCodePlan ? "claude" : "codex login"
         switch status {
-        case .none: return "Checking…"
-        case .notInstalled?: return plan == .claudeCodePlan ? "Claude Code isn’t installed on this Mac." : "Codex isn’t installed on this Mac."
-        case .installedSignedOut?: return "Installed, not signed in. Run “\(command)” in Terminal and sign in."
-        case .ready?: return isOn ? "Signed in. Answering with your plan when it’s the one picked (Settings → Clicky)." : "Signed in. Switch on to answer with your plan."
+        case .none: return L.t("Checking…")
+        case .notInstalled?: return plan == .claudeCodePlan
+            ? L.t("Claude Code isn’t installed on this Mac.")
+            : L.t("Codex isn’t installed on this Mac.")
+        case .installedSignedOut?: return L.f("Installed, not signed in. Run “{0}” in Terminal and sign in.", command)
+        case .ready?: return isOn
+            ? L.t("Signed in. Answering with your plan when it’s the one picked (Settings → Clicky).")
+            : L.t("Signed in. Switch on to answer with your plan.")
         }
     }
 }
@@ -629,20 +638,20 @@ private struct BackendDetailsRow: View {
         let _ = shellSettingsRevision.revision
         switch kind {
         case .host:
-            SettingsRow(title: "Host", detail: OpenClickyConfiguration.backendHostDescription) {
-                Button("Show shell.json") { OpenClickyConfiguration.revealSettingsFile() }
+            SettingsRow(title: L.t("Host"), detail: OpenClickyConfiguration.backendHostDescription) {
+                Button(L.t("Show shell.json")) { OpenClickyConfiguration.revealSettingsFile() }
                     .help(OpenClickyConfiguration.backendBaseURL)
                     .pointerCursor()
             }
         case .token:
-            SettingsRow(title: "Session token", detail: "Written when you sign in.") {
+            SettingsRow(title: L.t("Session token"), detail: L.t("Written when you sign in.")) {
                 Text(maskedToken).font(SettingsLook.key).foregroundStyle(.secondary)
             }
         }
     }
 
     private var maskedToken: String {
-        guard let token = OpenClickyConfiguration.token else { return "None" }
+        guard let token = OpenClickyConfiguration.token else { return L.t("None") }
         return "••••" + String(token.suffix(4))
     }
 }

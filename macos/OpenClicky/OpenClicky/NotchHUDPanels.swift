@@ -100,12 +100,12 @@ struct NotchBandRow: View {
                 // Settings drop down from the island: the same pages as the window, in place.
                 Button(action: { companionManager.showSettings() }) { Image(systemName: "gearshape.fill") }
                     .buttonStyle(IslandIconButtonStyle(size: 12, frameScale: 2))
-                    .help("settings")
-                    .accessibilityLabel("settings")
+                    .help(L.t("settings"))
+                    .accessibilityLabel(L.t("settings"))
                 Button(action: { companionManager.quitWithFarewell() }) { Image(systemName: "power") }
                     .buttonStyle(IslandIconButtonStyle(size: 11, frameScale: 2))
-                    .help("quit openclicky")
-                    .accessibilityLabel("quit openclicky")
+                    .help(L.t("quit openclicky"))
+                    .accessibilityLabel(L.t("quit openclicky"))
             }
             .frame(maxWidth: sideWidth, alignment: .trailing)
         }
@@ -132,11 +132,11 @@ struct NotchPointerStatus: View {
 
     /// From the "show the pointer" switch and the "the pointer shows" setting.
     static func statusText(model: NotchHUDModel, companionManager: CompanionManager) -> String {
-        if !companionManager.isClickyCursorEnabled { return "pointer shows while you talk" }
+        if !companionManager.isClickyCursorEnabled { return L.t("pointer shows while you talk") }
         switch companionManager.pointerPresence {
-        case .always: return "pointer follows your mouse"
-        case .whileMoving: return "pointer follows while moving"
-        case .onShake: return companionManager.isPointerAwake ? "pointer follows your mouse" : "shake the mouse for the pointer"
+        case .always: return L.t("pointer follows your mouse")
+        case .whileMoving: return L.t("pointer follows while moving")
+        case .onShake: return companionManager.isPointerAwake ? L.t("pointer follows your mouse") : L.t("shake the mouse for the pointer")
         }
     }
 }
@@ -165,11 +165,11 @@ struct NotchPeekLine: View {
 
     /// The status in fewer words, so it fits beside "click to open" on the peek's one line.
     static func shortStatusText(companionManager: CompanionManager) -> String {
-        if !companionManager.isClickyCursorEnabled { return "pointer while you talk" }
+        if !companionManager.isClickyCursorEnabled { return L.t("pointer while you talk") }
         switch companionManager.pointerPresence {
-        case .always: return "pointer follows you"
-        case .whileMoving: return "pointer while moving"
-        case .onShake: return companionManager.isPointerAwake ? "pointer follows you" : "shake for the pointer"
+        case .always: return L.t("pointer follows you")
+        case .whileMoving: return L.t("pointer while moving")
+        case .onShake: return companionManager.isPointerAwake ? L.t("pointer follows you") : L.t("shake for the pointer")
         }
     }
 
@@ -186,7 +186,7 @@ struct NotchPeekLine: View {
                     .padding(.trailing, 10)
                     Color.clear.frame(width: cameraGap)
                     HStack(spacing: 6) {
-                        Text(model.opensOnRest ? "opening" : "click to open")
+                        Text(model.opensOnRest ? L.t("opening") : L.t("click to open"))
                             .foregroundColor(DS.HUD.text3)
                         if model.opensOnRest { IslandDwellRing(seconds: IslandMotion.dwellSeconds, reduceMotion: model.reduceMotion) }
                     }
@@ -198,7 +198,7 @@ struct NotchPeekLine: View {
                     NotchPointerMark(isDimmed: false)
                     Text(text)
                         .foregroundColor(DS.HUD.text2)
-                    Text(model.opensOnRest ? "· opening" : "· click to open")
+                    Text(model.opensOnRest ? L.t("· opening") : L.t("· click to open"))
                         .foregroundColor(DS.HUD.text3)
                     if model.opensOnRest { IslandDwellRing(seconds: IslandMotion.dwellSeconds, reduceMotion: model.reduceMotion) }
                 }
@@ -240,10 +240,10 @@ private struct VoiceDestinationPill: View {
         .buttonStyle(.plain)
         .pointerCursor()
         .help(blockedLabel == nil
-              ? "dictation is heard by \(engine.displayName.lowercased()). click to change."
+              ? L.f("dictation is heard by {0}. click to change.", engine.displayName.lowercased())
               : DictationEngineResolver.unavailableReason(for: engine) ?? "")
         // The pill shows only a glyph, so its words are what VoiceOver says.
-        .accessibilityLabel(blockedLabel ?? "dictation is heard by \(engine.listenerName)")
+        .accessibilityLabel(blockedLabel ?? L.f("dictation is heard by {0}", engine.listenerName))
     }
 }
 
@@ -254,12 +254,12 @@ enum NotchVoiceDestination {
         guard let reason = DictationEngineResolver.unavailableReason(for: engine) else { return nil }
         switch engine {
         case .sarvam:
-            return "add sarvam key ›"
+            return L.t("add sarvam key ›")
         case .parakeet:
             // Downloaded but pinned to a language it doesn't hear: downloading again would not help.
-            return reason == DictationEngineResolver.parakeetLanguageNotHeardReason ? "pick a language parakeet hears ›" : "download parakeet ›"
+            return reason == DictationEngineResolver.parakeetLanguageNotHeardReason ? L.t("pick a language parakeet hears ›") : L.t("download parakeet ›")
         case .offline, .openclicky, .assemblyai:
-            return "set up backend ›"
+            return L.t("set up backend ›")
         }
     }
 
@@ -277,10 +277,10 @@ enum NotchVoiceDestination {
         /// The warning's button, named for the page it really opens.
         var buttonTitle: String {
             switch self {
-            case .accountSettings: return "open account settings"
-            case .keySettings: return "add a key"
-            case .dictationSettings: return "open dictation settings"
-            case .languageSettings: return "open language settings"
+            case .accountSettings: return L.t("open account settings")
+            case .keySettings: return L.t("add a key")
+            case .dictationSettings: return L.t("open dictation settings")
+            case .languageSettings: return L.t("open language settings")
             }
         }
     }
@@ -293,7 +293,7 @@ enum NotchVoiceDestination {
         if unavailableReason == DictationEngineResolver.parakeetLanguageNotHeardReason { return .languageSettings }
         if engine.isOnDevice { return .dictationSettings }
         // A missing key is added on Keys & Plans; a missing sign-in on Account.
-        if engine == .sarvam || unavailableReason == "needs your own key" { return .keySettings }
+        if engine == .sarvam || unavailableReason == DictationEngineResolver.needsOwnKeyReason || unavailableReason == "needs your own key" { return .keySettings }
         return .accountSettings
     }
 
@@ -352,8 +352,8 @@ struct NotchPanelBody: View {
         }
         .buttonStyle(.plain)
         .pointerCursor()
-        .help("what can you do?")
-        .accessibilityLabel("what can you do?")
+        .help(L.t("what can you do?"))
+        .accessibilityLabel(L.t("what can you do?"))
     }
 
     @ViewBuilder
@@ -375,13 +375,13 @@ struct NotchShortcutGrid: View {
         let dictationKey = settings.dictationKey.keycapLabel
         Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 2) {
             GridRow {
-                shortcut(title: "talk", keys: companionManager.activeTalkShortcut.keycaps, gesture: "hold", isLive: false)
-                shortcut(title: "type", keys: ["⌃"], gesture: "tap ×2", isLive: false)
+                shortcut(title: L.t("talk"), keys: companionManager.activeTalkShortcut.keycaps, gesture: L.t("hold"), isLive: false)
+                shortcut(title: L.t("type"), keys: ["⌃"], gesture: "tap ×2", isLive: false)
             }
             GridRow {
-                shortcut(title: "dictate", keys: [dictationKey], gesture: "hold", isLive: false)
+                shortcut(title: L.t("dictate"), keys: [dictationKey], gesture: L.t("hold"), isLive: false)
                 // Control goes down first: fn pressed first starts a dictation take.
-                shortcut(title: "hands-free", heldKey: "⌃", keys: [dictationKey], gesture: "tap ×2", isLive: companionManager.isAlwaysListening)
+                shortcut(title: L.t("hands-free"), heldKey: "⌃", keys: [dictationKey], gesture: "tap ×2", isLive: companionManager.isAlwaysListening)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -392,13 +392,13 @@ struct NotchShortcutGrid: View {
         HStack(spacing: 4) {
             Text(title).font(.system(size: 12)).foregroundColor(DS.HUD.text).lineLimit(1).fixedSize()
             if isLive {
-                Circle().fill(DS.HUD.live).frame(width: 6, height: 6).help("hands-free is on")
+                Circle().fill(DS.HUD.live).frame(width: 6, height: 6).help(L.t("hands-free is on"))
             }
             Spacer(minLength: 4)
             HStack(spacing: 3) {
                 if let heldKey {
                     NotchKeycap(text: heldKey, isSmall: true)
-                    Text("hold")
+                    Text(L.t("hold"))
                         .font(.system(size: 10, design: .monospaced))
                         .foregroundColor(DS.HUD.text3)
                         .lineLimit(1)
@@ -451,12 +451,12 @@ struct NotchEngineWarning: Equatable {
     init?(engine: DictationEngineChoice, unavailableReason: String?) {
         guard let unavailableReason else { return nil }
         self.engine = engine
-        heading = "\(engine.displayName.uppercased()) CAN'T HEAR YOU YET"
+        heading = L.f("{0} CAN'T HEAR YOU YET", engine.displayName.uppercased())
         // The resolver's reasons are either "needs …" (said of the engine) or a whole sentence.
-        if unavailableReason.hasPrefix("needs") {
-            message = "\(engine.displayName.lowercased()) \(unavailableReason). dictation stays off until then."
+        if unavailableReason.hasPrefix("needs") || unavailableReason.hasPrefix("需要") {
+            message = L.f("{0} {1}. dictation stays off until then.", engine.displayName.lowercased(), unavailableReason)
         } else {
-            message = "\(unavailableReason). dictation stays off until then."
+            message = L.f("{0}. dictation stays off until then.", unavailableReason)
         }
         buttonTitle = NotchVoiceDestination.setupDestination(for: engine, unavailableReason: unavailableReason).buttonTitle
     }
@@ -505,7 +505,7 @@ enum MicrophoneMenu {
            let device = MicrophoneDevices.available().first(where: { $0.uid == uid }) {
             return device.name
         }
-        return "automatic · \(MicrophoneDevices.effectiveInputName(preferredUID: nil) ?? "none found")"
+        return L.f("automatic · {0}", MicrophoneDevices.effectiveInputName(preferredUID: nil) ?? L.t("none found"))
     }
 
     /// Just the device's name ("External Microphone"), for a line with no room for more.
@@ -514,13 +514,13 @@ enum MicrophoneMenu {
            let device = MicrophoneDevices.available().first(where: { $0.uid == uid }) {
             return device.name
         }
-        return MicrophoneDevices.effectiveInputName(preferredUID: nil) ?? "no microphone"
+        return MicrophoneDevices.effectiveInputName(preferredUID: nil) ?? L.t("no microphone")
     }
 
     static func present(settings: DictationSettings) {
         let target = MicrophoneMenuTarget(settings: settings)
         let menu = NSMenu()
-        let defaultItem = NSMenuItem(title: "Automatic (\(MicrophoneDevices.effectiveInputName(preferredUID: nil) ?? "none"))", action: #selector(MicrophoneMenuTarget.choose(_:)), keyEquivalent: "")
+        let defaultItem = NSMenuItem(title: L.f("Automatic ({0})", MicrophoneDevices.effectiveInputName(preferredUID: nil) ?? L.t("none")), action: #selector(MicrophoneMenuTarget.choose(_:)), keyEquivalent: "")
         defaultItem.target = target
         defaultItem.representedObject = ""
         defaultItem.state = shownUID(settings: settings) == nil ? .on : .off
@@ -568,7 +568,7 @@ final class AgentResultPanelManager {
 
     func show(threadId: String, companionManager: CompanionManager) {
         state.threadId = threadId
-        state.title = "Agent"
+        state.title = L.t("Agent")
         state.summary = ""
         state.status = "loading"
         state.isLoading = true
@@ -579,12 +579,12 @@ final class AgentResultPanelManager {
                 // Opening agent A then agent B starts two reads; if A's answer lands last it must
                 // not overwrite the card that now shows B.
                 guard state.threadId == threadId else { return }
-                state.title = detail.thread.preview.split(separator: "\n").first.map(String.init) ?? "Agent"
-                state.summary = detail.lastAgentMessage ?? "(no reply yet)"
+                state.title = detail.thread.preview.split(separator: "\n").first.map(String.init) ?? L.t("Agent")
+                state.summary = detail.lastAgentMessage ?? L.t("(no reply yet)")
                 state.status = detail.turns.last?.status ?? "done"
             } catch {
                 guard state.threadId == threadId else { return }
-                state.summary = "Couldn't load this agent: \(error.localizedDescription)"
+                state.summary = L.f("Couldn't load this agent: {0}", error.localizedDescription)
                 state.status = "error"
             }
             state.isLoading = false
@@ -632,6 +632,17 @@ final class AgentResultPanelState: ObservableObject {
     @Published var summary: String = ""
     @Published var status: String = ""
     @Published var isLoading = false
+
+    /// User-facing status label shared by the result card and the island's Agent row.
+    func localizedStatus(isProcessing: Bool = false) -> String {
+        if isProcessing { return L.t("Working") }
+        switch status {
+        case "completed", "done": return L.t("Done")
+        case "loading": return "…"
+        case "error": return L.t("Error")
+        default: return status.capitalized
+        }
+    }
 }
 
 struct AgentResultView: View {
@@ -669,7 +680,7 @@ struct AgentResultView: View {
             if state.isLoading {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text("Loading…").font(.system(size: 11)).foregroundColor(Color.white.opacity(0.6))
+                    Text(L.t("Loading…")).font(.system(size: 11)).foregroundColor(Color.white.opacity(0.6))
                 }
             } else {
                 ScrollView(showsIndicators: false) {
@@ -684,7 +695,7 @@ struct AgentResultView: View {
                 Button(action: copySummary) {
                     HStack(spacing: 5) {
                         Image(systemName: didCopy ? "checkmark" : "doc.on.doc").font(.system(size: 10, weight: .semibold))
-                        Text(didCopy ? "Copied" : "Copy").font(.system(size: 11, weight: .semibold))
+                        Text(didCopy ? L.t("Copied") : L.t("Copy")).font(.system(size: 11, weight: .semibold))
                     }
                     .foregroundColor(.white)
                     .padding(.horizontal, 10)
@@ -697,7 +708,7 @@ struct AgentResultView: View {
 
             HStack(spacing: 8) {
                 Image(systemName: "mic.fill").font(.system(size: 11)).foregroundColor(Color.white.opacity(0.7))
-                TextField("Follow up with agent", text: $followUpText)
+                TextField(L.t("Follow up with agent"), text: $followUpText)
                     .textFieldStyle(.plain)
                     .font(.system(size: 12, weight: .medium))
                     .foregroundColor(.white)
@@ -731,13 +742,7 @@ struct AgentResultView: View {
     }
 
     private var statusLabel: String {
-        if companionManager.voiceState == .processing { return "Working" }
-        switch state.status {
-        case "completed", "done": return "Done"
-        case "loading": return "…"
-        case "error": return "Error"
-        default: return state.status.capitalized
-        }
+        state.localizedStatus(isProcessing: companionManager.voiceState == .processing)
     }
 
     private var statusColor: Color {

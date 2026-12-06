@@ -155,10 +155,10 @@ nonisolated struct ProviderCredentials: Equatable, Sendable {
 
 nonisolated enum ProviderRouter {
     /// No key and no account: the free account is the way in for most people, so it comes first.
-    static let needsOpenAIKeySentence = "i can do that once you add your email for a free account, in settings, account. your own openai key works too."
-    static let needsAnthropicKeySentence = "i can answer that once you add your email for a free account, in settings, account. a key from openai, anthropic, openrouter, gemini and others works too."
+    static var needsOpenAIKeySentence: String { L.sentence("i can do that once you add your email for a free account, in settings, account. your own openai key works too.") }
+    static var needsAnthropicKeySentence: String { L.sentence("i can answer that once you add your email for a free account, in settings, account. a key from openai, anthropic, openrouter, gemini and others works too.") }
     /// The backend's own-key path answers `byok_missing_anthropic_key` here; this is that, said plainly.
-    static let assemblyAINeedsAccountSentence = "assemblyai runs on openclicky's own key, so it needs an openclicky account. pick openai or offline dictation instead."
+    static var assemblyAINeedsAccountSentence: String { L.sentence("assemblyai runs on openclicky's own key, so it needs an openclicky account. pick openai or offline dictation instead.") }
 
     /// The route for `capability`: own key → that vendor; no key but an account → the backend;
     /// neither → unavailable, saying which key would do.

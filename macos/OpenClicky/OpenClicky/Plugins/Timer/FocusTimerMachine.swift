@@ -51,9 +51,9 @@ enum FocusPhase: String, Equatable, CaseIterable {
 
     var title: String {
         switch self {
-        case .focus: return "Focus"
-        case .shortBreak: return "Break"
-        case .longBreak: return "Long break"
+        case .focus: return L.t("Focus")
+        case .shortBreak: return L.t("Break")
+        case .longBreak: return L.t("Long break")
         }
     }
 }

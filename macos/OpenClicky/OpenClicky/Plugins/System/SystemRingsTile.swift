@@ -21,8 +21,8 @@ struct SystemRingsTile: View {
     var body: some View {
         IslandTile {
             HStack(spacing: 6) {
-                SystemRingGauge(fraction: store.snapshot.cpu, symbolName: "cpu", label: "CPU", ringColor: .green)
-                SystemRingGauge(fraction: memoryFraction, symbolName: "memorychip", label: "Memory", ringColor: Color(nsColor: .systemBlue))
+                SystemRingGauge(fraction: store.snapshot.cpu, symbolName: "cpu", label: L.t("CPU"), ringColor: .green)
+                SystemRingGauge(fraction: memoryFraction, symbolName: "memorychip", label: L.t("Memory"), ringColor: Color(nsColor: .systemBlue))
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -67,6 +67,6 @@ private struct SystemRingGauge: View {
                 .lineLimit(1)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(label) \(SystemStatsFormatter.percent(fraction))")
+        .accessibilityLabel(L.f("{0} {1}", label, SystemStatsFormatter.percent(fraction)))
     }
 }

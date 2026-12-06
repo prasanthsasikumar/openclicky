@@ -11,11 +11,11 @@ import SwiftUI
 /// A plugin: a focus timer with breaks, and a stopwatch.
 struct TimerIslandComponent: IslandComponent {
     let id = IslandPluginRegistry.timerID
-    let title = "Timer"
+    let title = L.t("Timer")
     let symbolName = "timer"
     let preferredHeight: CGFloat = 110
     let isPlugin = true
-    let settingsDetail: String? = "Focus in rounds with short breaks and a long one every fourth round, or run a stopwatch. A soft chime marks each change, even with the island closed."
+    let settingsDetail: String? = L.t("Focus in rounds with short breaks and a long one every fourth round, or run a stopwatch. A soft chime marks each change, even with the island closed.")
     func isAvailable(in context: IslandContext) -> Bool { true }
     @MainActor func makeView(companionManager: CompanionManager, model: NotchHUDModel) -> AnyView {
         AnyView(TimerIslandView(store: TimerStore.shared))
@@ -51,16 +51,16 @@ struct TimerIslandView: View {
                         Image(systemName: store.isShownModeRunning ? "pause.fill" : "play.fill")
                     }
                     .buttonStyle(IslandIconButtonStyle(size: 14, frameScale: 2.3, isActive: store.isShownModeRunning))
-                    .help(store.isShownModeRunning ? "Pause" : "Start")
-                    .accessibilityLabel(store.isShownModeRunning ? "Pause" : "Start")
+                    .help(store.isShownModeRunning ? L.t("Pause") : L.t("Start"))
+                    .accessibilityLabel(store.isShownModeRunning ? L.t("Pause") : L.t("Start"))
                     Button(action: store.resetShownMode) {
                         Image(systemName: "arrow.counterclockwise")
                     }
                     .buttonStyle(IslandIconButtonStyle(size: 14, frameScale: 2.3))
                     .disabled(!store.shownModeHasProgress)
                     .opacity(store.shownModeHasProgress ? 1 : 0.4)
-                    .help("Reset")
-                    .accessibilityLabel("Reset")
+                    .help(L.t("Reset"))
+                    .accessibilityLabel(L.t("Reset"))
                 }
                 .padding(.bottom, 2)
             }
@@ -82,10 +82,10 @@ struct TimerIslandView: View {
     private var phaseLine: String {
         switch store.mode {
         case .focus:
-            let state = store.cycle.isRunning ? "" : (store.cycle.hasProgress ? " · paused" : "")
-            return "\(store.cycle.phase.title)\(state)"
+            if store.cycle.isRunning { return store.cycle.phase.title }
+            return store.cycle.hasProgress ? L.f("{0} · paused", store.cycle.phase.title) : store.cycle.phase.title
         case .stopwatch:
-            return store.stopwatch.isRunning ? "Running" : (store.stopwatchElapsed > 0 ? "Paused" : "Ready")
+            return store.stopwatch.isRunning ? L.t("Running") : (store.stopwatchElapsed > 0 ? L.t("Paused") : L.t("Ready"))
         }
     }
 
@@ -101,7 +101,7 @@ struct TimerIslandView: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Round \(store.cycle.roundInSet) of \(FocusCycle.roundsPerLongBreak)")
+        .accessibilityLabel(L.f("Round {0} of {1}", store.cycle.roundInSet, FocusCycle.roundsPerLongBreak))
     }
 }
 

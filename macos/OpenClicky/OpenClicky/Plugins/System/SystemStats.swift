@@ -50,7 +50,7 @@ enum SystemStatsFormatter {
     }
 
     static func disk(free: Int64) -> String {
-        "\(gigabytes(free)) free"
+        L.f("{0} free", gigabytes(free))
     }
 
     static func battery(level: Double, isCharging: Bool) -> String {

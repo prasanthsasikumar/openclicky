@@ -31,7 +31,7 @@ final class OrbModel: ObservableObject {
     /// The transcript box above the pill: the text of the last take when it is open.
     @Published var boxText: String?
     /// The line under the box's text: why it is open.
-    @Published var boxReason = "your last take"
+    @Published var boxReason = L.t("your last take")
     @Published var isBoxOpen = false
     /// 0…1 microphone level for the bars.
     @Published var audioLevel: CGFloat = 0
@@ -73,7 +73,7 @@ private final class OrbWindow: NSPanel {
 
 /// A hosting view that drags the window when the pill is dragged and reports a plain click on
 /// it; everything above the pill (the transcript box and its buttons) is SwiftUI's as usual.
-private final class OrbHostingView<Content: View>: NSHostingView<Content> {
+private final class OrbHostingView: NSHostingView<OrbRootView> {
     var onClick: (() -> Void)?
     var isDraggable: () -> Bool = { true }
     var onDragEnded: (() -> Void)?
@@ -278,7 +278,7 @@ struct OrbRootView: View {
     var body: some View {
         VStack(spacing: 8) {
             if model.isBoxOpen, let text = model.boxText {
-                OrbTranscriptBox(text: text, reason: model.isRewriting ? "rewriting…" : model.boxReason, theme: settings.orbTheme,
+                OrbTranscriptBox(text: text, reason: model.isRewriting ? L.t("rewriting…") : model.boxReason, theme: settings.orbTheme,
                                  quickRewrites: model.isRewriting ? [] : model.quickRewrites,
                                  onRewrite: { model.onQuickRewrite?($0) },
                                  onPaste: model.onPasteFromBox.map { paste in { paste() } },
@@ -340,7 +340,7 @@ private struct OrbPillView: View {
     }
 
     private var hintText: String {
-        "tap or hold \(settings.dictationKey.keycapLabel) to talk · tap the orb to talk"
+        L.f("tap or hold {0} to talk · tap the orb to talk", settings.dictationKey.keycapLabel)
     }
 
     @ViewBuilder
@@ -361,7 +361,7 @@ private struct OrbPillView: View {
             HStack(spacing: 8) {
                 OrbLevelBars(level: model.audioLevel, color: ink)
                     .frame(width: 34, height: 16)
-                Text(model.liveTranscript.isEmpty ? (model.phase == .editListening ? "say your edit…" : "listening…") : model.liveTranscript)
+                Text(model.liveTranscript.isEmpty ? (model.phase == .editListening ? L.t("say your edit…") : L.t("listening…")) : model.liveTranscript)
                     .font(.system(size: 12, weight: .medium))
                     .lineLimit(1)
                     .truncationMode(.head)
@@ -465,8 +465,8 @@ private struct OrbTranscriptBox: View {
             HStack {
                 Text(reason).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
                 Spacer()
-                if let onPaste { Button("paste", action: onPaste).controlSize(.small).pointerCursor() }
-                Button("copy", action: onCopy).controlSize(.small).pointerCursor()
+                if let onPaste { Button(L.t("paste"), action: onPaste).controlSize(.small).pointerCursor() }
+                Button(L.t("copy"), action: onCopy).controlSize(.small).pointerCursor()
                 Button(action: onClose) { Image(systemName: "xmark") }.controlSize(.small).pointerCursor()
             }
         }

@@ -5,6 +5,7 @@
 //  Created by thorfinn on 3/2/26.
 //
 
+import Foundation
 import Testing
 @testable import OpenClicky
 
@@ -36,6 +37,28 @@ struct OpenClickyTests {
         )
 
         #expect(shouldTreatPermissionAsGranted)
+    }
+
+    @Test func repeatedConfirmedScreenRecordingChecksDoNotSpamDefaultsNotifications() async throws {
+        let suiteName = "OpenClickyTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        var notificationCount = 0
+        let observer = NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification,
+            object: defaults,
+            queue: nil
+        ) { _ in
+            notificationCount += 1
+        }
+        defer { NotificationCenter.default.removeObserver(observer) }
+
+        WindowPositionManager.recordConfirmedScreenRecordingPermissionIfNeeded(hasPermissionNow: true, defaults: defaults)
+        WindowPositionManager.recordConfirmedScreenRecordingPermissionIfNeeded(hasPermissionNow: true, defaults: defaults)
+        WindowPositionManager.recordConfirmedScreenRecordingPermissionIfNeeded(hasPermissionNow: true, defaults: defaults)
+
+        #expect(notificationCount == 1)
     }
 
 }

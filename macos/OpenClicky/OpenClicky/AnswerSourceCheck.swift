@@ -17,7 +17,7 @@ nonisolated enum AnswerSourceCheck {
         /// The line the Test button leaves in its row.
         var sentence: String {
             switch self {
-            case .works(let seconds): return "✓ Works. It answered in \(String(format: "%.1f", seconds)) s."
+            case .works(let seconds): return L.f("✓ Works. It answered in {0} s.", String(format: "%.1f", seconds))
             case .failed(let message): return message
             }
         }
@@ -31,7 +31,7 @@ nonisolated enum AnswerSourceCheck {
         do {
             switch source {
             case .anthropic:
-                guard let key = credentials.anthropicKey else { return .failed("Add the key first.") }
+                guard let key = credentials.anthropicKey else { return .failed(L.t("Add the key first.")) }
                 var request = URLRequest(url: URL(string: "https://api.anthropic.com/v1/models?limit=1")!)
                 request.setValue(key, forHTTPHeaderField: "x-api-key")
                 request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
@@ -39,9 +39,9 @@ nonisolated enum AnswerSourceCheck {
                 let (_, response) = try await URLSession.shared.data(for: request)
                 let status = (response as? HTTPURLResponse)?.statusCode ?? 0
                 return status == 200 ? .works(seconds: Date().timeIntervalSince(started))
-                    : .failed(status == 401 ? "Anthropic didn’t accept this key." : "Anthropic answered \(status).")
+                    : .failed(status == 401 ? L.t("Anthropic didn’t accept this key.") : L.f("Anthropic answered {0}.", status))
             case .openClickyAccount:
-                return .failed("The free credits are checked by asking Clicky.")
+                return .failed(L.t("The free credits are checked by asking Clicky."))
             default:
                 let provider = try await AnswerProviderFactory.make(for: source, credentials: credentials, modelOverrides: modelOverrides)
                 let request = AnswerRequest(
@@ -52,7 +52,7 @@ nonisolated enum AnswerSourceCheck {
                 let seconds = Date().timeIntervalSince(started)
                 return result.text.lowercased().contains("red")
                     ? .works(seconds: seconds)
-                    : .failed("It answered “\(result.text.prefix(40))” instead of red.")
+                    : .failed(L.f("It answered “{0}” instead of red.", String(result.text.prefix(40))))
             }
         } catch let error as AnswerProviderError {
             return .failed(error.message.prefix(1).uppercased() + error.message.dropFirst())

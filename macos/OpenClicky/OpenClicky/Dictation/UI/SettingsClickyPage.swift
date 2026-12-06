@@ -19,52 +19,58 @@ extension SettingsCatalog {
         [
             SettingsItem(
                 id: "clicky.answerSource",
-                title: "Answers come from", detail: "Automatic uses your own keys first, then plans you switched on, then the free credits.",
-                keywords: ["provider", "model", "openai", "anthropic", "claude", "openrouter", "gemini", "groq", "mistral", "grok", "opencode", "codex", "subscription", "plan", "answers"],
+                title: L.t("Answers come from"), detail: L.t("Automatic uses your own keys first, then plans you switched on, then the free credits."),
+                keywords: ["provider", "model", "openai", "anthropic", "claude", "openrouter", "gemini", "groq", "mistral", "grok", "opencode", "codex", "subscription", "plan", "answers",
+                           "回答", "模型", "供应商", "订阅", "套餐"],
                 view: AnyView(AnswerSourceRow())),
             SettingsItem(
                 id: "clicky.drawToExplain",
                 title: DrawToExplainRow.title, detail: DrawToExplainRow.detail,
-                keywords: ["draw", "drawing", "3d", "diagram", "explain", "teach", "stage", "picture", "sketch", "model"],
+                keywords: ["draw", "drawing", "3d", "diagram", "explain", "teach", "stage", "picture", "sketch", "model",
+                           "画", "画图", "3d", "图解", "解释", "教学", "图片", "草图"],
                 view: AnyView(DrawToExplainRow(settings: settings))),
             SettingsItem(
                 id: "clicky.nextQuestions",
                 title: NextQuestionsRow.title, detail: NextQuestionsRow.detail,
-                keywords: ["next", "questions", "follow", "follow-up", "pills", "suggest", "ask"],
+                keywords: ["next", "questions", "follow", "follow-up", "pills", "suggest", "ask",
+                           "下一个", "问题", "追问", "推荐", "提问"],
                 view: AnyView(NextQuestionsRow(settings: settings))),
             SettingsItem(
                 id: "clicky.suggestTasks",
                 title: SuggestTasksRow.title, detail: SuggestTasksRow.detail,
-                keywords: ["suggest", "suggestions", "offers", "jobs", "tasks", "proactive", "ideas", "morning", "agent", "cards"],
+                keywords: ["suggest", "suggestions", "offers", "jobs", "tasks", "proactive", "ideas", "morning", "agent", "cards",
+                           "建议", "推荐", "任务", "主动", "点子", "卡片"],
                 view: AnyView(SuggestTasksRow(settings: settings))),
             SettingsItem(
                 id: "clicky.model",
-                title: "Claude model", detail: "When Claude answers: Sonnet is quicker, Opus thinks harder.",
-                keywords: ["model", "claude", "sonnet", "opus", "smarter", "quicker"],
+                title: L.t("Claude model"), detail: L.t("When Claude answers: Sonnet is quicker, Opus thinks harder."),
+                keywords: ["model", "claude", "sonnet", "opus", "smarter", "quicker", "模型", "更快", "更聪明"],
                 view: AnyView(ClaudeModelRow(companionManager: companionManager))),
             SettingsItem(
                 id: "clicky.onThisMac",
                 title: OnThisMacRow.title, detail: OnThisMacRow.detail,
-                keywords: ["apple intelligence", "on device", "local", "private", "offline", "this mac", "credits", "quick actions", "open app", "volume", "rewrite"],
+                keywords: ["apple intelligence", "on device", "local", "private", "offline", "this mac", "credits", "quick actions", "open app", "volume", "rewrite",
+                           "本机", "离线", "本地", "隐私", "快速操作", "打开应用", "音量", "改写"],
                 view: AnyView(OnThisMacRow(settings: settings))),
             SettingsItem(
                 id: "clicky.pointer",
-                title: "Show the pointer", detail: "It flies to what Clicky means.",
-                keywords: ["pointer", "cursor", "buddy", "orange", "visible", "hide", "always", "while the mouse moves", "after a shake", "shake", "while i talk"],
+                title: L.t("Show the pointer"), detail: L.t("It flies to what Clicky means."),
+                keywords: ["pointer", "cursor", "buddy", "orange", "visible", "hide", "always", "while the mouse moves", "after a shake", "shake", "while i talk",
+                           "指针", "光标", "可见", "隐藏", "总是", "鼠标移动", "摇一摇"],
                 view: AnyView(PointerShowsRow(companionManager: companionManager))),
             SettingsItem(
                 id: "clicky.agentMode",
-                title: "Agent mode", detail: "Clicky can hand work to Codex.",
-                keywords: ["agent", "codex", "tasks", "automation"],
+                title: L.t("Agent mode"), detail: L.t("Clicky can hand work to Codex."),
+                keywords: ["agent", "codex", "tasks", "automation", "代理", "任务", "自动化"],
                 view: AnyView(CompanionSwitchRow(
-                    title: "Agent mode", detail: "Clicky can hand work to Codex.",
+                    title: L.t("Agent mode"), detail: L.t("Clicky can hand work to Codex."),
                     publisher: companionManager.$isAgentModeEnabled.eraseToAnyPublisher(),
                     initialValue: companionManager.isAgentModeEnabled,
                     set: { [companionManager] in companionManager.setAgentModeEnabled($0) }))),
             SettingsItem(
                 id: "clicky.workspace",
-                title: "Workspace", detail: "Where agents keep their files.",
-                keywords: ["workspace", "folder", "codex", "files", "directory"],
+                title: L.t("Workspace"), detail: L.t("Where agents keep their files."),
+                keywords: ["workspace", "folder", "codex", "files", "directory", "工作区", "文件夹", "文件", "目录"],
                 view: AnyView(AgentWorkspaceRow())),
         ]
     }
@@ -76,14 +82,22 @@ extension SettingsCatalog {
         var items: [SettingsItem] = [
             SettingsItem(
                 id: "clicky.language",
-                title: "Language", detail: "Clicky speaks and listens in this.",
-                keywords: ["language", "english", "hindi", "tamil", "spanish", "french", "speak", "reply", "listen"],
+                title: L.t("Language"), detail: L.t("Clicky speaks and listens in this."),
+                keywords: ["language", "english", "hindi", "tamil", "spanish", "french", "speak", "reply", "listen",
+                           "语言", "英语", "说话", "回复", "收听"],
                 view: AnyView(ReplyLanguageRow(settings: settings))),
             SettingsItem(
+                id: "clicky.screenLanguage",
+                title: L.t("Screen language"),
+                detail: L.t("The language on buttons, menus, and settings. Changes the next time OpenClicky starts."),
+                keywords: ["screen language", "app language", "interface", "ui", "chinese", "english", "简体中文", "中文", "界面语言", "语言"],
+                view: AnyView(ScreenLanguageRow())),
+            SettingsItem(
                 id: "clicky.speechVoice",
-                title: "Voice", detail: "Who speaks the answers: the cloud voice, or this Mac’s own voice, free and offline.",
+                title: L.t("Voice"), detail: L.t("Who speaks the answers: the cloud voice, or this Mac’s own voice, free and offline."),
                 keywords: ["voice", "speech", "tts", "text to speech", "elevenlabs", "eleven labs", "offline", "on device",
-                           "mac voice", "premium voice", "siri", "credits", "allowance", "left"],
+                           "mac voice", "premium voice", "siri", "credits", "allowance", "left",
+                           "声音", "语音", "朗读", "离线", "本机", "免费"],
                 view: AnyView(SpeechVoiceRows(openKeysPage: { [companionManager] in companionManager.showSettings(.account) }))),
         ]
         // Fast voice runs on OpenAI Realtime or Gemini Live, which need an own OpenAI or Gemini key;
@@ -92,10 +106,10 @@ extension SettingsCatalog {
             items += [
                 SettingsItem(
                     id: "clicky.fastVoice",
-                    title: "Fast voice", detail: "Talks back instantly, over OpenAI Realtime or Gemini Live.",
-                    keywords: ["realtime", "voice", "fast", "openai", "gemini", "live"],
+                    title: L.t("Fast voice"), detail: L.t("Talks back instantly, over OpenAI Realtime or Gemini Live."),
+                    keywords: ["realtime", "voice", "fast", "openai", "gemini", "live", "快速语音", "实时", "语音", "即时"],
                     view: AnyView(CompanionSwitchRow(
-                        title: "Fast voice", detail: "Talks back instantly, over OpenAI Realtime or Gemini Live.",
+                        title: L.t("Fast voice"), detail: L.t("Talks back instantly, over OpenAI Realtime or Gemini Live."),
                         publisher: companionManager.$isRealtimeVoiceEnabled.eraseToAnyPublisher(),
                         initialValue: companionManager.isRealtimeVoiceEnabled,
                         set: { [companionManager] in companionManager.setRealtimeVoiceEnabled($0) }))),
@@ -105,8 +119,9 @@ extension SettingsCatalog {
             if credentials.geminiKey != nil, credentials.openAIKey != nil || credentials.accountToken != nil {
                 items.append(SettingsItem(
                     id: "clicky.realtimeProvider",
-                    title: "Fast voice with", detail: "Who talks back in fast voice and hands-free.",
-                    keywords: ["realtime", "gemini", "openai", "live", "provider", "fast voice", "hands-free"],
+                    title: L.t("Fast voice with"), detail: L.t("Who talks back in fast voice and hands-free."),
+                    keywords: ["realtime", "gemini", "openai", "live", "provider", "fast voice", "hands-free",
+                               "快速语音", "实时", "供应商", "免提"],
                     view: AnyView(RealtimeProviderRow(changed: { [companionManager] in companionManager.realtimeProviderChanged() }))))
             }
         }
@@ -114,14 +129,14 @@ extension SettingsCatalog {
         // the standard lane hears each turn on this Mac once the person stops talking.
         if usesRealtime || OpenClickyConfiguration.isConfigured {
             let detail = usesRealtime
-                ? "Hands-free: just talk, no keys. Instant with fast voice on."
-                : "Hands-free: just talk, no keys. Clicky answers once you stop talking."
+                ? L.t("Hands-free: just talk, no keys. Instant with fast voice on.")
+                : L.t("Hands-free: just talk, no keys. Clicky answers once you stop talking.")
             items.append(SettingsItem(
                 id: "clicky.alwaysListening",
-                title: "Always listening", detail: detail,
-                keywords: ["hands-free", "hands free", "always on", "listening"],
+                title: L.t("Always listening"), detail: detail,
+                keywords: ["hands-free", "hands free", "always on", "listening", "免提", "常听", "一直监听", "监听"],
                 view: AnyView(CompanionSwitchRow(
-                    title: "Always listening", detail: detail,
+                    title: L.t("Always listening"), detail: detail,
                     publisher: companionManager.$isAlwaysListening.eraseToAnyPublisher(),
                     initialValue: companionManager.isAlwaysListening,
                     set: { [companionManager] in companionManager.setAlwaysListening($0) }))))
@@ -129,10 +144,11 @@ extension SettingsCatalog {
         if !usesRealtime {
             items.append(SettingsItem(
                 id: "clicky.fastVoiceNeedsKey",
-                title: "Fast voice", detail: "Instant replies need your own OpenAI or Gemini key. Without one, Clicky answers in the standard voice.",
-                keywords: ["realtime", "voice", "fast", "hands-free", "always listening", "openai", "gemini", "key"],
-                view: AnyView(SettingsRow(title: "Fast voice", detail: "Instant replies need your own OpenAI or Gemini key. Without one, Clicky answers in the standard voice.") {
-                    Button("Add Key…") { companionManager.showSettings(.account) }
+                title: L.t("Fast voice"), detail: L.t("Instant replies need your own OpenAI or Gemini key. Without one, Clicky answers in the standard voice."),
+                keywords: ["realtime", "voice", "fast", "hands-free", "always listening", "openai", "gemini", "key",
+                           "快速语音", "实时", "免提", "密钥", "即时回复"],
+                view: AnyView(SettingsRow(title: L.t("Fast voice"), detail: L.t("Instant replies need your own OpenAI or Gemini key. Without one, Clicky answers in the standard voice.")) {
+                    Button(L.t("Add Key…")) { companionManager.showSettings(.account) }
                         .pointerCursor()
                 })))
         }
@@ -140,14 +156,14 @@ extension SettingsCatalog {
         items += [
             SettingsItem(
                 id: "clicky.emailApp",
-                title: "Email", detail: "Which inbox “check my email” and “draft an email” use.",
-                keywords: ["email", "mail", "gmail", "inbox", "draft", "apple mail"],
+                title: L.t("Email"), detail: L.t("Which inbox “check my email” and “draft an email” use."),
+                keywords: ["email", "mail", "gmail", "inbox", "draft", "apple mail", "邮件", "邮箱", "收件箱", "草稿"],
                 view: AnyView(EmailAppRow())),
             SettingsItem(
                 id: "clicky.emailNeverSent",
-                title: EmailAppRow.footerText, keywords: ["send", "email"],
+                title: L.t("Nothing is ever sent by voice."), keywords: ["send", "email", "发送", "邮件"],
                 chrome: .footer,
-                view: AnyView(Text(EmailAppRow.footerText).font(SettingsLook.caption).foregroundStyle(.secondary))),
+                view: AnyView(Text(L.t("Nothing is ever sent by voice.")).font(SettingsLook.caption).foregroundStyle(.secondary))),
         ]
         return items
     }
@@ -172,7 +188,7 @@ struct EmailAppRow: View {
 
     var body: some View {
         let _ = shellSettingsRevision.revision
-        SettingsRow(title: "Email", detail: "Which inbox “check my email” and “draft an email” use. Automatic is Apple Mail when it’s set up, else Gmail.") {
+        SettingsRow(title: L.t("Email"), detail: L.t("Which inbox “check my email” and “draft an email” use. Automatic is Apple Mail when it’s set up, else Gmail.")) {
             Picker("", selection: Binding(
                 get: { Self.tag(forSetting: OpenClickyConfiguration.settings.emailApp) },
                 set: { tag in
@@ -180,9 +196,9 @@ struct EmailAppRow: View {
                     ShellSettingsRevision.shared.noteChanged()
                 }
             )) {
-                Text("Automatic").tag("auto")
+                Text(L.t("Automatic")).tag("auto")
                 Text("Apple Mail").tag("mail")
-                Text("Gmail").tag("gmail")
+                Text(L.t("Gmail")).tag("gmail")
             }
             .labelsHidden().fixedSize()
             .pointerCursor()
@@ -204,7 +220,7 @@ struct RealtimeProviderRow: View {
 
     var body: some View {
         let _ = shellSettingsRevision.revision
-        SettingsRow(title: "Fast voice with", detail: "Who talks back in fast voice and hands-free. Automatic is OpenAI, whose pointing is tuned best.") {
+        SettingsRow(title: L.t("Fast voice with"), detail: L.t("Who talks back in fast voice and hands-free. Automatic is OpenAI, whose pointing is tuned best.")) {
             Picker("", selection: Binding(
                 get: { Self.tag(forSetting: OpenClickyConfiguration.settings.realtimeProvider) },
                 set: { tag in
@@ -213,7 +229,7 @@ struct RealtimeProviderRow: View {
                     changed()
                 }
             )) {
-                Text("Automatic").tag("auto")
+                Text(L.t("Automatic")).tag("auto")
                 ForEach(RealtimeVoiceProvider.allCases, id: \.rawValue) { provider in
                     Text(provider == .openAI ? "OpenAI Realtime" : "Gemini Live").tag(provider.rawValue)
                 }
@@ -258,20 +274,20 @@ enum PointerShowsChoice: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .whileTalking: return "While I talk"
-        case .always: return "Always"
-        case .whileMoving: return "While the mouse moves"
-        case .onShake: return "After a shake"
+        case .whileTalking: return L.t("While I talk")
+        case .always: return L.t("Always")
+        case .whileMoving: return L.t("While the mouse moves")
+        case .onShake: return L.t("After a shake")
         }
     }
 
     /// The pointer's line under the picker.
     var detail: String {
         switch self {
-        case .whileTalking: return "Appears when you ask and leaves once Clicky is done."
-        case .always: return "Follows the mouse everywhere."
-        case .whileMoving: return "Fades a few seconds after the mouse rests."
-        case .onShake: return "Hidden until you shake, or until Clicky needs it."
+        case .whileTalking: return L.t("Appears when you ask and leaves once Clicky is done.")
+        case .always: return L.t("Follows the mouse everywhere.")
+        case .whileMoving: return L.t("Fades a few seconds after the mouse rests.")
+        case .onShake: return L.t("Hidden until you shake, or until Clicky needs it.")
         }
     }
 
@@ -312,7 +328,7 @@ private struct PointerShowsRow: View {
     private var choice: PointerShowsChoice { PointerShowsChoice(isPointerShown: isPointerShown, presence: presence) }
 
     var body: some View {
-        SettingsRow(title: "Show the pointer", detail: choice.detail) {
+        SettingsRow(title: L.t("Show the pointer"), detail: choice.detail) {
             Picker("", selection: Binding(get: { choice }, set: { newChoice in
                 companionManager.setClickyCursorEnabled(newChoice != .whileTalking)
                 if let newPresence = newChoice.presence { companionManager.setPointerPresence(newPresence) }
@@ -322,7 +338,7 @@ private struct PointerShowsRow: View {
             .labelsHidden()
             .fixedSize()
             .pointerCursor()
-            .accessibilityLabel("Show the pointer")
+            .accessibilityLabel(L.t("Show the pointer"))
         }
         .onReceive(companionManager.$pointerPresence) { presence = $0 }
         .onReceive(companionManager.$isClickyCursorEnabled) { isPointerShown = $0 }
@@ -335,8 +351,10 @@ private struct PointerShowsRow: View {
 struct DrawToExplainRow: View {
     @ObservedObject var settings: DictationSettings
 
-    static let title = "Draw to explain"
-    static let detail = "When a picture or a 3D model explains it better, Clicky draws on your screen while it talks. Ask \"how does a jet engine work?\" to see it."
+    static var title: String { L.t("Draw to explain") }
+    static var detail: String {
+        L.t("When a picture or a 3D model explains it better, Clicky draws on your screen while it talks. Ask \"how does a jet engine work?\" to see it.")
+    }
 
     var body: some View {
         SettingsRow(title: Self.title, detail: Self.detail) {
@@ -349,8 +367,10 @@ struct DrawToExplainRow: View {
 struct NextQuestionsRow: View {
     @ObservedObject var settings: DictationSettings
 
-    static let title = "Next questions"
-    static let detail = "After an answer, the island offers up to three questions you might ask next. A click asks one. Uses one small extra request on your own key or plan, never the free credits."
+    static var title: String { L.t("Next questions") }
+    static var detail: String {
+        L.t("After an answer, the island offers up to three questions you might ask next. A click asks one. Uses one small extra request on your own key or plan, never the free credits.")
+    }
 
     var body: some View {
         SettingsRow(title: Self.title, detail: Self.detail) {
@@ -364,8 +384,10 @@ struct NextQuestionsRow: View {
 struct SuggestTasksRow: View {
     @ObservedObject var settings: DictationSettings
 
-    static let title = "Offer to take jobs on"
-    static let detail = "Once a day Clicky offers up to six jobs it could do by itself, as cards you can accept, change or bin. To write them it sends your calendar's next days, your notes pad and the titles of your recent Claude Code and Codex sessions to whoever answers your questions. Needs your own key or plan."
+    static var title: String { L.t("Offer to take jobs on") }
+    static var detail: String {
+        L.t("Once a day Clicky offers up to six jobs it could do by itself, as cards you can accept, change or bin. To write them it sends your calendar's next days, your notes pad and the titles of your recent Claude Code and Codex sessions to whoever answers your questions. Needs your own key or plan.")
+    }
 
     var body: some View {
         SettingsRow(title: Self.title, detail: Self.detail) {
@@ -381,9 +403,11 @@ struct SuggestTasksRow: View {
 struct OnThisMacRow: View {
     @ObservedObject var settings: DictationSettings
 
-    static let title = "Simple requests stay on this Mac"
-    static let detail = "Opening apps and websites, folders, volume, playback and rewrites are understood by Apple Intelligence on this Mac: no screenshot is sent and no answer credits are used."
-    static let realtimeNote = "Not used while your OpenAI key answers out loud."
+    static var title: String { L.t("Simple requests stay on this Mac") }
+    static var detail: String {
+        L.t("Opening apps and websites, folders, volume, playback and rewrites are understood by Apple Intelligence on this Mac: no screenshot is sent and no answer credits are used.")
+    }
+    static var realtimeNote: String { L.t("Not used while your OpenAI key answers out loud.") }
 
     var body: some View {
         let unavailableReason = LocalAskModelAvailability.unavailableReason()
@@ -395,7 +419,7 @@ struct OnThisMacRow: View {
     }
 
     static func detailShown(unavailableReason: String?, goesToRealtime: Bool) -> String {
-        if let unavailableReason { return "Not available: \(unavailableReason)." }
+        if let unavailableReason { return L.f("Not available: {0}.", unavailableReason) }
         return goesToRealtime ? detail + " " + realtimeNote : detail
     }
 }
@@ -408,7 +432,7 @@ private struct AnswerSourceRow: View {
         let credentials = ProviderRouter.currentCredentials()
         let available = credentials.answerSourcesInOrder
         let picked = OpenClickyConfiguration.settings.answerSource.flatMap(AnswerSource.init(rawValue:))
-        SettingsRow(title: "Answers come from", detail: "Now: \(nowAnswering(credentials))") {
+        SettingsRow(title: L.t("Answers come from"), detail: L.f("Now: {0}", nowAnswering(credentials))) {
             Picker("", selection: Binding(
                 get: { picked.map(\.rawValue) ?? "auto" },
                 set: { choice in
@@ -416,11 +440,11 @@ private struct AnswerSourceRow: View {
                     ShellSettingsRevision.shared.noteChanged()
                 }
             )) {
-                Text("Automatic").tag("auto")
+                Text(L.t("Automatic")).tag("auto")
                 if !available.isEmpty { Divider() }
                 ForEach(available) { source in Text(source.displayName).tag(source.rawValue) }
                 // A pick that is no longer set up stays visible, so the menu does not jump.
-                if let picked, !available.contains(picked) { Text("\(picked.displayName) (not set up)").tag(picked.rawValue) }
+                if let picked, !available.contains(picked) { Text(L.f("{0} (not set up)", picked.displayName)).tag(picked.rawValue) }
             }
             .labelsHidden().fixedSize()
             .pointerCursor()
@@ -433,7 +457,7 @@ private struct AnswerSourceRow: View {
         case .backend: return AnswerSource.openClickyAccount.displayName
         case .answerProvider(let source): return source.displayName
         case .openAIDirect: return AnswerSource.openAI.displayName
-        case .unavailable: return "nothing set up yet"
+        case .unavailable: return L.t("nothing set up yet")
         }
     }
 }
@@ -457,7 +481,7 @@ private struct SpeechVoiceRows: View {
         let offered = SpeechVoiceChoice.offered(settings: settings, hasAccount: OpenClickyConfiguration.hasAccountToken,
                                                 languageCode: ReplyLanguage.currentCode)
         Group {
-            SettingsRow(title: "Voice", detail: "Now: \(nowSpeakingSentence(picked: picked))") {
+            SettingsRow(title: L.t("Voice"), detail: L.f("Now: {0}", nowSpeakingSentence(picked: picked))) {
                 Picker("", selection: Binding(
                     get: { picked },
                     set: { choice in
@@ -481,8 +505,8 @@ private struct SpeechVoiceRows: View {
             if picked == .kokoro || kokoro.state.isBusy { KokoroRows() }
             if SpeechVoiceChoice.current() == .mac || picked == .mac { MacVoiceRow() }
             if offered.count < SpeechVoiceChoice.allCases.count {
-                SettingsRow(title: "More voices", detail: moreVoicesSentence) {
-                    Button("Add a Key…", action: openKeysPage)
+                SettingsRow(title: L.t("More voices"), detail: moreVoicesSentence) {
+                    Button(L.t("Add a Key…"), action: openKeysPage)
                         .fixedSize()
                         .pointerCursor()
                 }
@@ -495,7 +519,7 @@ private struct SpeechVoiceRows: View {
         let vendors = dictationSettings.region.offersIndianOptions
             ? "OpenAI, ElevenLabs, Gemini, Google Cloud, Amazon Polly or Sarvam"
             : "OpenAI, ElevenLabs, Gemini, Google Cloud or Amazon Polly"
-        return "Add an \(vendors) key under Keys & Account, and its voice shows up here."
+        return L.f("Add an {0} key under Keys & Account, and its voice shows up here.", vendors)
     }
 
     /// Who speaks now and what it costs, for the picked choice.
@@ -503,34 +527,34 @@ private struct SpeechVoiceRows: View {
         let speaking = SpeechVoiceChoice.current()
         if picked != .automatic && picked != speaking {
             switch picked {
-            case .kokoro: return "this Mac’s voice until Kokoro is downloaded."
-            default: return "this Mac’s voice: \(picked.title) needs its key under Keys & Account."
+            case .kokoro: return L.t("this Mac’s voice until Kokoro is downloaded.")
+            default: return L.f("this Mac’s voice: {0} needs its key under Keys & Account.", picked.title)
             }
         }
         switch speaking {
-        case .openAI: return "OpenAI, on your own key."
-        case .elevenLabs: return "ElevenLabs, on your own key."
-        case .google: return "Google Cloud, on your own key."
-        case .gemini: return "Google Gemini, on your own key."
-        case .polly: return "Amazon Polly, on your own key."
-        case .sarvam: return "Sarvam, on your own key."
-        case .kokoro: return "Kokoro, on this Mac. Free, offline, nothing counted."
-        case .mac, .automatic: return "this Mac’s voice. Free, offline, nothing counted."
+        case .openAI: return L.t("OpenAI, on your own key.")
+        case .elevenLabs: return L.t("ElevenLabs, on your own key.")
+        case .google: return L.t("Google Cloud, on your own key.")
+        case .gemini: return L.t("Google Gemini, on your own key.")
+        case .polly: return L.t("Amazon Polly, on your own key.")
+        case .sarvam: return L.t("Sarvam, on your own key.")
+        case .kokoro: return L.t("Kokoro, on this Mac. Free, offline, nothing counted.")
+        case .mac, .automatic: return L.t("this Mac’s voice. Free, offline, nothing counted.")
         case .account: return freeVoiceSentence
         }
     }
 
     /// The free voice and what is left of its allowance.
     private var freeVoiceSentence: String {
-        guard let summary = billing.summary, summary.isMetered, !summary.byok else { return "ElevenLabs, through OpenClicky." }
-        if summary.isSwitchedOff { return "ElevenLabs, on the free credits, which are used up for now. This Mac’s voice works meanwhile." }
+        guard let summary = billing.summary, summary.isMetered, !summary.byok else { return L.t("ElevenLabs, through OpenClicky.") }
+        if summary.isSwitchedOff { return L.t("ElevenLabs, on the free credits, which are used up for now. This Mac’s voice works meanwhile.") }
         // The voice has its own allowance in spoken characters, apart from the money one: it
         // can run out while most of the money is left.
-        if summary.isUnconfirmed { return "ElevenLabs, on the starter voice allowance. Add your email under Account to keep it." }
-        guard summary.ttsCharsLimit > 0 else { return "ElevenLabs, on the free credits." }
+        if summary.isUnconfirmed { return L.t("ElevenLabs, on the starter voice allowance. Add your email under Account to keep it.") }
+        guard summary.ttsCharsLimit > 0 else { return L.t("ElevenLabs, on the free credits.") }
         let left = max(0, 100 - Int((Double(summary.ttsCharsMonth) / Double(summary.ttsCharsLimit) * 100).rounded()))
-        if left == 0 { return "ElevenLabs, on the free credits. This month’s voice allowance is used, so this Mac speaks until it comes back." }
-        return "ElevenLabs, on the free credits. \(left)% of this month’s voice allowance is left."
+        if left == 0 { return L.t("ElevenLabs, on the free credits. This month’s voice allowance is used, so this Mac speaks until it comes back.") }
+        return L.f("ElevenLabs, on the free credits. {0}% of this month’s voice allowance is left.", left)
     }
 }
 
@@ -544,26 +568,26 @@ private struct KokoroRows: View {
         let _ = shellSettingsRevision.revision
         switch kokoro.state {
         case .notInstalled:
-            SettingsRow(title: "Kokoro", detail: "An open voice model that runs on this Mac, free and offline. \(KokoroVoice.downloadSizeText) to download.") {
-                Button("Download") { kokoro.download() }.fixedSize().pointerCursor()
+            SettingsRow(title: "Kokoro", detail: L.f("An open voice model that runs on this Mac, free and offline. {0} to download.", KokoroVoice.downloadSizeText)) {
+                Button(L.t("Download")) { kokoro.download() }.fixedSize().pointerCursor()
             }
         case .downloading(let fraction):
-            SettingsRow(title: "Downloading Kokoro", detail: "\(Int((fraction * 100).rounded()))% of \(KokoroVoice.downloadSizeText). Answers keep the current voice until it’s ready.") {
+            SettingsRow(title: L.t("Downloading Kokoro"), detail: L.f("{0}% of {1}. Answers keep the current voice until it’s ready.", Int((fraction * 100).rounded()), KokoroVoice.downloadSizeText)) {
                 HStack(spacing: 8) {
                     ProgressView(value: fraction).frame(width: 120)
-                    Button("Cancel") { kokoro.cancelDownload() }.fixedSize().pointerCursor()
+                    Button(L.t("Cancel")) { kokoro.cancelDownload() }.fixedSize().pointerCursor()
                 }
             }
         case .unpacking:
-            SettingsRow(title: "Unpacking Kokoro", detail: "Almost there.") { ProgressView().controlSize(.small) }
+            SettingsRow(title: L.t("Unpacking Kokoro"), detail: L.t("Almost there.")) { ProgressView().controlSize(.small) }
         case .failed(let message):
             SettingsRow(title: "Kokoro", detail: message) {
-                Button("Try Again") { kokoro.download() }.fixedSize().pointerCursor()
+                Button(L.t("Try Again")) { kokoro.download() }.fixedSize().pointerCursor()
             }
         case .installed:
             let speakers = KokoroVoice.speakers.filter { $0.languageCode == ReplyLanguage.currentCode }
             let current = KokoroVoice.speaker(forLanguage: ReplyLanguage.currentCode, picked: OpenClickyConfiguration.settings.kokoroSpeaker)
-            SettingsRow(title: "Kokoro voice", detail: "The first answer after launch takes a few seconds while the model loads.") {
+            SettingsRow(title: L.t("Kokoro voice"), detail: L.t("The first answer after launch takes a few seconds while the model loads.")) {
                 HStack(spacing: 8) {
                     Picker("", selection: Binding(
                         get: { current?.id ?? -1 },
@@ -578,11 +602,11 @@ private struct KokoroRows: View {
                     .labelsHidden()
                     .frame(maxWidth: 200)
                     .pointerCursor()
-                    Button("Preview") { VoicePreview.shared.play(.kokoro) }.fixedSize().pointerCursor()
+                    Button(L.t("Preview")) { VoicePreview.shared.play(.kokoro) }.fixedSize().pointerCursor()
                 }
             }
-            SettingsRow(title: "Kokoro download", detail: "About 400 MB in Application Support.") {
-                Button("Remove") {
+            SettingsRow(title: L.t("Kokoro download"), detail: L.t("About 400 MB in Application Support.")) {
+                Button(L.t("Remove")) {
                     kokoro.remove()
                     if SpeechVoiceChoice(stored: OpenClickyConfiguration.settings.speechVoice) == .kokoro {
                         OpenClickyConfiguration.update { $0.speechVoice = nil }
@@ -603,7 +627,7 @@ private struct MacVoiceRow: View {
 
     var body: some View {
         Group {
-            SettingsRow(title: "Mac voice", detail: "Picking one says a line in it.") {
+            SettingsRow(title: L.t("Mac voice"), detail: L.t("Picking one says a line in it.")) {
                 HStack(spacing: 8) {
                     Picker("", selection: Binding(
                         get: { pickedID },
@@ -618,11 +642,11 @@ private struct MacVoiceRow: View {
                     .labelsHidden()
                     .frame(maxWidth: 220)
                     .pointerCursor()
-                    Button("Preview") { VoicePreview.shared.play(.mac) }.fixedSize().pointerCursor()
+                    Button(L.t("Preview")) { VoicePreview.shared.play(.mac) }.fixedSize().pointerCursor()
                 }
             }
-            SettingsRow(title: "Better voices", detail: "Premium and Enhanced voices are small models macOS downloads once, then they run offline. Get Voices opens Read & Speak (Spoken Content on older macOS): System voice, Manage Voices.") {
-                Button("Get Voices…") {
+            SettingsRow(title: L.t("Better voices"), detail: L.t("Premium and Enhanced voices are small models macOS downloads once, then they run offline. Get Voices opens Read & Speak (Spoken Content on older macOS): System voice, Manage Voices.")) {
+                Button(L.t("Get Voices…")) {
                     openExternalLink("x-apple.systempreferences:com.apple.Accessibility-Settings.extension?SpokenContent")
                 }
                 .fixedSize()
@@ -657,7 +681,7 @@ private struct ReplyLanguageRow: View {
     @State private var languageCode = ReplyLanguage.currentCode
 
     var body: some View {
-        SettingsRow(title: "Language", detail: "Clicky speaks and listens in this. Dictation has its own, on the Dictation page.") {
+        SettingsRow(title: L.t("Language"), detail: L.t("Clicky speaks and listens in this. Dictation has its own, on the Dictation page.")) {
             Picker("", selection: Binding(
                 get: { languageCode },
                 set: { chosenCode in
@@ -666,6 +690,29 @@ private struct ReplyLanguageRow: View {
                 }
             )) {
                 ForEach(ReplyLanguage.choices(region: settings.region, currentCode: languageCode)) { choice in Text(choice.name).tag(choice.code) }
+            }
+            .labelsHidden().fixedSize()
+            .pointerCursor()
+        }
+    }
+}
+
+/// The language on the screen (`app.language`), which can follow Clicky's own language or be
+/// picked on its own. Nothing redraws until the next launch, as the detail says.
+private struct ScreenLanguageRow: View {
+    @State private var screenLanguage = UserDefaults.standard.string(forKey: AppLanguage.preferenceKey) ?? AppLanguage.defaultChoice
+
+    var body: some View {
+        SettingsRow(title: L.t("Screen language"),
+                    detail: L.t("The language on buttons, menus, and settings. Changes the next time OpenClicky starts.")) {
+            Picker("", selection: Binding(
+                get: { screenLanguage },
+                set: { chosenLanguage in
+                    screenLanguage = chosenLanguage
+                    UserDefaults.standard.set(chosenLanguage, forKey: AppLanguage.preferenceKey)
+                }
+            )) {
+                ForEach(AppLanguage.choices, id: \.value) { choice in Text(choice.title).tag(choice.value) }
             }
             .labelsHidden().fixedSize()
             .pointerCursor()
@@ -683,10 +730,10 @@ private struct ClaudeModelRow: View {
     }
 
     var body: some View {
-        SettingsRow(title: "Claude model", detail: "When Claude answers: Sonnet is quicker, Opus thinks harder.") {
+        SettingsRow(title: L.t("Claude model"), detail: L.t("When Claude answers: Sonnet is quicker, Opus thinks harder.")) {
             Picker("", selection: Binding(get: { model }, set: { companionManager.setSelectedModel($0) })) {
-                Text("Sonnet").tag("claude-sonnet-4-6")
-                Text("Opus").tag("claude-opus-4-6")
+                Text(L.t("Sonnet")).tag("claude-sonnet-4-6")
+                Text(L.t("Opus")).tag("claude-opus-4-6")
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -704,11 +751,11 @@ private struct AgentWorkspaceRow: View {
 
     var body: some View {
         let _ = shellSettingsRevision.revision
-        SettingsRow(title: "Workspace", detail: OpenClickyConfiguration.workspacePath.replacingOccurrences(of: NSHomeDirectory(), with: "~")) {
+        SettingsRow(title: L.t("Workspace"), detail: OpenClickyConfiguration.workspacePath.replacingOccurrences(of: NSHomeDirectory(), with: "~")) {
             HStack(spacing: 8) {
-                Button("Show in Finder") { NSWorkspace.shared.open(URL(fileURLWithPath: OpenClickyConfiguration.workspacePath)) }
+                Button(L.t("Show in Finder")) { NSWorkspace.shared.open(URL(fileURLWithPath: OpenClickyConfiguration.workspacePath)) }
                     .pointerCursor()
-                Button("Change…", action: chooseFolder)
+                Button(L.t("Change…"), action: chooseFolder)
                     .pointerCursor()
             }
         }
@@ -720,7 +767,7 @@ private struct AgentWorkspaceRow: View {
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
         panel.directoryURL = URL(fileURLWithPath: OpenClickyConfiguration.workspacePath)
-        panel.prompt = "Use Folder"
+        panel.prompt = L.t("Use Folder")
         guard panel.runModal() == .OK, let url = panel.url else { return }
         OpenClickyConfiguration.update { $0.workspace = url.path }
         ShellSettingsRevision.shared.noteChanged()

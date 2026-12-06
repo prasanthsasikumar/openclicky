@@ -23,6 +23,9 @@ final class AppUpdater: NSObject, ObservableObject, SPUStandardUserDriverDelegat
     static let shared = AppUpdater()
 
     @Published private(set) var isConfigured = false
+    /// What the last check did, as a key the Settings page puts in its own sentence: "never
+    /// checked", or "last checked <date>". Kept English here and translated where it is shown, so a
+    /// changing date never becomes a dictionary key.
     @Published private(set) var lastCheckDescription = "never checked"
 
     private var controller: SPUStandardUpdaterController?
@@ -111,6 +114,14 @@ final class AppUpdater: NSObject, ObservableObject, SPUStandardUserDriverDelegat
     var automaticallyChecks: Bool {
         get { controller?.updater.automaticallyChecksForUpdates ?? false }
         set { controller?.updater.automaticallyChecksForUpdates = newValue }
+    }
+
+    /// The last check as the Settings row says it, in the screen language: "Never checked.", or
+    /// "Last checked <date>.". The date itself is the system's own words for it.
+    var lastCheckSentence: String {
+        let lastCheckedPrefix = "last checked "
+        guard lastCheckDescription.hasPrefix(lastCheckedPrefix) else { return L.t("Never checked.") }
+        return L.f("Last checked {0}.", String(lastCheckDescription.dropFirst(lastCheckedPrefix.count)))
     }
 
     private func refreshLastCheck() {

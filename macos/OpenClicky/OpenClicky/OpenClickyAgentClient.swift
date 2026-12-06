@@ -59,7 +59,9 @@ struct OpenClickyAgentError: LocalizedError {
 
     /// Said instead of env's "No such file or directory" when the agent tool isn't on this Mac
     /// (the downloaded app doesn't carry it).
-    nonisolated static let toolMissingMessage = "agents run through the openclicky command-line tool, which isn't on this mac. questions, pointing and quick actions still work."
+    nonisolated static var toolMissingMessage: String {
+        L.t("agents run through the openclicky command-line tool, which isn't on this mac. questions, pointing and quick actions still work.")
+    }
 
     /// Whether `name` runs: an executable path, or a name found on `path` (the CLI's PATH).
     nonisolated static func toolResolves(_ name: String, path: String?) -> Bool {

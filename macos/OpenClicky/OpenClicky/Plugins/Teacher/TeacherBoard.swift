@@ -395,7 +395,7 @@ private struct TeacherCloseButton: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onHover { isHovering = $0 }
         .pointerCursor()
-        .help("Clear the board (esc)")
-        .accessibilityLabel("Clear the board")
+        .help(L.t("Clear the board (esc)"))
+        .accessibilityLabel(L.t("Clear the board"))
     }
 }

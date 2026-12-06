@@ -104,7 +104,10 @@ final class AccessibilityDragPanelController: AccessibilityDragPresenting {
             return
         }
 
-        panel.setFrame(NSRect(origin: origin, size: panelSize), display: true)
+        let targetFrame = NSRect(origin: origin, size: panelSize)
+        if panel.frame != targetFrame {
+            panel.setFrame(targetFrame, display: true)
+        }
         if !panel.isVisible { panel.orderFrontRegardless() }
     }
 
@@ -130,17 +133,25 @@ final class AccessibilityDragPanelController: AccessibilityDragPresenting {
             return (nil, false)
         }
         let ownProcessID = Int(ProcessInfo.processInfo.processIdentifier)
+        let settingsPIDs = Set(
+            NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.systempreferences")
+                .map { Int($0.processIdentifier) }
+        )
 
         // Front to back: every window's bounds, owner, and whether System Settings owns it.
         let windows: [(bounds: CGRect, isSettings: Bool)] = windowInfoList.compactMap { windowInfo in
-            guard (windowInfo[kCGWindowOwnerPID as String] as? Int) != ownProcessID,
+            guard let ownerPID = windowInfo[kCGWindowOwnerPID as String] as? Int,
+                  ownerPID != ownProcessID,
                   let boundsDictionary = windowInfo[kCGWindowBounds as String] as? [String: Any],
                   let windowBounds = CGRect(dictionaryRepresentation: boundsDictionary as CFDictionary),
                   // Skip tooltips, shadows and other slivers.
                   windowBounds.width > 150, windowBounds.height > 100
             else { return nil }
             let ownerName = windowInfo[kCGWindowOwnerName as String] as? String ?? ""
-            return (windowBounds, ownerName == "System Settings" || ownerName == "System Preferences")
+            let isSettings = settingsPIDs.contains(ownerPID)
+                || ownerName == "System Settings"
+                || ownerName == "System Preferences"
+            return (windowBounds, isSettings)
         }
         guard let (mainBounds, dialogIsOpen) = mainSettingsWindow(inFrontToBackOrder: windows) else { return (nil, false) }
 
@@ -179,7 +190,7 @@ struct AccessibilityDragCardView: View {
                     .frame(width: 22, height: 22)
                     .background(Circle().fill(Color.white.opacity(0.14)))
 
-                Text("I'm OpenClicky. Drag me into the list above.")
+                Text(L.t("I'm OpenClicky. Drag me into the list above."))
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundColor(.white)
             }

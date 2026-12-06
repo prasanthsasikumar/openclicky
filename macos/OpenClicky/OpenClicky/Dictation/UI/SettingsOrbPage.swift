@@ -17,45 +17,45 @@ extension SettingsCatalog {
                 view: AnyView(SettingsRow(title: title, detail: detail) { SettingsToggle(settings: settings, keyPath: keyPath) }))
         }
         return [
-            toggleItem("orb.visible", title: "Show the orb",
-                       detail: "Off: \(dictationKeyName) still works everywhere, just without narration.",
-                       keywords: ["orb", "pill", "hide", "visible"], keyPath: \.orbVisible),
+            toggleItem("orb.visible", title: L.t("Show the orb"),
+                       detail: L.f("Off: {0} still works everywhere, just without narration.", dictationKeyName),
+                       keywords: ["orb", "pill", "hide", "visible", "悬浮球", "显示", "隐藏"], keyPath: \.orbVisible),
             SettingsItem(
                 id: "orb.look",
-                title: "Style", detail: "Pill, classic or pixel.",
-                keywords: ["pill", "classic", "pixel", "style", "shape", "look"],
+                title: L.t("Style"), detail: L.t("Pill, classic or pixel."),
+                keywords: ["pill", "classic", "pixel", "style", "shape", "look", "样式", "胶囊", "经典", "像素", "形状"],
                 view: AnyView(OrbLookPicker(settings: settings))),
             SettingsItem(
                 id: "orb.theme",
-                title: "Theme", detail: "Black, coral or mist.",
-                keywords: ["colour", "color", "black", "coral", "mist"],
+                title: L.t("Theme"), detail: L.t("Black, coral or mist."),
+                keywords: ["colour", "color", "black", "coral", "mist", "主题", "颜色", "黑色", "珊瑚", "雾"],
                 view: AnyView(OrbDependentRow(settings: settings) {
-                    SettingsRow(title: "Theme", detail: nil) { OrbThemePicker(settings: settings) }
+                    SettingsRow(title: L.t("Theme"), detail: nil) { OrbThemePicker(settings: settings) }
                 })),
             SettingsItem(
                 id: "orb.size",
-                title: "Size", detail: "Full or mini.",
-                keywords: ["full", "mini", "small", "big"],
+                title: L.t("Size"), detail: L.t("Full or mini."),
+                keywords: ["full", "mini", "small", "big", "大小", "迷你", "完整"],
                 view: AnyView(OrbDependentRow(settings: settings) {
-                    SettingsRow(title: "Size", detail: nil) { OrbSizePicker(settings: settings) }
+                    SettingsRow(title: L.t("Size"), detail: nil) { OrbSizePicker(settings: settings) }
                 })),
-            toggleItem("orb.hidesWhenIdle", title: "Hide when idle",
-                       detail: "Appears when a take starts, leaves when it’s done.",
-                       keywords: ["hide", "idle", "not in use"], keyPath: \.orbHidesWhenIdle),
-            toggleItem("orb.restsExpanded", title: "Rest with the box open",
-                       detail: "Keeps the transcript box showing between takes.",
-                       keywords: ["box", "transcript", "expanded"], keyPath: \.orbRestsExpanded),
-            toggleItem("orb.opensBoxWhenPasteUnverified", title: "Open the box if a paste can’t be confirmed",
-                       detail: "So words never vanish when an app ignores the paste.",
-                       keywords: ["paste", "visibility", "box", "unverified", "confirm"], keyPath: \.orbOpensBoxWhenPasteUnverified),
+            toggleItem("orb.hidesWhenIdle", title: L.t("Hide when idle"),
+                       detail: L.t("Appears when a take starts, leaves when it’s done."),
+                       keywords: ["hide", "idle", "not in use", "空闲", "隐藏", "收纳"], keyPath: \.orbHidesWhenIdle),
+            toggleItem("orb.restsExpanded", title: L.t("Rest with the box open"),
+                       detail: L.t("Keeps the transcript box showing between takes."),
+                       keywords: ["box", "transcript", "expanded", "文字框", "转写", "展开"], keyPath: \.orbRestsExpanded),
+            toggleItem("orb.opensBoxWhenPasteUnverified", title: L.t("Open the box if a paste can’t be confirmed"),
+                       detail: L.t("So words never vanish when an app ignores the paste."),
+                       keywords: ["paste", "visibility", "box", "unverified", "confirm", "粘贴", "确认", "文字框"], keyPath: \.orbOpensBoxWhenPasteUnverified),
             SettingsItem(
                 id: "orb.isDraggable",
-                title: "Free to drag", detail: "Off pins the orb at the bottom centre.",
-                keywords: ["drag", "move", "pin", "position", "center", "centre", "bottom"],
+                title: L.t("Free to drag"), detail: L.t("Off pins the orb at the bottom centre."),
+                keywords: ["drag", "move", "pin", "position", "center", "centre", "bottom", "拖动", "移动", "固定", "位置", "底部"],
                 view: AnyView(OrbDragRow(settings: settings))),
-            toggleItem("orb.tooltips", title: "Tooltips",
-                       detail: "A short hint under the orb.",
-                       keywords: ["hint", "help"], keyPath: \.tooltips),
+            toggleItem("orb.tooltips", title: L.t("Tooltips"),
+                       detail: L.t("A short hint under the orb."),
+                       keywords: ["hint", "help", "提示", "帮助"], keyPath: \.tooltips),
         ]
     }
 }
@@ -81,7 +81,7 @@ private struct OrbLookPicker: View {
     var body: some View {
         HStack(alignment: .top, spacing: 16) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(settingsHighlighted("Style", query: searchQuery)).font(SettingsLook.rowTitle)
+                Text(settingsHighlighted(L.t("Style"), query: searchQuery)).font(SettingsLook.rowTitle)
             }
             Spacer(minLength: 16)
             HStack(spacing: 12) {
@@ -100,7 +100,7 @@ private struct OrbLookPicker: View {
                         }
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("\(look.rawValue) style")
+                    .accessibilityLabel(L.f("{0} style", look.rawValue))
                     .accessibilityAddTraits(isSelected ? .isSelected : [])
                     .pointerCursor()
                 }
@@ -129,8 +129,8 @@ private struct OrbSizePicker: View {
 
     var body: some View {
         Picker("", selection: $settings.orbSize) {
-            Text("Full").tag(OrbSize.full)
-            Text("Mini").tag(OrbSize.mini)
+            Text(L.t("Full")).tag(OrbSize.full)
+            Text(L.t("Mini")).tag(OrbSize.mini)
         }
         .pickerStyle(.segmented)
         .labelsHidden().fixedSize()
@@ -143,11 +143,13 @@ private struct OrbDragRow: View {
     @ObservedObject var settings: DictationSettings
 
     var body: some View {
-        SettingsRow(title: "Free to drag",
-                    detail: settings.orbPosition == nil ? "Off pins the orb at the bottom centre." : "Off pins the orb at the bottom centre. It rests where you dragged it.") {
+        SettingsRow(title: L.t("Free to drag"),
+                    detail: settings.orbPosition == nil
+                        ? L.t("Off pins the orb at the bottom centre.")
+                        : L.t("Off pins the orb at the bottom centre. It rests where you dragged it.")) {
             HStack(spacing: 10) {
                 if settings.orbPosition != nil {
-                    Button("Move to Bottom") { settings.orbPosition = nil }
+                    Button(L.t("Move to Bottom")) { settings.orbPosition = nil }
                         .pointerCursor()
                 }
                 SettingsToggle(settings: settings, keyPath: \.orbIsDraggable)

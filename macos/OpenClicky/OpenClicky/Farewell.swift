@@ -13,12 +13,12 @@ struct Farewell: Equatable {
     let text: String
 
     static let all: [Farewell] = [
-        Farewell(text: "bye for now. ⌘ space, type openclicky, and i'm back."),
-        Farewell(text: "off to nap in your applications folder. ⌘ space → openclicky wakes me."),
-        Farewell(text: "fine, i'll go. you'll miss me by lunch. ⌘ space → openclicky"),
-        Farewell(text: "exit, pursued by a bear. ⌘ space brings me back."),
-        Farewell(text: "it was a pleasure hovering with you. spotlight “openclicky” to call me back."),
-        Farewell(text: "clocking out. your pointer is all yours. ⌘ space → openclicky when you need a hand."),
+        Farewell(text: L.t("bye for now. ⌘ space, type openclicky, and i'm back.")),
+        Farewell(text: L.t("off to nap in your applications folder. ⌘ space → openclicky wakes me.")),
+        Farewell(text: L.t("fine, i'll go. you'll miss me by lunch. ⌘ space → openclicky")),
+        Farewell(text: L.t("exit, pursued by a bear. ⌘ space brings me back.")),
+        Farewell(text: L.t("it was a pleasure hovering with you. spotlight “openclicky” to call me back.")),
+        Farewell(text: L.t("clocking out. your pointer is all yours. ⌘ space → openclicky when you need a hand.")),
     ]
 
     static func random() -> Farewell {

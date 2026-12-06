@@ -101,23 +101,23 @@ struct EmailAccountFormContent: View {
     private var emailStep: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                TextField("your email", text: $email)
+                TextField(L.t("your email"), text: $email)
                     .textFieldStyle(.roundedBorder).textContentType(.emailAddress)
                     .onSubmit(onSubmitEmail)
-                Button(isSending ? "one moment…" : "continue", action: onSubmitEmail)
+                Button(isSending ? L.t("one moment…") : L.t("continue"), action: onSubmitEmail)
                     .buttonStyle(.borderedProminent)
                     .tint(SettingsLook.accent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(isSending || !EmailAccountForm.canSubmitEmail(email))
                     .pointerCursor()
             }
-            Text("no password. we'll send a link to confirm it's you.")
+            Text(L.t("no password. we'll send a link to confirm it's you."))
                 .font(SettingsLook.caption).foregroundStyle(.secondary)
             if case .failed(let message) = state {
                 Text(message).font(SettingsLook.caption).foregroundStyle(SettingsLook.danger).fixedSize(horizontal: false, vertical: true)
             }
             if let onUseOwnKey {
-                Button("use my own key instead", action: onUseOwnKey)
+                Button(L.t("use my own key instead"), action: onUseOwnKey)
                     .buttonStyle(.plain).font(SettingsLook.caption).foregroundStyle(SettingsLook.accent).pointerCursor()
             }
         }
@@ -125,13 +125,13 @@ struct EmailAccountFormContent: View {
 
     private func codeStep(_ address: String) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("you already have an account. we sent a 6-digit code to \(address).")
+            Text(L.f("you already have an account. we sent a 6-digit code to {0}.", address))
                 .font(SettingsLook.body(13)).foregroundStyle(.primary).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
-                TextField("123456", text: $code)
+                TextField(L.t("123456"), text: $code)
                     .textFieldStyle(.roundedBorder).textContentType(.oneTimeCode).frame(width: 120)
                     .onSubmit(onSubmitCode)
-                Button(isChecking ? "checking…" : "sign in", action: onSubmitCode)
+                Button(isChecking ? L.t("checking…") : L.t("sign in"), action: onSubmitCode)
                     .buttonStyle(.borderedProminent)
                     .tint(SettingsLook.accent)
                     .keyboardShortcut(.defaultAction)
@@ -142,10 +142,10 @@ struct EmailAccountFormContent: View {
                 Text(codeError).font(SettingsLook.caption).foregroundStyle(SettingsLook.danger).fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: 14) {
-                Button(isSending ? "sending…" : "send a new code", action: onSendNewCode)
+                Button(isSending ? L.t("sending…") : L.t("send a new code"), action: onSendNewCode)
                     .buttonStyle(.plain).font(SettingsLook.caption).foregroundStyle(SettingsLook.accent).pointerCursor()
                     .disabled(isSending || isChecking)
-                Button("use a different email", action: onDifferentEmail)
+                Button(L.t("use a different email"), action: onDifferentEmail)
                     .buttonStyle(.plain).font(SettingsLook.caption).foregroundStyle(SettingsLook.accent).pointerCursor()
             }
         }
@@ -167,10 +167,10 @@ struct GuestConfirmationCodeField: View {
         if auth.confirmByCodeSupported {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 8) {
-                    TextField("code from the email", text: $code)
+                    TextField(L.t("code from the email"), text: $code)
                         .textFieldStyle(.roundedBorder).textContentType(.oneTimeCode).frame(width: 150)
                         .onSubmit(confirm)
-                    Button(isChecking ? "checking…" : "confirm", action: confirm)
+                    Button(isChecking ? L.t("checking…") : L.t("confirm"), action: confirm)
                         .pointerCursor()
                         .disabled(isChecking || !EmailAccountForm.canSubmitCode(code))
                 }

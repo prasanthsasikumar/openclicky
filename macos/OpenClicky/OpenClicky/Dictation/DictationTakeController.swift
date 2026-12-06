@@ -56,32 +56,38 @@ enum DictationEngineResolver {
         case .sarvam:
             return sarvamUnavailableReason(sarvamKey: sarvamKey)
         case .openclicky, .assemblyai:
-            guard isConfigured else { return "needs an openclicky account or your openai key" }
-            if kind == .account { return "needs your own key" }
-            if choice == .assemblyai && !signedIn { return "needs an openclicky account: assemblyai runs on openclicky's key" }
+            guard isConfigured else { return L.t("needs an openclicky account or your openai key") }
+            if kind == .account { return needsOwnKeyReason }
+            if choice == .assemblyai && !signedIn { return L.t("needs an openclicky account: assemblyai runs on openclicky's key") }
             return nil
         }
     }
+
+    static var needsOwnKeyReason: String { L.t("needs your own key") }
 
     /// Parakeet's half of `unavailableReason`. Its provider reads the same function, so the provider
     /// and the resolver can never disagree about whether Parakeet can run.
     static func parakeetUnavailableReason(isInstalled: Bool, bareLanguageCode: String?) -> String? {
         if !ParakeetDictation.hears(bareLanguageCode: bareLanguageCode) { return parakeetLanguageNotHeardReason }
-        return isInstalled ? nil : "needs its \(ParakeetDictation.downloadSizeText) download"
+        return isInstalled ? nil : L.f("needs its {0} download", ParakeetDictation.downloadSizeText)
     }
 
     /// Installed but pinned to a language Parakeet does not hear: the island says this, not "download".
-    static let parakeetLanguageNotHeardReason = "parakeet doesn't hear this language; pick auto-detect or a european language"
+    static var parakeetLanguageNotHeardReason: String {
+        L.t("parakeet doesn't hear this language; pick auto-detect or a european language")
+    }
 
     /// Sarvam's half of `unavailableReason`; its provider reads the same function.
     static func sarvamUnavailableReason(sarvamKey: String?) -> String? {
         let trimmedSarvamKey = sarvamKey?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return trimmedSarvamKey.isEmpty ? "needs your sarvam key" : nil
+        return trimmedSarvamKey.isEmpty ? L.t("needs your sarvam key") : nil
     }
 
     /// The ways to get a model, for a Hey Clicky edit or a history question asked with none set up.
     /// Apple's model comes first because it is free and needs nothing but the Mac.
-    static let howToGetAModelSentence = "apple intelligence on this mac, one of your own keys (settings → account), or an openclicky account"
+    static var howToGetAModelSentence: String {
+        L.t("apple intelligence on this mac, one of your own keys (settings → account), or an openclicky account")
+    }
 
     /// The model that polishes takes and answers Hey Clicky: Apple's on-device model where the Mac
     /// has it, else Sarvam with a key, else the person's
@@ -246,11 +252,11 @@ final class DictationTakeController: ObservableObject {
     }
 
     /// What the orb says when a Hey Clicky edit is asked for with the clean-up switch off.
-    static let heyClickyNeedsCleanUpMessage = "hey clicky needs “clean up my words with ai” on (styles)"
+    static let heyClickyNeedsCleanUpMessage = L.t("hey clicky needs “clean up my words with ai” on (styles)")
 
     /// What the pointer says when a take starts with no text box focused.
-    static let noTextBoxPointerMessage = "you're not in a text box. click into one and your words will go there."
-    static let noTextBoxOrbHint = "click into a text box for your words"
+    static let noTextBoxPointerMessage = L.t("you're not in a text box. click into one and your words will go there.")
+    static let noTextBoxOrbHint = L.t("click into a text box for your words")
 
     /// Accessibility can read the focused element and it is not a text box (a list, a button, a
     /// page's text): the words would have nowhere to go. Unknown (no permission, an app that
@@ -279,18 +285,18 @@ final class DictationTakeController: ObservableObject {
         do {
             let rewritten = try await HeyClickyEditor.edit(selection: text, instruction: rewrite.instruction, context: context, polisher: polisher)
             orb.boxText = rewritten
-            orb.boxReason = "\(label) · paste or copy"
+            orb.boxReason = L.f("{0} · paste or copy", label)
             orb.isBoxOpen = true
             if let last = lastTake, !settings.incognito {
                 if let historyNote = writeToHistory("quick rewrite", takeID: last.id, { try $0.revise(takeID: last.id, newText: rewritten, editor: "quick-\(label)") }) {
-                    orb.boxReason = "\(label) · paste or copy · \(historyNote)"
+                    orb.boxReason = L.f("{0} · paste or copy · {1}", label, historyNote)
                 }
                 lastTake?.formattedText = rewritten
                 historyVersion += 1
             }
             AppLog.append("quick rewrite (\(label)): \(rewritten.count) chars")
         } catch {
-            orb.boxReason = "couldn't rewrite: \(error.localizedDescription)"
+            orb.boxReason = L.f("couldn't rewrite: {0}", error.localizedDescription)
         }
         scheduleBoxClose(after: 20)
     }
@@ -299,18 +305,18 @@ final class DictationTakeController: ObservableObject {
     func pasteFromBox() {
         guard let text = orb.boxText, !text.isEmpty else { return }
         guard host.frontAppBundleID() != Bundle.main.bundleIdentifier else {
-            orb.boxReason = "click into the app you want it in, then paste"
+            orb.boxReason = L.t("click into the app you want it in, then paste")
             return
         }
         switch host.paste(text) {
-        case .typed: orb.boxReason = "pasted"
-        case .leftOnPasteboard: orb.boxReason = "copied, press ⌘V"
+        case .typed: orb.boxReason = L.t("pasted")
+        case .leftOnPasteboard: orb.boxReason = L.t("copied, press ⌘V")
         }
         if let last = lastTake, last.pasteOutcome == .leftInOrb, !settings.incognito {
             var pasted = last
             pasted.pasteOutcome = .posted
             if let historyNote = writeToHistory("paste from the box", takeID: pasted.id, { try $0.insert(pasted) }) {
-                orb.boxReason = "\(orb.boxReason ?? "pasted") · \(historyNote)"
+                orb.boxReason = L.f("{0} · {1}", orb.boxReason, historyNote)
             }
             lastTake = pasted
             historyVersion += 1
@@ -424,7 +430,7 @@ final class DictationTakeController: ObservableObject {
                     markLiveTypingStopped(&session, reason: "too late for an edit", takeID: takeID)
                     session.editKeyJoinedAfterTyping = true
                     liveTyping = session
-                    orb.hint = "already typing, stopped here. let go, then start an edit"
+                    orb.hint = L.t("already typing, stopped here. let go, then start an edit")
                     break
                 }
                 takeMode = .edit
@@ -433,7 +439,7 @@ final class DictationTakeController: ObservableObject {
                 orb.phase = .editListening
                 // With the clean-up off the edit is refused when the key comes up; say so now.
                 orb.hint = DictationEngineResolver.wantsModelPolish(settings: settings)
-                    ? "say your edit, then let go" : Self.heyClickyNeedsCleanUpMessage
+                    ? L.t("say your edit, then let go") : Self.heyClickyNeedsCleanUpMessage
             case .idle, .finishing:
                 break
             }
@@ -458,7 +464,7 @@ final class DictationTakeController: ObservableObject {
                 } else if wasTap {
                     // A tap: keep listening until the next tap (or a double tap cancels).
                     takeIsToggle = true
-                    orb.hint = "say it, then tap \(settings.dictationKey.keycapLabel)"
+                    orb.hint = L.f("say it, then tap {0}", settings.dictationKey.keycapLabel)
                 } else {
                     stopTake()
                 }
@@ -492,7 +498,7 @@ final class DictationTakeController: ObservableObject {
         case .idle:
             beginTake(mode: .dictate)
             takeIsToggle = true
-            orb.hint = "say it, then tap the orb"
+            orb.hint = L.t("say it, then tap the orb")
         case .starting, .listening:
             stopTake()
         case .finishing:
@@ -546,7 +552,7 @@ final class DictationTakeController: ObservableObject {
         orb.liveTranscript = ""
         orb.isBoxOpen = settings.orbRestsExpanded && orb.boxText != nil
         orb.phase = mode == .edit ? .editListening : .listening
-        orb.hint = mode == .edit ? "say your edit, then let go" : "tap / release to transcribe"
+        orb.hint = mode == .edit ? L.t("say your edit, then let go") : L.t("tap / release to transcribe")
         // An edit works on the selection or the last take, and the tour's practice is never
         // pasted: only a dictation needs somewhere to put its words.
         if mode == .dictate, !holdsTakesOnTheIsland,
@@ -586,7 +592,7 @@ final class DictationTakeController: ObservableObject {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
                     guard let self, self.takeID == thisTakeID, self.isTakeInProgress, !self.takeReceivedFinalTranscript,
                           !self.dictationManager.isDictationInProgress else { return }
-                    self.failTake("couldn't open the microphone", takeID: thisTakeID)
+                    self.failTake(L.t("couldn't open the microphone"), takeID: thisTakeID)
                 }
                 return
             }
@@ -605,7 +611,7 @@ final class DictationTakeController: ObservableObject {
         let heldFor = Date().timeIntervalSince(takeStartedAt)
         AppLog.append("take \(thisTakeID.uuidString.prefix(8)) stopped after \(String(format: "%.1f", heldFor)) s")
         earcons.play(.stop)
-        orb.phase = .working(takeMode == .edit ? "finishing your edit" : "moving your words")
+        orb.phase = .working(takeMode == .edit ? L.t("finishing your edit") : L.t("moving your words"))
         orb.hint = nil
         if state == .starting, let pendingStartTask {
             // Released before the microphone opened: nothing was said.
@@ -613,7 +619,7 @@ final class DictationTakeController: ObservableObject {
             self.pendingStartTask = nil
             dictationManager.cancelCurrentDictation(preserveDraftText: false)
             state = .finishing
-            failTake("didn't catch that", takeID: thisTakeID)
+            failTake(L.t("didn't catch that"), takeID: thisTakeID)
             return
         }
         state = .finishing
@@ -638,11 +644,17 @@ final class DictationTakeController: ObservableObject {
         if let liveTyping, liveTyping.hasTyped {
             logLiveTypedTotal(liveTyping, takeID: thisTakeID)
             if let historyNote = recordInterruptedLiveTypedTake(liveTyping, takeID: thisTakeID, status: .cancelled, reason: reason) {
-                orb.phase = .failed("\(reason) · \(historyNote)")
+                orb.phase = .failed(L.f("{0} · {1}", reason, historyNote))
             }
         }
         endTake()
         scheduleIdle(after: 1.4)
+    }
+
+    /// A take that heard nothing is not kept in history (the sentence is the orb's, in the
+    /// screen language).
+    private static func isNothingHeard(_ message: String) -> Bool {
+        message.hasPrefix(L.t("didn't catch that")) || message.hasPrefix("didn't catch")
     }
 
     private func failTake(_ message: String, takeID failedTakeID: UUID) {
@@ -662,17 +674,17 @@ final class DictationTakeController: ObservableObject {
             let heardButUntyped = heardButUntypedText(liveTyping)
             if !heardButUntyped.isEmpty {
                 host.copyToPasteboard(heardButUntyped)
-                failureLine = "\(message). the rest is copied, press ⌘V"
+                failureLine = L.f("{0}. the rest is copied, press ⌘V", message)
             }
             if let historyNote { failureLine += " · \(historyNote)" }
             orb.phase = .failed(failureLine)
-        } else if !settings.incognito, !message.hasPrefix("didn't catch") {
+        } else if !settings.incognito, !Self.isNothingHeard(message) {
             let record = makeRecord(
                 takeID: failedTakeID, createdAt: takeStartedAt, mode: takeMode == .edit ? .edit : .dictate, status: .failed,
                 rawText: orb.liveTranscript, formattedText: "", appBundleID: fieldAtPress.appBundleID, appName: fieldAtPress.appName,
                 durationSeconds: Date().timeIntervalSince(takeStartedAt), failureReason: message)
             if let historyNote = writeToHistory("failed take", takeID: failedTakeID, { try $0.insert(record) }) {
-                orb.phase = .failed("\(message) · \(historyNote)")
+                orb.phase = .failed(L.f("{0} · {1}", message, historyNote))
             }
             historyVersion += 1
             // The words are still in the audio: keep it so the take can be heard again once the key,
@@ -683,7 +695,7 @@ final class DictationTakeController: ObservableObject {
                 do {
                     try audioStore.retain(takeID: failedTakeID, pcm16: pcm)
                     retryableTakeID = failedTakeID
-                    orb.phase = .failed("\(message) · take saved, retry from history")
+                    orb.phase = .failed(L.f("{0} · take saved, retry from history", message))
                 } catch {
                     AppLog.append("take \(failedTakeID.uuidString.prefix(8)) audio not retained: \(error.localizedDescription)")
                 }
@@ -697,7 +709,7 @@ final class DictationTakeController: ObservableObject {
     /// and when no other microphone is connected to stand in, that is the reason, not a fault.
     private var silentMicrophoneHint: String {
         MicrophoneDevices.builtInMicrophoneIsOffBehindTheLid(preferredUID: dictationManager.preferredMicrophoneUID)
-            ? "the Mac's microphone is off while the lid is closed" : "check the microphone"
+            ? L.t("the Mac's microphone is off while the lid is closed") : L.t("check the microphone")
     }
 
     /// The engine gave back no words. When the microphone never heard a voice either, the
@@ -707,9 +719,9 @@ final class DictationTakeController: ObservableObject {
         let loudestLevelDescription = loudestLevelThisTake.map { String(format: "%.3f", Double($0)) } ?? "none"
         AppLog.append("take \(failedTakeID.uuidString.prefix(8)) no words (loudest \(loudestLevelDescription), \(levelSamplesThisTake) levels)")
         if let loudestLevelThisTake, levelSamplesThisTake >= 10, loudestLevelThisTake < Self.silentTakeLevel {
-            failTake("didn't catch that. \(silentMicrophoneHint)", takeID: failedTakeID)
+            failTake(L.f("didn't catch that. {0}", silentMicrophoneHint), takeID: failedTakeID)
         } else {
-            failTake("didn't catch that", takeID: failedTakeID)
+            failTake(L.t("didn't catch that"), takeID: failedTakeID)
         }
     }
 
@@ -747,7 +759,7 @@ final class DictationTakeController: ObservableObject {
         // silence, not what was said: nothing is pasted.
         if let loudestLevelThisTake, levelSamplesThisTake >= 10, loudestLevelThisTake < Self.silentTakeLevel, liveTypingAtFinish?.hasTyped != true {
             AppLog.append("take \(thisTakeID.uuidString.prefix(8)) heard only silence (loudest \(String(format: "%.3f", Double(loudestLevelThisTake)))); dropped \(raw.count) characters")
-            failTake("didn't catch that. \(silentMicrophoneHint)", takeID: thisTakeID)
+            failTake(L.f("didn't catch that. {0}", silentMicrophoneHint), takeID: thisTakeID)
             return
         }
         let duration = Date().timeIntervalSince(takeStartedAt)
@@ -801,14 +813,14 @@ final class DictationTakeController: ObservableObject {
         orb.boxText = outputText
         orb.liveTranscript = ""
         let showBox = (pasteOutcome == .posted && settings.orbOpensBoxWhenPasteUnverified) || settings.orbRestsExpanded
-        orb.boxReason = pasteOutcome == .verified || pasteOutcome == .posted ? "your last take" : pasteMessage
+        orb.boxReason = pasteOutcome == .verified || pasteOutcome == .posted ? L.t("your last take") : pasteMessage
         orb.quickRewrites = quickRewriteLabels(polisher: polisher)
         orb.isBoxOpen = showBox
         scheduleBoxClose()
         earcons.play(pasteOutcome == .verified || pasteOutcome == .posted ? .complete : .notify)
         earcons.tap()
-        if formattingDegraded, pasteOutcome == .verified || pasteOutcome == .posted { pasteMessage = "moved to text box · cleaned up locally" }
-        if let historyNote { pasteMessage += " · \(historyNote)" }
+        if formattingDegraded, pasteOutcome == .verified || pasteOutcome == .posted { pasteMessage = L.t("moved to text box · cleaned up locally") }
+        if let historyNote { pasteMessage += L.f(" · {0}", historyNote) }
         orb.phase = .done(pasteMessage)
         AppLog.append("take \(thisTakeID.uuidString.prefix(8)) done: \(outputText.count) chars, paste=\(pasteOutcome.rawValue), engine=\(settings.engine.rawValue), degraded=\(formattingDegraded)")
         endTake()
@@ -820,7 +832,7 @@ final class DictationTakeController: ObservableObject {
     /// with the reason on the orb.
     private func applyHeyClickyEdit(instruction: String, field: FocusedFieldSnapshot, context: TakeFormattingContext,
                                     polisher: (any TakePolisher)?, takeID thisTakeID: UUID) async -> String? {
-        orb.phase = .working("finishing your edit")
+        orb.phase = .working(L.t("finishing your edit"))
         // The selection would go to a model: only with "clean up my words with ai" on, the
         // switch the privacy page names as what keeps words on this mac.
         guard DictationEngineResolver.wantsModelPolish(settings: settings) else {
@@ -828,19 +840,19 @@ final class DictationTakeController: ObservableObject {
             return nil
         }
         guard let polisher else {
-            failTake("hey clicky needs a model: \(DictationEngineResolver.howToGetAModelSentence)", takeID: thisTakeID)
+            failTake(L.f("hey clicky needs a model: {0}", DictationEngineResolver.howToGetAModelSentence), takeID: thisTakeID)
             return nil
         }
         let selection = field.selectedText ?? lastTake?.displayText ?? ""
         guard !selection.isEmpty else {
-            failTake("select some text first, or dictate something to edit", takeID: thisTakeID)
+            failTake(L.t("select some text first, or dictate something to edit"), takeID: thisTakeID)
             return nil
         }
         do {
             return try await HeyClickyEditor.edit(selection: selection, instruction: instruction, context: context, polisher: polisher)
         } catch {
             if isCurrent(thisTakeID) {
-                failTake("couldn't finish your edit: \(error.localizedDescription)", takeID: thisTakeID)
+                failTake(L.f("couldn't finish your edit: {0}", error.localizedDescription), takeID: thisTakeID)
             }
             return nil
         }
@@ -852,11 +864,11 @@ final class DictationTakeController: ObservableObject {
     /// caller puts them there) or, for the tour's practice and a password field, only in the orb.
     /// The one exception: a take that began outside any text box goes to the text box focused now.
     private func deliverWhereTheTakeBegan(_ outputText: String, field fieldAtPress: FocusedFieldSnapshot) async -> (outcome: TakeRecord.PasteOutcome, message: String) {
-        let pastedMessage = "moved to text box"
+        let pastedMessage = L.t("moved to text box")
         if holdsTakesOnTheIsland {
             // The tour's practice take: shown on the island, never typed into the app in front
             // (a new user's first words went into their terminal).
-            return (.leftInOrb, "practice take, kept here")
+            return (.leftInOrb, L.t("practice take, kept here"))
         }
         // The take began outside any text box and the pointer asked for one: a text box focused
         // now is the one the person clicked into for these words, so they go there. Nothing at
@@ -886,26 +898,26 @@ final class DictationTakeController: ObservableObject {
         if field.isSecure || host.isSecureInputOn() {
             // Not copied either: a password should not sit on the clipboard (it can sync to other
             // devices). It stays in history only.
-            return (.leftInOrb, "not pasting into a password field")
+            return (.leftInOrb, L.t("not pasting into a password field"))
         }
         if let appAtPress = field.appBundleID, let appInFrontNow = host.frontAppBundleID(), appAtPress != appInFrontNow {
-            return (.leftOnPasteboard, "the app changed. copied, press ⌘V")
+            return (.leftOnPasteboard, L.t("the app changed. copied, press ⌘V"))
         }
         if !followsTheTextBoxClickedDuringTheTake, focusMovedSincePress() {
-            return (.leftOnPasteboard, "the focus moved. copied, press ⌘V")
+            return (.leftOnPasteboard, L.t("the focus moved. copied, press ⌘V"))
         }
         // Editable, or unknown (no permission / the app exposes nothing): try the paste.
         guard field.isEditable || !host.isAccessibilityTrusted() || field.role == nil else {
-            return (.leftOnPasteboard, "no text box. copied, press ⌘V")
+            return (.leftOnPasteboard, L.t("no text box. copied, press ⌘V"))
         }
         switch host.paste(outputText) {
         case .leftOnPasteboard:
-            return (.leftOnPasteboard, "copied, press ⌘V (allow accessibility to paste for you)")
+            return (.leftOnPasteboard, L.t("copied, press ⌘V (allow accessibility to paste for you)"))
         case .typed:
             switch await host.verifyPaste(outputText, field) {
             case .verified: return (.verified, pastedMessage)
             case .posted: return (.posted, pastedMessage)
-            case .noTarget: return (.leftOnPasteboard, "couldn't see it land. copied, press ⌘V")
+            case .noTarget: return (.leftOnPasteboard, L.t("couldn't see it land. copied, press ⌘V"))
             case .leftOnPasteboard: return (.leftOnPasteboard, pastedMessage)
             }
         }
@@ -1039,10 +1051,10 @@ final class DictationTakeController: ObservableObject {
     /// and pid — NSWorkspace's frontmost app lags right after ⌘-Tab), still a text field, with
     /// secure input off.
     private func liveTypingStopReason(_ session: LiveTypingSession) -> String? {
-        guard let focusedNow = host.readFocusedTextTarget() else { return "the text field lost focus" }
-        if focusedNow.processID != session.focusedTargetAtPress.processID { return "the app changed" }
-        if !focusedNow.isSameElement(as: session.focusedTargetAtPress) || !focusedNow.acceptsLiveTyping { return "the focus moved" }
-        if host.isSecureInputOn() { return "secure input came on" }
+        guard let focusedNow = host.readFocusedTextTarget() else { return L.t("the text field lost focus") }
+        if focusedNow.processID != session.focusedTargetAtPress.processID { return L.t("the app changed") }
+        if !focusedNow.isSameElement(as: session.focusedTargetAtPress) || !focusedNow.acceptsLiveTyping { return L.t("the focus moved") }
+        if host.isSecureInputOn() { return L.t("secure input came on") }
         return nil
     }
 
@@ -1118,7 +1130,7 @@ final class DictationTakeController: ObservableObject {
         }
 
         var pasteOutcome = TakeRecord.PasteOutcome.posted
-        var message = "typed as you spoke"
+        var message = L.t("typed as you spoke")
         var untypedText = ""
         if let reason = session.stoppedReason {
             // Typing stopped before the end: the rest waits on the pasteboard for the person's ⌘V.
@@ -1128,7 +1140,7 @@ final class DictationTakeController: ObservableObject {
             if !untypedForPasteboard.isEmpty {
                 host.copyToPasteboard(untypedForPasteboard)
                 pasteOutcome = .leftOnPasteboard
-                message = "\(reason). the rest is copied, press ⌘V"
+                message = L.f("{0}. the rest is copied, press ⌘V", reason)
             }
         }
         logLiveTypedTotal(session, takeID: thisTakeID)
@@ -1142,7 +1154,7 @@ final class DictationTakeController: ObservableObject {
         lastTake = record
         if !settings.incognito {
             if let historyNote = writeToHistory("live-typed take", takeID: thisTakeID, { try $0.insert(record) }) {
-                message += " · \(historyNote)"
+                message += L.f(" · {0}", historyNote)
             }
             historyVersion += 1
         }
@@ -1151,7 +1163,7 @@ final class DictationTakeController: ObservableObject {
         let untypedForBox = untypedText.trimmingCharacters(in: .whitespacesAndNewlines)
         orb.boxText = untypedForBox.isEmpty ? session.typedText : untypedForBox
         orb.liveTranscript = ""
-        orb.boxReason = pasteOutcome == .posted ? "your last take" : message
+        orb.boxReason = pasteOutcome == .posted ? L.t("your last take") : message
         orb.quickRewrites = quickRewriteLabels(polisher: polisherForThisTake)
         // The rest is on the clipboard and the orb says so; the box opens only when asked for.
         orb.isBoxOpen = settings.orbRestsExpanded
@@ -1192,7 +1204,7 @@ final class DictationTakeController: ObservableObject {
             AppLog.append("take \(writtenTakeID.uuidString.prefix(8)) not saved to history (\(whatIsWritten)): \(error.localizedDescription)")
             guard !hasShownHistoryWriteFailure else { return nil }
             hasShownHistoryWriteFailure = true
-            return "not saved to history"
+            return L.t("not saved to history")
         }
     }
 
@@ -1218,7 +1230,7 @@ final class DictationTakeController: ObservableObject {
     }
 
     /// The hint pill under a resting orb ("tooltips" in Settings → the orb).
-    var idleHint: String { "tap / hold \(settings.dictationKey.keycapLabel) to talk" }
+    var idleHint: String { L.f("tap / hold {0} to talk", settings.dictationKey.keycapLabel) }
 
     /// "inactivity timeout": a take with that long of silence ends on its own.
     private func startInactivityTimer() {
@@ -1249,11 +1261,11 @@ final class DictationTakeController: ObservableObject {
     /// Asks the configured model a question over the takes that match it (history → "press enter to ask").
     func askHistory(_ question: String) async -> String {
         guard let polisher = host.makePolisher() else {
-            return "asking needs a model: \(DictationEngineResolver.howToGetAModelSentence)."
+            return L.f("asking needs a model: {0}.", DictationEngineResolver.howToGetAModelSentence)
         }
         var candidates = historyMatches(for: question)
         if candidates.isEmpty { candidates = (try? takeStore?.recent(limit: 60)) ?? [] }
-        guard !candidates.isEmpty else { return "nothing in history to ask about yet." }
+        guard !candidates.isEmpty else { return L.t("nothing in history to ask about yet.") }
         let formatter = DateFormatter()
         formatter.dateFormat = "EEE d MMM, h:mm a"
         let context = candidates.prefix(60).map { take in
@@ -1263,7 +1275,7 @@ final class DictationTakeController: ObservableObject {
         do {
             return try await polisher.polish(system: system, user: "Question: \(question)\n\nTakes:\n\(context)")
         } catch {
-            return "couldn't ask right now: \(error.localizedDescription)"
+            return L.f("couldn't ask right now: {0}", error.localizedDescription)
         }
     }
 
@@ -1281,14 +1293,14 @@ final class DictationTakeController: ObservableObject {
             return
         }
         isRetrying = true
-        orb.phase = .working("retrying your recording")
+        orb.phase = .working(L.t("retrying your recording"))
         defer { isRetrying = false }
         let provider = DictationEngineResolver.makeProvider(for: settings.engine, settings: settings)
         let original = try? takeStore?.fetch(id: takeID)
         do {
             let raw = try await TakeAudioStore.transcribe(fileURL: audioStore.url(for: takeID), provider: provider, keyterms: spaceStore.space.dictionary.map(\.written))
             guard !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                orb.phase = .failed("didn't catch that")
+                orb.phase = .failed(L.t("didn't catch that"))
                 scheduleIdle(after: 2.5)
                 return
             }
@@ -1305,15 +1317,15 @@ final class DictationTakeController: ObservableObject {
             audioStore.discard(takeID: takeID)
             if retryableTakeID == takeID { retryableTakeID = nil }
             orb.boxText = formatted.text
-            orb.boxReason = "retried · copy from here"
+            orb.boxReason = L.t("retried · copy from here")
             orb.isBoxOpen = true
             scheduleBoxClose()
             earcons.play(.complete)
-            orb.phase = .done("retried · copy from the box" + (historyNote.map { " · \($0)" } ?? ""))
+            orb.phase = .done(L.f("retried · copy from the box") + (historyNote.map { L.f(" · {0}", $0) } ?? ""))
             AppLog.append("take \(takeID.uuidString.prefix(8)) retried: \(formatted.text.count) chars")
             scheduleIdle(after: 2.5)
         } catch {
-            orb.phase = .failed("couldn't retry: \(error.localizedDescription)")
+            orb.phase = .failed(L.f("couldn't retry: {0}", error.localizedDescription))
             AppLog.append("take \(takeID.uuidString.prefix(8)) retry failed: \(error.localizedDescription)")
             scheduleIdle(after: 3)
         }

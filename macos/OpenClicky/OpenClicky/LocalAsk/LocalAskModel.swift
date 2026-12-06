@@ -27,7 +27,7 @@ enum LocalAskModelAvailability {
     /// ("apple intelligence is off", "needs macos 26", …), which Settings shows.
     static func unavailableReason() -> String? {
         if AppleModelTakePolisherAvailability.isAvailable(languageCode: "en") { return nil }
-        return AppleModelTakePolisherAvailability.unavailableReason() ?? "apple's model is unavailable"
+        return AppleModelTakePolisherAvailability.unavailableReason() ?? L.t("apple's model is unavailable")
     }
 
     /// Apple's model on macOS 26 when it is available; nil on every other Mac.
