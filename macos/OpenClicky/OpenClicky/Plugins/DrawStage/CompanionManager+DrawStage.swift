@@ -413,7 +413,7 @@ extension CompanionManager {
         case .playing:
             if session.hasSpokenAnything {
                 session.stopPlaying(reason: "esc")
-                showAskCaption("stopped", holdSeconds: 1.5)
+                showAskCaption(L.t("stopped"), holdSeconds: 1.5)
             } else {
                 session.stopPlaying(reason: "esc before anything was drawn")
                 _ = stopAskLane(from: "esc")

@@ -56,21 +56,26 @@ enum DrawStageMessages {
     /// sound for this drawing (the page is silent without it); `reduceMotion` makes marks appear in
     /// place with no pen travelling. Both are sent only when true, so a page that has never heard of
     /// them gets the message it always got, and without `reduceMotion` the page follows the system's
-    /// own Reduce Motion setting.
-    static func beginStream(canvasWidth: Int, canvasHeight: Int, pace: DrawStagePace, sound: Bool = false, reduceMotion: Bool = false) -> String {
+    /// own Reduce Motion setting. `lang` is the screen language whose words the page's own chrome
+    /// (its quiz panel, its buttons) should use; nil leaves the message as it always was, so the
+    /// Windows twin and every older page keep reading English.
+    static func beginStream(canvasWidth: Int, canvasHeight: Int, pace: DrawStagePace, sound: Bool = false, reduceMotion: Bool = false, lang: String? = nil) -> String {
         json(withOptions(["type": "beginStream", "w": max(1, canvasWidth), "h": max(1, canvasHeight), "pace": pace.rawValue],
-                         sound: sound, reduceMotion: reduceMotion))
+                         sound: sound, reduceMotion: reduceMotion, lang: lang))
     }
 
     /// A follow-up's program, run after the one on the stage: the drawing and the program's names stay.
-    static func continueStream(pace: DrawStagePace, sound: Bool = false, reduceMotion: Bool = false) -> String {
-        json(withOptions(["type": "continueStream", "pace": pace.rawValue], sound: sound, reduceMotion: reduceMotion))
+    static func continueStream(pace: DrawStagePace, sound: Bool = false, reduceMotion: Bool = false, lang: String? = nil) -> String {
+        json(withOptions(["type": "continueStream", "pace": pace.rawValue], sound: sound, reduceMotion: reduceMotion, lang: lang))
     }
 
-    private static func withOptions(_ message: [String: Any], sound: Bool, reduceMotion: Bool) -> [String: Any] {
+    private static func withOptions(_ message: [String: Any], sound: Bool, reduceMotion: Bool, lang: String?) -> [String: Any] {
         var message = message
         if sound { message["sound"] = true }
         if reduceMotion { message["reduceMotion"] = true }
+        // English is the page's own default, so it is never sent: an English screen's message stays exactly
+        // what the Windows twin and every older page have always read.
+        if let lang, !lang.isEmpty, lang != "en" { message["lang"] = lang }
         return message
     }
 

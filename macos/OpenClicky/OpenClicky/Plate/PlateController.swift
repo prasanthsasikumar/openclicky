@@ -94,7 +94,7 @@ final class PlateController {
             openDeck()
             return
         }
-        setIslandCard(.note("Looking at what I could take on…", isWorking: true))
+        setIslandCard(.note(L.t("Looking at what I could take on…"), isWorking: true))
         Task {
             let failure = await writeToday(now: Date(), announces: false)
             if let failure {
@@ -107,10 +107,10 @@ final class PlateController {
 
     static func sentence(for failure: PlateWriter.Failure) -> String {
         switch failure {
-        case .nothingToGoOn: return "Nothing to go on yet. Ask me again after a day's work."
-        case .noAgent: return "This needs your own key or plan, so I can do the jobs too."
-        case .noReply: return "I couldn't come up with offers just now."
-        case .nothingOffered: return "Nothing worth offering today."
+        case .nothingToGoOn: return L.t("Nothing to go on yet. Ask me again after a day's work.")
+        case .noAgent: return L.t("This needs your own key or plan, so I can do the jobs too.")
+        case .noReply: return L.t("I couldn't come up with offers just now.")
+        case .nothingOffered: return L.t("Nothing worth offering today.")
         }
     }
 
@@ -220,7 +220,7 @@ final class PlateController {
     }
 
     private func thank(_ rating: PlateRating) {
-        showNote(nil, thanks: rating == .liked ? "Good. More in that spirit tomorrow." : "Noted. Tomorrow's will be closer.")
+        showNote(nil, thanks: rating == .liked ? L.t("Good. More in that spirit tomorrow.") : L.t("Noted. Tomorrow's will be closer."))
     }
 
     private func showNote(_ text: String?, thanks: String? = nil) {

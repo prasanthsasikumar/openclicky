@@ -45,9 +45,9 @@ struct WeatherTile: View {
 
     private var accessibilityHint: String {
         switch store.state {
-        case .ready: return "Switches between Celsius and Fahrenheit"
-        case .needsLocationPermission: return "Asks to use your location"
-        case .failed: return "Tries again"
+        case .ready: return L.t("Switches between Celsius and Fahrenheit")
+        case .needsLocationPermission: return L.t("Asks to use your location")
+        case .failed: return L.t("Tries again")
         case .loading, .needsPlace: return ""
         }
     }
@@ -67,11 +67,11 @@ struct WeatherTile: View {
         case .ready(let report, let cityName, let isAutomaticLocation):
             readyContent(report: report, cityName: cityName, isAutomaticLocation: isAutomaticLocation)
         case .loading:
-            placeholder("Loading weather…")
+            placeholder(L.t("Loading weather…"))
         case .needsLocationPermission(let canAsk):
-            placeholder(canAsk ? "Click to use your location" : "Location is off in System Settings")
+            placeholder(canAsk ? L.t("Click to use your location") : L.t("Location is off in System Settings"))
         case .needsPlace:
-            placeholder("Add a place in Settings")
+            placeholder(L.t("Add a place in Settings"))
         case .failed(let message):
             placeholder(message)
         }
@@ -125,7 +125,7 @@ struct WeatherTile: View {
     /// "H:73° L:52°", or nil when the daily series came back empty.
     private func highLowText(report: WeatherReport) -> String? {
         guard let highCelsius = report.highCelsius, let lowCelsius = report.lowCelsius else { return nil }
-        return "H:\(store.unit.wholeDegrees(celsius: highCelsius))° L:\(store.unit.wholeDegrees(celsius: lowCelsius))°"
+        return L.f("H:{0}° L:{1}°", store.unit.wholeDegrees(celsius: highCelsius), store.unit.wholeDegrees(celsius: lowCelsius))
     }
 
     private func placeholder(_ line: String) -> some View {

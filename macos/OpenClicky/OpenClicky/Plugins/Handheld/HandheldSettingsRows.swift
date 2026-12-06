@@ -23,19 +23,19 @@ extension SettingsCatalog {
 
 @MainActor
 enum HandheldSettings {
-    static let switchTitle = "Handheld devices"
-    static let switchDetail = "Use a supported push-to-talk handheld with OpenClicky."
-    static let mouseNote = "The wheel and touch pad work as a mouse."
-    static let makerAppNote = "The WhisPrompt app is also running, so each press will do two things."
+    static let switchTitle = L.t("Handheld devices")
+    static let switchDetail = L.t("Use a supported push-to-talk handheld with OpenClicky.")
+    static let mouseNote = L.t("The wheel and touch pad work as a mouse.")
+    static let makerAppNote = L.t("The WhisPrompt app is also running, so each press will do two things.")
 
     /// The word a gesture goes by on the page.
     static func label(for gesture: HandheldGesture) -> String {
         switch gesture {
-        case .single: return "press"
-        case .double: return "twice"
-        case .longStart: return "hold"
-        case .down: return "down"
-        case .longEnd: return "release"
+        case .single: return L.t("press")
+        case .double: return L.t("twice")
+        case .longStart: return L.t("hold")
+        case .down: return L.t("down")
+        case .longEnd: return L.t("release")
         }
     }
 
@@ -48,18 +48,18 @@ enum HandheldSettings {
             SettingsItem(
                 id: "handheld.enabled",
                 title: switchTitle, detail: switchDetail,
-                keywords: ["handheld", "device", "button", "hardware", "whisprompt", "push to talk", "plugin"],
+                keywords: ["handheld", "device", "button", "hardware", "whisprompt", "push to talk", "plugin", "掌上设备", "硬件", "按键", "外设"],
                 view: AnyView(HandheldSwitchRow(plugin: plugin))),
             SettingsItem(
                 id: "island.openHandheld",
-                title: "Handheld", detail: DictationSettingsPage.handheld.subtitle,
-                keywords: ["handheld", "device", "button", "bindings", "keys"],
+                title: L.t("Handheld"), detail: DictationSettingsPage.handheld.subtitle,
+                keywords: ["handheld", "device", "button", "bindings", "keys", "掌上设备", "设备", "按键", "绑定"],
                 isRelevant: { plugin.isEnabled },
-                view: AnyView(SettingsNavigationRow(title: "Handheld", detail: DictationSettingsPage.handheld.subtitle, destination: .settings(.handheld)))),
+                view: AnyView(SettingsNavigationRow(title: L.t("Handheld"), detail: DictationSettingsPage.handheld.subtitle, destination: .settings(.handheld)))),
             SettingsItem(
                 id: "handheld.status",
-                title: "Handheld", detail: "Which handheld is connected.",
-                keywords: ["handheld", "connected", "reset"],
+                title: L.t("Handheld"), detail: L.t("Which handheld is connected."),
+                keywords: ["handheld", "connected", "reset", "掌上设备", "已连接", "重置"],
                 isRelevant: { plugin.isEnabled },
                 view: AnyView(HandheldStatusRow(plugin: plugin))),
             SettingsItem(
@@ -74,15 +74,15 @@ enum HandheldSettings {
         for device in HandheldDeviceCatalog.all {
             items.append(SettingsItem(
                 id: "handheld.device",
-                title: device.displayName, detail: "Click a button on the device to choose what it does.",
-                keywords: ["handheld", "device", "3d", "model", "picture"],
+                title: device.displayName, detail: L.t("Click a button on the device to choose what it does."),
+                keywords: ["handheld", "device", "3d", "model", "picture", "掌上设备", "三维", "模型", "图片"],
                 isRelevant: { plugin.isEnabled && plugin.deviceShown?.id == device.id && deviceModelIsAvailable(device) },
                 view: AnyView(HandheldDeviceRow(plugin: plugin, device: device))))
             if let modelDownload = device.modelDownload {
                 items.append(SettingsItem(
                     id: "handheld.modelOffer",
                     title: HandheldModelOfferRow.title, detail: HandheldModelOfferRow.detail,
-                    keywords: ["handheld", "3d", "model", "picture", "download"],
+                    keywords: ["handheld", "3d", "model", "picture", "download", "掌上设备", "三维", "模型", "下载"],
                     isRelevant: { plugin.isEnabled && plugin.deviceShown?.id == device.id && !deviceModelIsAvailable(device) },
                     view: AnyView(HandheldModelOfferRow(plugin: plugin, device: device, modelDownload: modelDownload))))
             }
@@ -92,7 +92,7 @@ enum HandheldSettings {
                     items.append(SettingsItem(
                         id: "handheld.binding.\(device.id).\(control.id).\(gesture.rawValue)",
                         title: rowTitle, detail: "",
-                        keywords: ["handheld", "button", "binding", control.name.lowercased()],
+                        keywords: ["handheld", "button", "binding", control.name.lowercased(), "掌上设备", "按键", "绑定"],
                         isRelevant: {
                             guard plugin.isEnabled, plugin.deviceShown?.id == device.id else { return false }
                             return !deviceModelIsAvailable(device) || plugin.selectedControlID == control.id
@@ -105,7 +105,7 @@ enum HandheldSettings {
         items.append(SettingsItem(
             id: "handheld.microphone",
             title: HandheldMicrophone.rowTitle, detail: HandheldMicrophone.rowDetail,
-            keywords: ["handheld", "microphone", "mic", "input"],
+            keywords: ["handheld", "microphone", "mic", "input", "掌上设备", "麦克风", "输入"],
             isRelevant: { plugin.isEnabled && plugin.deviceShown?.microphoneName != nil },
             view: AnyView(HandheldMicrophoneRow(plugin: plugin))))
         items.append(SettingsItem(
@@ -121,8 +121,8 @@ enum HandheldSettings {
 
 /// Shown until the device's 3D model is on this Mac: one button that downloads it.
 struct HandheldModelOfferRow: View {
-    static let title = "See the device in 3D"
-    static let detail = "Click its buttons on a picture instead of a list. Downloaded once from OpenClicky’s page on GitHub."
+    static let title = L.t("See the device in 3D")
+    static let detail = L.t("Click its buttons on a picture instead of a list. Downloaded once from OpenClicky’s page on GitHub.")
 
     @ObservedObject var plugin: HandheldPlugin
     let device: HandheldDevice
@@ -134,7 +134,7 @@ struct HandheldModelOfferRow: View {
             if installer.state(forDeviceID: device.id).isBusy {
                 ProgressView().controlSize(.small)
             } else {
-                Button("Download (\(modelDownload.sizeText))") {
+                Button(L.f("Download ({0})", modelDownload.sizeText)) {
                     Task {
                         await installer.install(modelDownload, deviceID: device.id, to: HandheldDeviceModelFile.url(for: device)) {
                             // The page is drawn again, now with the picture in place of the list.
@@ -149,8 +149,8 @@ struct HandheldModelOfferRow: View {
 
     private var detailNow: String {
         switch installer.state(forDeviceID: device.id) {
-        case .downloading, .unpacking: return "Downloading…"
-        case .failed(let reason): return "It could not be downloaded: \(reason). Try again."
+        case .downloading, .unpacking: return L.t("Downloading…")
+        case .failed(let reason): return L.f("It could not be downloaded: {0}. Try again.", reason)
         default: return Self.detail
         }
     }
@@ -188,23 +188,23 @@ struct HandheldStatusRow: View {
     @ObservedObject var plugin: HandheldPlugin
 
     private var title: String {
-        plugin.deviceShown?.displayName ?? "No supported handheld is connected"
+        plugin.deviceShown?.displayName ?? L.t("No supported handheld is connected")
     }
 
     private var detail: String {
-        if plugin.connectedDevice != nil { return "Connected." }
+        if plugin.connectedDevice != nil { return L.t("Connected.") }
         let supportedNames = HandheldDeviceCatalog.all.map(\.displayName).joined(separator: ", ")
-        if plugin.deviceShown != nil { return "Not connected. Its buttons can still be set up." }
-        return "Plug one in to set up its buttons. Supported: \(supportedNames)."
+        if plugin.deviceShown != nil { return L.t("Not connected. Its buttons can still be set up.") }
+        return L.f("Plug one in to set up its buttons. Supported: {0}.", supportedNames)
     }
 
     var body: some View {
         SettingsRow(title: title, detail: detail) {
             if plugin.deviceShown != nil {
-                Button("Reset all") { plugin.resetBindings() }
+                Button(L.t("Reset all")) { plugin.resetBindings() }
                     .controlSize(.small)
                     .pointerCursor()
-                    .help("Put every button back to what it did at first")
+                    .help(L.t("Put every button back to what it did at first"))
             }
         }
     }
@@ -255,7 +255,7 @@ struct HandheldBindingRow: View {
                 if case .keyCombination(let combination) = boundAction {
                     Text(combination.displayText).tag(Self.currentCombinationTag)
                 }
-                Text("A key or shortcut…").tag(Self.recordTag)
+                Text(L.t("A key or shortcut…")).tag(Self.recordTag)
             }
             .labelsHidden().fixedSize()
             .pointerCursor()
@@ -285,8 +285,8 @@ struct HandheldKeyRecorder: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            Text("Press the key or shortcut").font(SettingsLook.rowTitle)
-            Text("Esc to cancel").font(SettingsLook.caption).foregroundStyle(.secondary)
+            Text(L.t("Press the key or shortcut")).font(SettingsLook.rowTitle)
+            Text(L.t("Esc to cancel")).font(SettingsLook.caption).foregroundStyle(.secondary)
         }
         .padding(16)
         .onAppear {

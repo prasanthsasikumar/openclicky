@@ -101,10 +101,10 @@ enum ClaudeUsagePolicy {
     static func resetText(until: Date?, now: Date) -> String {
         guard let until else { return "" }
         let seconds = Int(until.timeIntervalSince(now).rounded(.down))
-        guard seconds >= 60 else { return "resets soon" }
+        guard seconds >= 60 else { return L.t("resets soon") }
         let hours = seconds / 3600
         let minutes = (seconds % 3600) / 60
-        return hours > 0 ? "resets \(hours) h \(minutes) m" : "resets \(minutes) m"
+        return hours > 0 ? L.f("resets {0} h {1} m", hours, minutes) : L.f("resets {0} m", minutes)
     }
 }
 

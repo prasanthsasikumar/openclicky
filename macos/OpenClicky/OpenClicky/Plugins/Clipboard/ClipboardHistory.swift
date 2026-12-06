@@ -33,16 +33,16 @@ enum ClipboardContent: Equatable {
         case .text(let text):
             let firstLine = text.split(whereSeparator: \.isNewline).first.map(String.init) ?? text
             let collapsed = firstLine.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-            return collapsed.isEmpty ? "Text" : String(collapsed.prefix(200))
+            return collapsed.isEmpty ? L.t("Text") : String(collapsed.prefix(200))
         case .link(let url):
             let withoutScheme = url.absoluteString.replacingOccurrences(of: "^[a-zA-Z][a-zA-Z0-9+.-]*://", with: "", options: .regularExpression)
             return String(withoutScheme.prefix(200))
         case .files(let urls):
-            guard let first = urls.first else { return "Files" }
-            return urls.count > 1 ? "\(first.lastPathComponent) and \(urls.count - 1) more" : first.lastPathComponent
+            guard let first = urls.first else { return L.t("Files") }
+            return urls.count > 1 ? L.f("{0} and {1} more", first.lastPathComponent, urls.count - 1) : first.lastPathComponent
         case .image(_, _, let pixelSize):
-            guard pixelSize.width > 0, pixelSize.height > 0 else { return "Image" }
-            return "Image \(Int(pixelSize.width)) × \(Int(pixelSize.height))"
+            guard pixelSize.width > 0, pixelSize.height > 0 else { return L.t("Image") }
+            return L.f("Image {0} × {1}", Int(pixelSize.width), Int(pixelSize.height))
         }
     }
 }

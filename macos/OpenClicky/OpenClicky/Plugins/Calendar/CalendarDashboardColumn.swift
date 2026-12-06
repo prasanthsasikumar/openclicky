@@ -83,8 +83,8 @@ struct CalendarDashboardColumn: View {
                     Image(systemName: isQuickAddOpen ? "xmark" : "plus")
                 }
                 .buttonStyle(IslandIconButtonStyle(size: 10, isActive: isQuickAddOpen))
-                .help(isQuickAddOpen ? "Close" : "Add an event")
-                .accessibilityLabel(isQuickAddOpen ? "Close new event" : "Add an event")
+                .help(isQuickAddOpen ? L.t("Close") : L.t("Add an event"))
+                .accessibilityLabel(isQuickAddOpen ? L.t("Close new event") : L.t("Add an event"))
             }
         }
     }
@@ -102,7 +102,7 @@ struct CalendarDashboardColumn: View {
     @ViewBuilder
     private var content: some View {
         if !store.isEnabled {
-            Text("The calendar is off in Settings → Calendar.")
+            Text(L.t("The calendar is off in Settings → Calendar."))
                 .font(.system(size: 11))
                 .foregroundColor(.white.opacity(0.6))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -127,7 +127,7 @@ struct CalendarDashboardColumn: View {
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
-            Button("Allow Calendar Access") {
+            Button(L.t("Allow Calendar Access")) {
                 Task { await store.requestAccess() }
             }
             .buttonStyle(IslandPillButtonStyle())
@@ -137,9 +137,9 @@ struct CalendarDashboardColumn: View {
 
     private var noAccessExplanation: String {
         switch store.access {
-        case .notDetermined: return "See your week here once OpenClicky can read your calendar."
-        case .writeOnly: return "OpenClicky can add events but not read them. Allow full access in System Settings."
-        case .denied, .restricted, .allowed: return "Calendar access is off for OpenClicky. Turn it on in System Settings."
+        case .notDetermined: return L.t("See your week here once OpenClicky can read your calendar.")
+        case .writeOnly: return L.t("OpenClicky can add events but not read them. Allow full access in System Settings.")
+        case .denied, .restricted, .allowed: return L.t("Calendar access is off for OpenClicky. Turn it on in System Settings.")
         }
     }
 
@@ -148,7 +148,7 @@ struct CalendarDashboardColumn: View {
         return HStack(spacing: 8) {
             Image(systemName: "calendar")
                 .font(.system(size: 15))
-            Text(isToday ? "No events today" : "Nothing planned")
+            Text(isToday ? L.t("No events today") : L.t("Nothing planned"))
                 .font(.system(size: 15, weight: .semibold))
         }
         .foregroundColor(.white.opacity(0.6))
@@ -286,7 +286,7 @@ private struct CalendarEventRow: View {
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }
         .pointerCursor()
-        .help("Open in Calendar")
-        .accessibilityLabel("\(event.title), \(timeText)")
+        .help(L.t("Open in Calendar"))
+        .accessibilityLabel(L.f("{0}, {1}", event.title, timeText))
     }
 }

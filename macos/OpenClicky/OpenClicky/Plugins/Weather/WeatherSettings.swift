@@ -12,20 +12,20 @@ extension SettingsCatalog {
         [
             SettingsItem(
                 id: "weather.enabled",
-                title: "Weather", detail: "Today's weather on the island, from Open-Meteo.",
-                keywords: ["weather", "temperature", "forecast", "widget", "tile"],
+                title: L.t("Weather"), detail: L.t("Today's weather on the island, from Open-Meteo."),
+                keywords: ["weather", "temperature", "forecast", "widget", "tile", "天气", "温度", "预报", "小组件"],
                 view: AnyView(WeatherEnabledRow())),
             SettingsItem(
                 id: "weather.unit",
-                title: "Temperature", detail: "Clicking the tile switches it too.",
-                keywords: ["weather", "unit", "celsius", "fahrenheit", "degrees"],
+                title: L.t("Temperature"), detail: L.t("Clicking the tile switches it too."),
+                keywords: ["weather", "unit", "celsius", "fahrenheit", "degrees", "天气", "单位", "摄氏度", "华氏度"],
                 view: AnyView(WeatherUnitRow())),
             // The place field lives in the same item as the location switch so it can appear the
             // moment the switch goes off; a separate item would only show after the window redraws.
             SettingsItem(
                 id: "weather.location",
-                title: "Use my location", detail: "Or type the place you want the weather for.",
-                keywords: ["weather", "location", "city", "place", "town", "where"],
+                title: L.t("Use my location"), detail: L.t("Or type the place you want the weather for."),
+                keywords: ["weather", "location", "city", "place", "town", "where", "天气", "位置", "城市", "地点"],
                 view: AnyView(WeatherLocationRows())),
         ]
     }
@@ -36,13 +36,13 @@ private struct WeatherEnabledRow: View {
     @AppStorage(WeatherSettingsKeys.useLocation) private var useLocation = true
 
     var body: some View {
-        SettingsRow(title: "Weather", detail: "Today's weather on the island, from Open-Meteo.", icon: SettingsFeatureTile(symbol: "cloud.sun.fill", tint: Color(red: 0.0, green: 0.478, blue: 1.0))) {
+        SettingsRow(title: L.t("Weather"), detail: L.t("Today's weather on the island, from Open-Meteo."), icon: SettingsFeatureTile(symbol: "cloud.sun.fill", tint: Color(red: 0.0, green: 0.478, blue: 1.0))) {
             SettingsSwitch(isOn: Binding(get: { isEnabled }, set: { newValue in
                 isEnabled = newValue
                 // Turning it on is the person's action, so this is the moment to ask for the location.
                 if newValue && useLocation { WeatherStore.shared.requestLocationPermission() }
             }))
-            .accessibilityLabel("Weather")
+            .accessibilityLabel(L.t("Weather"))
         }
     }
 }
@@ -51,7 +51,7 @@ private struct WeatherUnitRow: View {
     @AppStorage(WeatherSettingsKeys.unit) private var unit: WeatherUnit = .defaultForCurrentLocale
 
     var body: some View {
-        SettingsRow(title: "Temperature", detail: "Clicking the tile switches it too.") {
+        SettingsRow(title: L.t("Temperature"), detail: L.t("Clicking the tile switches it too.")) {
             Picker("", selection: $unit) {
                 Text(WeatherUnit.fahrenheit.title).tag(WeatherUnit.fahrenheit)
                 Text(WeatherUnit.celsius.title).tag(WeatherUnit.celsius)
@@ -61,7 +61,7 @@ private struct WeatherUnitRow: View {
             .fixedSize()
             .tint(SettingsLook.accent)
             .pointerCursor()
-            .accessibilityLabel("Temperature unit")
+            .accessibilityLabel(L.t("Temperature unit"))
         }
     }
 }
@@ -77,22 +77,22 @@ private struct WeatherLocationRows: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SettingsRow(title: "Use my location", detail: "Or type the place you want the weather for.") {
+            SettingsRow(title: L.t("Use my location"), detail: L.t("Or type the place you want the weather for.")) {
                 SettingsSwitch(isOn: Binding(get: { useLocation }, set: { newValue in
                     useLocation = newValue
                     if newValue && isEnabled { WeatherStore.shared.requestLocationPermission() }
                 }))
-                .accessibilityLabel("Use my location")
+                .accessibilityLabel(L.t("Use my location"))
             }
             if !useLocation {
                 Divider()
-                SettingsRow(title: "Place", detail: "A city or town, like Lisbon or Austin.") {
-                    TextField("City", text: $placeDraft, prompt: Text("City"))
+                SettingsRow(title: L.t("Place"), detail: L.t("A city or town, like Lisbon or Austin.")) {
+                    TextField(L.t("City"), text: $placeDraft, prompt: Text(L.t("City")))
                         .textFieldStyle(.roundedBorder)
                         .frame(width: 180)
                         .focused($isPlaceFieldFocused)
                         .onSubmit(savePlace)
-                        .accessibilityLabel("Place")
+                        .accessibilityLabel(L.t("Place"))
                 }
             }
         }

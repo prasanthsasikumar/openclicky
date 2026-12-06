@@ -17,8 +17,8 @@ enum TimerMode: String, CaseIterable, Equatable {
 
     var title: String {
         switch self {
-        case .focus: return "Focus"
-        case .stopwatch: return "Stopwatch"
+        case .focus: return L.t("Focus")
+        case .stopwatch: return L.t("Stopwatch")
         }
     }
 }

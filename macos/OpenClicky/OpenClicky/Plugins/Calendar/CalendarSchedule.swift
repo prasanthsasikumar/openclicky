@@ -164,7 +164,7 @@ nonisolated enum CalendarSchedule {
     static func timeText(for event: CalendarEventItem, on dayStart: Date, calendar: Calendar, locale: Locale = .current) -> String {
         let dayEnd = calendar.date(byAdding: .day, value: 1, to: dayStart) ?? dayStart.addingTimeInterval(86_400)
         if event.isAllDay || (event.start <= dayStart && event.end >= dayEnd) {
-            return "All day"
+            return L.t("All day")
         }
         let formatter = DateFormatter()
         formatter.locale = locale

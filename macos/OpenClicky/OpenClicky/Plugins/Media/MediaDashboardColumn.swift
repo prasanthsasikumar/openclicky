@@ -95,22 +95,22 @@ struct MediaDashboardColumn: View {
                 Spacer(minLength: 0)
                 Button(action: { Task { await media.previous() } }) { Image(systemName: "backward.fill") }
                     .buttonStyle(IslandIconButtonStyle(size: 15, frameScale: 2))
-                    .help("Previous")
-                    .accessibilityLabel("Previous")
+                    .help(L.t("Previous"))
+                    .accessibilityLabel(L.t("Previous"))
                 Button(action: { Task { await media.playPause() } }) {
                     Image(systemName: snapshot.isPlaying ? "pause.fill" : "play.fill").contentTransition(.identity)
                 }
                 .buttonStyle(IslandIconButtonStyle(size: 20, frameScale: 1.7))
-                .help(snapshot.isPlaying ? "Pause" : "Play")
-                .accessibilityLabel(snapshot.isPlaying ? "Pause" : "Play")
+                .help(snapshot.isPlaying ? L.t("Pause") : L.t("Play"))
+                .accessibilityLabel(snapshot.isPlaying ? L.t("Pause") : L.t("Play"))
                 Button(action: { Task { await media.next() } }) { Image(systemName: "forward.fill") }
                     .buttonStyle(IslandIconButtonStyle(size: 15, frameScale: 2))
-                    .help("Next")
-                    .accessibilityLabel("Next")
+                    .help(L.t("Next"))
+                    .accessibilityLabel(L.t("Next"))
                 Spacer(minLength: 0)
                 AudioRoutePicker()
                     .frame(width: 24, height: 24)
-                    .help("Play on another speaker")
+                    .help(L.t("Play on another speaker"))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -119,10 +119,10 @@ struct MediaDashboardColumn: View {
 
     private var emptyInfo: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("Nothing playing")
+            Text(L.t("Nothing playing"))
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundColor(.white)
-            Text(media.refusedPlayer.map(MediaIslandView.hint(refused:)) ?? "Play something in Music or Spotify and it shows up here.")
+            Text(media.refusedPlayer.map(MediaIslandView.hint(refused:)) ?? L.t("Play something in Music or Spotify and it shows up here."))
                 .font(.system(size: 12))
                 .foregroundColor(.white.opacity(0.55))
                 .lineLimit(3)
@@ -179,7 +179,7 @@ private struct DashboardScrubber: View {
             .animation(Motion.hover, value: dragFraction)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(MediaFormatter.clock(snapshot.position)) of \(MediaFormatter.clock(snapshot.duration))")
+        .accessibilityLabel(L.f("{0} of {1}", MediaFormatter.clock(snapshot.position), MediaFormatter.clock(snapshot.duration)))
     }
 }
 

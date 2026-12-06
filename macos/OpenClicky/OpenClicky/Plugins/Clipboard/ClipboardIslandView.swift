@@ -11,11 +11,11 @@ import SwiftUI
 /// A plugin: what you copied lately, a click away from being copied again.
 struct ClipboardIslandComponent: IslandComponent {
     let id = IslandPluginRegistry.clipboardID
-    let title = "Clipboard"
+    let title = L.t("Clipboard")
     let symbolName = "list.clipboard"
     let preferredHeight: CGFloat = 130
     let isPlugin = true
-    let settingsDetail: String? = "Keeps the last 30 things you copied while OpenClicky runs, in memory only. Copies password managers mark as private are skipped."
+    let settingsDetail: String? = L.t("Keeps the last 30 things you copied while OpenClicky runs, in memory only. Copies password managers mark as private are skipped.")
 
     @MainActor init() {
         // The list should hold what was copied since launch, not since it was first opened; the
@@ -38,18 +38,18 @@ struct ClipboardIslandView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text(store.history.entries.isEmpty ? "Clipboard" : "Copied lately")
+                Text(store.history.entries.isEmpty ? L.t("Clipboard") : L.t("Copied lately"))
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundColor(IslandDash.secondaryText)
                 Spacer()
                 if !store.history.entries.isEmpty {
-                    Button("Clear", action: store.clear)
+                    Button(L.t("Clear"), action: store.clear)
                         .buttonStyle(IslandPillButtonStyle())
-                        .help("Forget everything in this list")
+                        .help(L.t("Forget everything in this list"))
                 }
             }
             if store.history.entries.isEmpty {
-                Text("Copy something and it shows up here.")
+                Text(L.t("Copy something and it shows up here."))
                     .font(.system(size: 12))
                     .foregroundColor(.white.opacity(0.45))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -76,7 +76,7 @@ struct ClipboardIslandView: View {
                     .font(.system(size: 11, weight: .medium))
                     .foregroundColor(.white.opacity(0.7))
                     .frame(width: 16)
-                Text(isCopied ? "Copied" : entry.content.label)
+                Text(isCopied ? L.t("Copied") : entry.content.label)
                     .font(.system(size: 11, weight: .medium))
                     .foregroundColor(.white.opacity(isCopied ? 1 : 0.9))
                     .lineLimit(1)
@@ -95,7 +95,7 @@ struct ClipboardIslandView: View {
         }
         .help(helpText(for: entry))
         .accessibilityLabel(entry.content.label)
-        .accessibilityHint("Copies it again")
+        .accessibilityHint(L.t("Copies it again"))
     }
 
     private func helpText(for entry: ClipboardEntry) -> String {

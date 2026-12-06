@@ -221,7 +221,7 @@ struct PlateDeckView: View {
                 Color.black.opacity(model.isDimmed ? 0.58 : 0)
                     .contentShape(Rectangle())
                     .onTapGesture { model.close() }
-                    .accessibilityLabel("close the offers")
+                    .accessibilityLabel(L.t("close the offers"))
 
                 PlateBin(part: .back)
                     .frame(width: 92, height: 104)

@@ -33,7 +33,7 @@ enum WeatherUnit: String, CaseIterable, Identifiable {
     /// The letter after the degree sign on the tile.
     var letter: String { self == .celsius ? "C" : "F" }
 
-    var title: String { self == .celsius ? "Celsius" : "Fahrenheit" }
+    var title: String { self == .celsius ? L.t("Celsius") : L.t("Fahrenheit") }
 
     var toggled: WeatherUnit { self == .celsius ? .fahrenheit : .celsius }
 
@@ -133,32 +133,32 @@ struct WeatherCondition: Equatable {
         switch weatherCode {
         case 0:
             return isDay
-                ? WeatherCondition(symbolName: "sun.max.fill", word: "Sunny", sky: .clearDay)
-                : WeatherCondition(symbolName: "moon.stars.fill", word: "Clear", sky: .clearNight)
+                ? WeatherCondition(symbolName: "sun.max.fill", word: L.t("Sunny"), sky: .clearDay)
+                : WeatherCondition(symbolName: "moon.stars.fill", word: L.t("Clear"), sky: .clearNight)
         case 1, 2:
-            let word = weatherCode == 1 ? "Mostly Clear" : "Partly Cloudy"
+            let word = weatherCode == 1 ? L.t("Mostly Clear") : L.t("Partly Cloudy")
             return isDay
                 ? WeatherCondition(symbolName: "cloud.sun.fill", word: word, sky: .partlyCloudyDay)
                 : WeatherCondition(symbolName: "cloud.moon.fill", word: word, sky: .partlyCloudyNight)
         case 3:
-            return WeatherCondition(symbolName: "cloud.fill", word: "Cloudy", sky: overcastSky)
+            return WeatherCondition(symbolName: "cloud.fill", word: L.t("Cloudy"), sky: overcastSky)
         case 45, 48:
-            return WeatherCondition(symbolName: "cloud.fog.fill", word: "Fog", sky: overcastSky)
+            return WeatherCondition(symbolName: "cloud.fog.fill", word: L.t("Fog"), sky: overcastSky)
         case 51, 53, 55, 56, 57:
-            return WeatherCondition(symbolName: "cloud.drizzle.fill", word: "Drizzle", sky: rainSky)
+            return WeatherCondition(symbolName: "cloud.drizzle.fill", word: L.t("Drizzle"), sky: rainSky)
         case 61, 63, 65:
-            return WeatherCondition(symbolName: "cloud.rain.fill", word: "Rain", sky: rainSky)
+            return WeatherCondition(symbolName: "cloud.rain.fill", word: L.t("Rain"), sky: rainSky)
         case 66, 67:
-            return WeatherCondition(symbolName: "cloud.rain.fill", word: "Sleet", sky: rainSky)
+            return WeatherCondition(symbolName: "cloud.rain.fill", word: L.t("Sleet"), sky: rainSky)
         case 80, 81, 82:
-            return WeatherCondition(symbolName: "cloud.rain.fill", word: "Showers", sky: rainSky)
+            return WeatherCondition(symbolName: "cloud.rain.fill", word: L.t("Showers"), sky: rainSky)
         case 71, 73, 75, 77, 85, 86:
-            return WeatherCondition(symbolName: "cloud.snow.fill", word: "Snow", sky: overcastSky)
+            return WeatherCondition(symbolName: "cloud.snow.fill", word: L.t("Snow"), sky: overcastSky)
         case 95, 96, 99:
-            return WeatherCondition(symbolName: "cloud.bolt.rain.fill", word: "Thunderstorm", sky: .storm)
+            return WeatherCondition(symbolName: "cloud.bolt.rain.fill", word: L.t("Thunderstorm"), sky: .storm)
         default:
             // A code outside the documented set: show a plain cloud rather than nothing.
-            return WeatherCondition(symbolName: "cloud.fill", word: "Cloudy", sky: overcastSky)
+            return WeatherCondition(symbolName: "cloud.fill", word: L.t("Cloudy"), sky: overcastSky)
         }
     }
 }

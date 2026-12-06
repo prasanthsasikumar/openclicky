@@ -240,8 +240,8 @@ struct HandheldDeviceRow: View {
         VStack(spacing: 6) {
             HandheldDeviceView(plugin: plugin, device: device, reduceMotion: systemReduceMotion || DictationSettings.shared.reduceAnimation)
                 .frame(height: 340)
-                .accessibilityLabel("\(device.displayName). Click a button on it to choose what it does.")
-            Text("\(selectedControlName) · click a button or its label to choose another, drag the device to turn it")
+                .accessibilityLabel(L.f("{0}. Click a button on it to choose what it does.", device.displayName))
+            Text(L.f("{0} · click a button or its label to choose another, drag the device to turn it", selectedControlName))
                 .font(SettingsLook.caption)
                 .foregroundStyle(.secondary)
         }
