@@ -335,6 +335,7 @@
   "hide these cards until openclicky next opens": "暂时收起这些卡片，直到下次打开 OpenClicky",
   "already switched on? reset it and try again": "已经打开了？重置一下再试",
   "removes openclicky from the accessibility list and relaunches, so it can be granted again": "把 OpenClicky 从辅助功能列表里移除并重新启动，这样可以再授权一次",
+  "removes openclicky from the screen recording list and relaunches, so it can be granted again": "把 OpenClicky 从屏幕录制列表里移除并重新启动，这样可以再授权一次",
   "step {0} of {1}: ": "第 {0} 步，共 {1} 步：",
   "granted": "已授权",
   "not yet": "还没",

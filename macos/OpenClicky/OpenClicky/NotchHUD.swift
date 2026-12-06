@@ -261,7 +261,7 @@ final class NotchHUDModel: ObservableObject {
     var permissionHeight: CGFloat {
         // Headline, two lines of copy and the named checklist; the stale-row escape hatch adds a
         // line under the card's row.
-        let contentHeight: CGFloat = permissionPrompt?.offersAccessibilityTrustReset == true ? 132 : 110
+        let contentHeight: CGFloat = permissionPrompt?.offersTrustReset == true ? 142 : 118
         return cardTopInset + contentHeight
     }
     var composerHeight: CGFloat { geometry.notchHeight + composerContentHeight }

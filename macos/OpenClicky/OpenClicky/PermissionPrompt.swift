@@ -79,6 +79,26 @@ enum PermissionStep: String, CaseIterable, Identifiable {
         case .screenContent: return L.t("try again")
         }
     }
+
+    /// The `tccutil reset` service name for permissions backed by a code-signature-bound TCC row.
+    var tccServiceName: String? {
+        switch self {
+        case .accessibility: return "Accessibility"
+        case .screenRecording: return "ScreenCapture"
+        case .microphone, .screenContent: return nil
+        }
+    }
+
+    var trustResetHelpText: String? {
+        switch self {
+        case .accessibility:
+            return L.t("removes openclicky from the accessibility list and relaunches, so it can be granted again")
+        case .screenRecording:
+            return L.t("removes openclicky from the screen recording list and relaunches, so it can be granted again")
+        case .microphone, .screenContent:
+            return nil
+        }
+    }
 }
 
 /// The four permission flags, snapshotted from `CompanionManager` so the card logic is testable
@@ -150,12 +170,12 @@ struct PermissionPrompt: Equatable {
         PermissionStep.allCases.map { PermissionChecklistItem(step: $0, isGranted: status.isGranted($0)) }
     }
 
-    /// Whether to offer the escape hatch for a stale Accessibility row: the list shows OpenClicky
-    /// switched on, but it was approved under a signature the running app no longer has (an update
-    /// signed differently, or a development build of the same bundle id), so macOS keeps the row and
-    /// keeps refusing the app. Only a delete-and-re-add fixes it, and only the user can do it from
-    /// System Settings — unless the app clears its own row, which is what the button does.
-    var offersAccessibilityTrustReset: Bool { step == .accessibility && stage == .waiting }
+    /// Whether to offer the escape hatch for a stale TCC row: the list shows OpenClicky switched
+    /// on, but it was approved under a signature the running app no longer has (an update signed
+    /// differently, or a self-signed/development build of the same bundle id), so macOS keeps the
+    /// row and keeps refusing the app. Toggling the switch or relaunching does not refresh the
+    /// stored code requirement — only deleting and re-granting clears it.
+    var offersTrustReset: Bool { stage == .waiting && step.tccServiceName != nil }
 }
 
 // MARK: - Drag helper
@@ -186,8 +206,8 @@ final class PermissionPromptController: ObservableObject {
 
     /// Performs the macOS request for a step. Injected so tests never open System Settings.
     var performRequest: @MainActor (PermissionStep) -> Void = PermissionPromptController.requestFromSystem(_:)
-    /// Clears the app's own Accessibility row and relaunches. Injected so tests never touch TCC.
-    var performAccessibilityTrustReset: @MainActor () -> Void = PermissionPromptController.resetAccessibilityTrustInTCC
+    /// Clears the app's own TCC row and relaunches. Injected so tests never touch TCC.
+    var performTrustReset: @MainActor (PermissionStep) -> Void = PermissionPromptController.resetTrustInTCC(for:)
     weak var dragHelper: AccessibilityDragPresenting?
     private weak var notchHUDManager: NotchHUDManager?
 
@@ -237,10 +257,10 @@ final class PermissionPromptController: ObservableObject {
         setPrompt(PermissionPrompt(step: prompt.step, status: prompt.status, stage: .waiting))
     }
 
-    /// "Still not working?" on the accessibility card: delete the stale row and start over.
-    func resetAccessibilityTrust() {
-        guard currentPrompt?.offersAccessibilityTrustReset == true else { return }
-        performAccessibilityTrustReset()
+    /// "Still not working?" on a TCC-backed card: delete the stale row and start over.
+    func resetTrust() {
+        guard let prompt = currentPrompt, prompt.offersTrustReset else { return }
+        performTrustReset(prompt.step)
     }
 
     func dismiss() {
@@ -273,20 +293,21 @@ final class PermissionPromptController: ObservableObject {
         }
     }
 
-    /// `tccutil reset Accessibility <bundle id>` removes this app's row entirely — the only way
-    /// back from a row whose recorded signature no longer matches this build, and the same thing as
+    /// `tccutil reset <Service> <bundle id>` removes this app's row entirely — the only way back
+    /// from a row whose recorded signature no longer matches this build, and the same thing as
     /// selecting OpenClicky in the list and pressing "−". The app then has to relaunch: the trust
     /// answer it was given at launch is now stale either way.
-    static func resetAccessibilityTrustInTCC() {
-        guard let bundleIdentifier = Bundle.main.bundleIdentifier else { return }
+    static func resetTrustInTCC(for step: PermissionStep) {
+        guard let serviceName = step.tccServiceName,
+              let bundleIdentifier = Bundle.main.bundleIdentifier else { return }
         let resetProcess = Process()
         resetProcess.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
-        resetProcess.arguments = ["reset", "Accessibility", bundleIdentifier]
+        resetProcess.arguments = ["reset", serviceName, bundleIdentifier]
         do {
             try resetProcess.run()
             resetProcess.waitUntilExit()
         } catch {
-            print("⚠️ Accessibility trust reset failed: \(error)")
+            print("⚠️ \(serviceName) trust reset failed: \(error)")
             return
         }
         WindowPositionManager.relaunchApp()
@@ -383,8 +404,8 @@ struct PermissionPromptView: View {
             checklistRow
                 .padding(.leading, DS.HUD.tileSize + 14)
 
-            if prompt.offersAccessibilityTrustReset {
-                Button(action: { controller.resetAccessibilityTrust() }) {
+            if prompt.offersTrustReset, let helpText = prompt.step.trustResetHelpText {
+                Button(action: { controller.resetTrust() }) {
                     Text(L.t("already switched on? reset it and try again"))
                         .font(.system(size: 11))
                         .foregroundColor(DS.HUD.text3)
@@ -392,7 +413,7 @@ struct PermissionPromptView: View {
                 }
                 .buttonStyle(.plain)
                 .pointerCursor()
-                .help(L.t("removes openclicky from the accessibility list and relaunches, so it can be granted again"))
+                .help(helpText)
                 .padding(.leading, DS.HUD.tileSize + 14)
             }
         }

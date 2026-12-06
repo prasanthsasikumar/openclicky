@@ -19,7 +19,7 @@ struct PermissionPromptTests {
     @MainActor
     private final class Spy: AccessibilityDragPresenting {
         var requestedSteps: [PermissionStep] = []
-        var didResetAccessibilityTrust = false
+        var resetTrustSteps: [PermissionStep] = []
         var isDragHelperShown = false
         var showDragHelperCallCount = 0
         func showAccessibilityDragHelper() {
@@ -33,7 +33,7 @@ struct PermissionPromptTests {
         let controller = PermissionPromptController()
         controller.dragHelper = spy
         controller.performRequest = { spy.requestedSteps.append($0) }
-        controller.performAccessibilityTrustReset = { spy.didResetAccessibilityTrust = true }
+        controller.performTrustReset = { spy.resetTrustSteps.append($0) }
         return controller
     }
 
@@ -197,31 +197,43 @@ struct PermissionPromptTests {
 
     /// The escape hatch for a stale TCC row: the list shows OpenClicky switched on, but the
     /// signature it was approved under no longer matches, so the app is still untrusted.
-    @Test func resetAndRegrantIsOfferedOnlyOnAStuckAccessibilityCard() {
+    @Test func resetAndRegrantIsOfferedOnlyOnStuckTccCards() {
         let spy = Spy()
         let controller = makeController(spy)
 
         controller.update(with: PermissionStatus())
-        #expect(controller.currentPrompt?.offersAccessibilityTrustReset == false,
+        #expect(controller.currentPrompt?.offersTrustReset == false,
                 "not before the user has tried granting it")
 
         controller.grant()
-        #expect(controller.currentPrompt?.offersAccessibilityTrustReset == true)
+        #expect(controller.currentPrompt?.offersTrustReset == true)
 
         controller.update(with: PermissionStatus(accessibility: true))
         controller.grant()
-        #expect(controller.currentPrompt?.offersAccessibilityTrustReset == false,
+        #expect(controller.currentPrompt?.offersTrustReset == false,
                 "the microphone card has no TCC row to reset")
+
+        controller.update(with: PermissionStatus(microphone: true, accessibility: true))
+        #expect(controller.currentPrompt?.offersTrustReset == false,
+                "not before the user has tried granting screen recording")
+        controller.grant()
+        #expect(controller.currentPrompt?.offersTrustReset == true,
+                "screen recording also binds its TCC row to the app signature")
     }
 
-    @Test func resettingAccessibilityTrustClearsTheRowAndRelaunches() {
+    @Test func resettingTrustClearsTheMatchingRowAndRelaunches() {
         let spy = Spy()
         let controller = makeController(spy)
 
         controller.update(with: PermissionStatus(microphone: true))
         controller.grant()
-        controller.resetAccessibilityTrust()
-        #expect(spy.didResetAccessibilityTrust)
+        controller.resetTrust()
+
+        controller.update(with: PermissionStatus(microphone: true, accessibility: true))
+        controller.grant()
+        controller.resetTrust()
+
+        #expect(spy.resetTrustSteps == [.accessibility, .screenRecording])
     }
 
     @Test func theCardCopyChangesWithTheStage() {
