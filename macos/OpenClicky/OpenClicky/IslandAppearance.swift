@@ -26,18 +26,18 @@ enum IslandLook: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .blend: return "Blend"
-        case .glass: return "Liquid Glass"
-        case .black: return "Black"
+        case .blend: return L.t("Blend")
+        case .glass: return L.t("Liquid Glass")
+        case .black: return L.t("Black")
         }
     }
 
     /// The line under the picker for the chosen style.
     var footnote: String {
         switch self {
-        case .blend: return "Black at the top, fading into frosted glass towards the bottom."
-        case .glass: return "Clear glass all over, with a light tint so the text stays readable."
-        case .black: return "Solid black all over, just like the notch."
+        case .blend: return L.t("Black at the top, fading into frosted glass towards the bottom.")
+        case .glass: return L.t("Clear glass all over, with a light tint so the text stays readable.")
+        case .black: return L.t("Solid black all over, just like the notch.")
         }
     }
 
@@ -90,8 +90,8 @@ enum IslandPeekDirection: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .sideways: return "Sideways"
-        case .down: return "Downwards"
+        case .sideways: return L.t("Sideways")
+        case .down: return L.t("Downwards")
         }
     }
 
@@ -124,8 +124,8 @@ private struct IslandRestOpensRow: View {
         }
     }
 
-    static let title = "Open when the pointer rests on it"
-    static let detail = "Hold the pointer on the notch for a moment and the island opens, and closes again when you move away. Off, only a click opens it."
+    static let title = L.t("Open when the pointer rests on it")
+    static let detail = L.t("Hold the pointer on the notch for a moment and the island opens, and closes again when you move away. Off, only a click opens it.")
 }
 
 extension SettingsCatalog {
@@ -138,13 +138,13 @@ extension SettingsCatalog {
                 view: AnyView(IslandRestOpensRow())),
             SettingsItem(
                 id: "appearance.peekDirection",
-                title: "When you hover the notch",
-                detail: "Sideways grows inside the menu bar, so tabs and toolbars stay uncovered; downwards shows a line under the notch. Clicking still opens the island downwards.",
+                title: L.t("When you hover the notch"),
+                detail: L.t("Sideways grows inside the menu bar, so tabs and toolbars stay uncovered; downwards shows a line under the notch. Clicking still opens the island downwards."),
                 keywords: ["hover", "peek", "sideways", "horizontal", "down", "downwards", "expand", "grow", "tabs", "notch"],
                 view: AnyView(IslandPeekDirectionRow())),
             SettingsItem(
                 id: "appearance.style",
-                title: "Style", detail: "",
+                title: L.t("Style"), detail: "",
                 keywords: ["island", "style", "glass", "liquid glass", "blend", "black", "look", "notch", "transparent"],
                 view: AnyView(IslandLookRow())),
         ]
@@ -158,7 +158,7 @@ private struct IslandLookRow: View {
     var body: some View {
         VStack(alignment: .trailing, spacing: 8) {
             HStack {
-                Text("Style").font(SettingsLook.rowTitle)
+                Text(L.t("Style")).font(SettingsLook.rowTitle)
                 Spacer(minLength: 16)
                 Picker("", selection: Binding(get: { look }, set: { newValue in
                     look = newValue
@@ -181,7 +181,7 @@ private struct IslandPeekDirectionRow: View {
     @State private var direction = IslandPeekDirection.current()
 
     var body: some View {
-        SettingsRow(title: "When you hover the notch", detail: "Sideways grows inside the menu bar, so tabs and toolbars stay uncovered; downwards shows a line under the notch. Clicking still opens the island downwards.") {
+        SettingsRow(title: L.t("When you hover the notch"), detail: L.t("Sideways grows inside the menu bar, so tabs and toolbars stay uncovered; downwards shows a line under the notch. Clicking still opens the island downwards.")) {
             Picker("", selection: Binding(get: { direction }, set: { newValue in
                 direction = newValue
                 UserDefaults.standard.set(newValue.rawValue, forKey: IslandPeekDirection.defaultsKey)

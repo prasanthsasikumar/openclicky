@@ -207,7 +207,7 @@ enum IslandComponentRegistry {
 /// Today's body row: (i) and the shortcuts (or the engine warning).
 struct ShortcutsIslandComponent: IslandComponent {
     let id = IslandComponentRegistry.shortcutsID
-    let title = "Shortcuts"
+    let title = L.t("Shortcuts")
     let symbolName = "keyboard"
     let preferredHeight: CGFloat = NotchPanelBody.shortcutsHeight
     func isAvailable(in context: IslandContext) -> Bool { true }
@@ -219,7 +219,7 @@ struct ShortcutsIslandComponent: IslandComponent {
 /// The take's words so far, while a take is live and for a moment after it lands.
 struct TranscriptIslandComponent: IslandComponent {
     let id = IslandComponentRegistry.transcriptID
-    let title = "Transcript"
+    let title = L.t("Transcript")
     let symbolName = "text.quote"
     let preferredHeight: CGFloat = 52
     func isAvailable(in context: IslandContext) -> Bool { context.contextualKey == IslandComponentRegistry.transcriptID }
@@ -231,7 +231,7 @@ struct TranscriptIslandComponent: IslandComponent {
 /// The working agent's latest line, and its result card's follow-up.
 struct AgentIslandComponent: IslandComponent {
     let id = IslandComponentRegistry.agentID
-    let title = "Agent"
+    let title = L.t("Agent")
     let symbolName = "wand.and.sparkles"
     let preferredHeight: CGFloat = 52
     func isAvailable(in context: IslandContext) -> Bool { context.agentActivityText != nil || context.isResultCardUp }

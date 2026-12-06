@@ -183,9 +183,9 @@ final class FirstRunTourController: ObservableObject {
         // A real first take: a sentence (one word like "no" is what silence turns into) from a
         // microphone that heard a voice.
         if take.status == .complete && wordCount >= 2 && loudestLevelThisTake >= Self.voiceLevel {
-            succeed(with: "✓ heard you: “\(words.prefix(60))\(words.count > 60 ? "…" : "")”", saying: .tourDictateDone)
+            succeed(with: L.f("✓ heard you: “{0}”", words.prefix(60) + (words.count > 60 ? "…" : "")), saying: .tourDictateDone)
         } else if take.status == .complete && wordCount < 2 && loudestLevelThisTake >= Self.voiceLevel {
-            status = "i only got “\(words)”. say a whole sentence, like the one above."
+            status = L.f("i only got “{0}”. say a whole sentence, like the one above.", words)
             statusIsGood = false
             offersMicrophoneChange = false
             publish()
@@ -201,14 +201,14 @@ final class FirstRunTourController: ObservableObject {
         // going to hear anything, and the microphone is not to blame.
         if speechWasUndeterminedAtTakeStart {
             speechWasUndeterminedAtTakeStart = false
-            status = speechNeedsAllowing ? nil : "speech recognition is on. hold \(companionManager.dictationSettings.dictationKey.keycapLabel) and try again."
+            status = speechNeedsAllowing ? nil : L.f("speech recognition is on. hold {0} and try again.", companionManager.dictationSettings.dictationKey.keycapLabel)
             statusIsGood = false
             offersMicrophoneChange = false
             publish()
             return
         }
         let name = MicrophoneMenu.deviceName(settings: companionManager.dictationSettings)
-        status = "i couldn’t hear you through \(name). choose the microphone you’re using."
+        status = L.f("i couldn’t hear you through {0}. choose the microphone you’re using.", name)
         statusIsGood = false
         offersMicrophoneChange = true
         publish()
@@ -254,7 +254,7 @@ final class FirstRunTourController: ObservableObject {
         guard step == .dictate, isWatchingForSilence, loudestLevelThisTake < Self.voiceLevel,
               !speechWasUndeterminedAtTakeStart, let companionManager else { return }
         let name = MicrophoneMenu.deviceName(settings: companionManager.dictationSettings)
-        status = "i can’t hear anything through \(name). choose the microphone you’re using."
+        status = L.f("i can’t hear anything through {0}. choose the microphone you’re using.", name)
         statusIsGood = false
         offersMicrophoneChange = true
         publish()
@@ -265,7 +265,7 @@ final class FirstRunTourController: ObservableObject {
         if voiceState == .listening { companionManager?.recordedVoice.stop() }
         // An answer was spoken and finished: that is asking Clicky, working.
         if step == .talk && previousVoiceState == .responding && voiceState == .idle && companionManager?.lastQuestionFailed != true {
-            succeed(with: "✓ that’s asking clicky. it can point at things too.", saying: .tourTalkDone)
+            succeed(with: L.t("✓ that’s asking clicky. it can point at things too."), saying: .tourTalkDone)
         }
     }
 
@@ -275,15 +275,15 @@ final class FirstRunTourController: ObservableObject {
         case .signedIn:
             ShellSettingsRevision.shared.noteChanged()
             fieldText = ""
-            succeed(with: "✓ saved. there’s a code in your inbox to confirm it whenever you like.")
+            succeed(with: L.t("✓ saved. there’s a code in your inbox to confirm it whenever you like."))
         case .needsCode(let email):
             fieldText = ""
-            status = "that email has an account. type the 6-digit code i sent to \(email)."
+            status = L.f("that email has an account. type the 6-digit code i sent to {0}.", email)
             statusIsGood = false
             publish()
             focusField()
         case .sending, .checkingCode:
-            status = "one moment…"
+            status = L.t("one moment…")
             statusIsGood = false
             publish()
         case .failed(let message):
@@ -344,7 +344,7 @@ final class FirstRunTourController: ObservableObject {
 
     private func taskStarted() {
         guard step == .act else { return }
-        succeed(with: "✓ on it. results show up in the island.", saying: .tourActDone)
+        succeed(with: L.t("✓ on it. results show up in the island."), saying: .tourActDone)
     }
 
     // MARK: Moving through the steps
@@ -514,7 +514,7 @@ final class FirstRunTourController: ObservableObject {
                 if companionManager.dictationTakeController.isTakeInProgress {
                     companionManager.dictationTakeController.cancelTake(reason: "cancelled")
                 }
-                status = "now listening through \(MicrophoneMenu.deviceName(settings: companionManager.dictationSettings)). try again."
+                status = L.f("now listening through {0}. try again.", MicrophoneMenu.deviceName(settings: companionManager.dictationSettings))
                 statusIsGood = false
                 offersMicrophoneChange = false
                 publish()
@@ -542,7 +542,7 @@ final class FirstRunTourController: ObservableObject {
         case .openAtLogin:
             let isOn = SMAppServiceBridge.set(enabled: true)
             AppLog.append("open at login: \(isOn ? "switched on" : "refused")")
-            status = isOn ? "✓ done. i’ll be here whenever your mac starts." : "macOS didn’t allow it. you can switch it on in settings → general."
+            status = isOn ? L.t("✓ done. i’ll be here whenever your mac starts.") : L.t("macOS didn’t allow it. you can switch it on in settings → general.")
             statusIsGood = isOn
             publish()
             if isOn { scheduleAdvance(after: 2.4) }
@@ -566,14 +566,14 @@ final class FirstRunTourController: ObservableObject {
         let typed = fieldText.trimmingCharacters(in: .whitespacesAndNewlines)
         if case .needsCode = auth.emailFlow {
             guard EmailAccountForm.canSubmitCode(typed) else {
-                status = "the code is the 6 digits in the email."
+                status = L.t("the code is the 6 digits in the email.")
                 publish()
                 return
             }
             Task { await auth.submitCode(typed) }
         } else {
             guard EmailAccountForm.canSubmitEmail(typed) else {
-                status = "that doesn’t look like an email yet."
+                status = L.t("that doesn’t look like an email yet.")
                 publish()
                 return
             }
@@ -592,7 +592,7 @@ final class FirstRunTourController: ObservableObject {
            companionManager.dictationTakeController.isTakeInProgress {
             companionManager.dictationTakeController.cancelTake(reason: "cancelled")
         }
-        status = "now listening through \(MicrophoneMenu.deviceName(settings: companionManager.dictationSettings)). try again."
+        status = L.f("now listening through {0}. try again.", MicrophoneMenu.deviceName(settings: companionManager.dictationSettings))
         statusIsGood = false
         offersMicrophoneChange = true
         publish()
@@ -602,9 +602,9 @@ final class FirstRunTourController: ObservableObject {
     /// has the quick actions (folders, apps, sites, volume).
     private var taskExamples: String {
         if AccountCapabilities.current().usesAgent {
-            return "hold \(TalkShortcut.current.spokenName) and say “add a note to my notes: buy milk”, or “organize my downloads folder so it’s easier to find things”."
+            return L.f("hold {0} and say “add a note to my notes: buy milk”, or “organize my downloads folder so it’s easier to find things”.", TalkShortcut.current.spokenName)
         }
-        return "hold \(TalkShortcut.current.spokenName) and say “make a folder on my desktop called hello clicky”, or “open notes”."
+        return L.f("hold {0} and say “make a folder on my desktop called hello clicky”, or “open notes”.", TalkShortcut.current.spokenName)
     }
 
     /// fn is the dictation key but macOS still opens the emoji picker with it.
@@ -625,69 +625,69 @@ final class FirstRunTourController: ObservableObject {
         switch step {
         case .meet:
             return FirstRunTourCard(
-                step: .meet, title: "hi, i’m clicky",
-                detail: "your pointer’s new sidekick. i’ll show you three things. it takes about a minute.",
+                step: .meet, title: L.t("hi, i’m clicky"),
+                detail: L.t("your pointer’s new sidekick. i’ll show you three things. it takes about a minute."),
                 symbol: "hand.wave.fill",
-                primaryTitle: "let’s go", secondaryTitle: "skip tour")
+                primaryTitle: L.t("let’s go"), secondaryTitle: L.t("skip tour"))
         case .dictate where speechNeedsAllowing:
             return FirstRunTourCard(
-                step: .dictate, title: "first, let me use speech recognition",
-                detail: "macOS asks once. it lets me turn your voice into words, right here on this mac.",
+                step: .dictate, title: L.t("first, let me use speech recognition"),
+                detail: L.t("macOS asks once. it lets me turn your voice into words, right here on this mac."),
                 symbol: "waveform", status: status, statusIsGood: statusIsGood,
-                primaryTitle: "allow", secondaryTitle: "skip")
+                primaryTitle: L.t("allow"), secondaryTitle: L.t("skip"))
         case .dictate:
-            let fnNote = needsFnFreed ? "macOS opens emoji on fn. let me switch that off first." : nil
+            let fnNote = needsFnFreed ? L.t("macOS opens emoji on fn. let me switch that off first.") : nil
             return FirstRunTourCard(
-                step: .dictate, title: "hold \(key) and say something",
-                detail: "try “hello openclicky, this is my first take”, then let go.",
+                step: .dictate, title: L.f("hold {0} and say something", key),
+                detail: L.t("try “hello openclicky, this is my first take”, then let go."),
                 keys: [key], status: status ?? fnNote, statusIsGood: statusIsGood,
                 microphoneName: companionManager.map { MicrophoneMenu.deviceName(settings: $0.dictationSettings) },
                 microphoneNeedsAttention: offersMicrophoneChange,
-                primaryTitle: needsFnFreed ? "free fn" : (suggestsBuiltInMicrophone ? "use built-in mic" : nil), secondaryTitle: "skip")
+                primaryTitle: needsFnFreed ? L.t("free fn") : (suggestsBuiltInMicrophone ? L.t("use built-in mic") : nil), secondaryTitle: L.t("skip"))
         case .account where accountCardAsksForEmail:
             let needsCode: Bool = { if case .needsCode = OpenClickyAuthSession.shared.emailFlow { return true } else { return false } }()
             return FirstRunTourCard(
-                step: .account, title: "switch on asking",
-                detail: "add your email for a free account and i’ll answer questions and do things for you. no password.",
+                step: .account, title: L.t("switch on asking"),
+                detail: L.t("add your email for a free account and i’ll answer questions and do things for you. no password."),
                 symbol: "envelope.fill", status: status, statusIsGood: statusIsGood,
                 field: needsCode ? .code : .email,
-                primaryTitle: needsCode ? "confirm" : "start", secondaryTitle: "skip")
+                primaryTitle: needsCode ? L.t("confirm") : L.t("start"), secondaryTitle: L.t("skip"))
         case .account:
             return FirstRunTourCard(
-                step: .account, title: "you’re on a free account",
-                detail: "it has a limited number of free credits. if you already pay for openai, claude or another ai, add that key in settings and use it right here.",
-                symbol: "sparkles", primaryTitle: "add my key", secondaryTitle: "continue")
+                step: .account, title: L.t("you’re on a free account"),
+                detail: L.t("it has a limited number of free credits. if you already pay for openai, claude or another ai, add that key in settings and use it right here."),
+                symbol: "sparkles", primaryTitle: L.t("add my key"), secondaryTitle: L.t("continue"))
         case .talk where isShowingDemo:
             return FirstRunTourCard(
-                step: .talk, title: "watch this",
-                detail: "i’m looking at your screen. i’ll point at something and tell you about it.",
-                symbol: "eye.fill", secondaryTitle: "skip")
+                step: .talk, title: L.t("watch this"),
+                detail: L.t("i’m looking at your screen. i’ll point at something and tell you about it."),
+                symbol: "eye.fill", secondaryTitle: L.t("skip"))
         case .talk:
             return FirstRunTourCard(
-                step: .talk, title: canAsk ? "your turn: ask me something" : "you can ask me things too",
+                step: .talk, title: canAsk ? L.t("your turn: ask me something") : L.t("you can ask me things too"),
                 detail: canAsk
-                    ? "hold \(TalkShortcut.current.spokenName) and ask “what’s this?” about anything on your screen. i answer out loud and point."
-                    : "about anything on your screen, out loud, and i’ll point at it. add your email to switch it on, free.",
+                    ? L.f("hold {0} and ask “what’s this?” about anything on your screen. i answer out loud and point.", TalkShortcut.current.spokenName)
+                    : L.t("about anything on your screen, out loud, and i’ll point at it. add your email to switch it on, free."),
                 keys: TalkShortcut.current.keycaps, status: status, statusIsGood: statusIsGood,
-                primaryTitle: canAsk ? "next" : "add email", secondaryTitle: "skip")
+                primaryTitle: canAsk ? L.t("next") : L.t("add email"), secondaryTitle: L.t("skip"))
         case .act:
             return FirstRunTourCard(
-                step: .act, title: canAsk ? "hand me a task" : "i can do things for you too",
-                detail: canAsk ? taskExamples : "open apps, make folders, and more, just by asking. add your email to switch it on, free.",
+                step: .act, title: canAsk ? L.t("hand me a task") : L.t("i can do things for you too"),
+                detail: canAsk ? taskExamples : L.t("open apps, make folders, and more, just by asking. add your email to switch it on, free."),
                 keys: TalkShortcut.current.keycaps, status: status, statusIsGood: statusIsGood,
-                primaryTitle: canAsk ? "next" : "add email", secondaryTitle: "skip")
+                primaryTitle: canAsk ? L.t("next") : L.t("add email"), secondaryTitle: L.t("skip"))
         case .done:
             return FirstRunTourCard(
-                step: .done, title: "you’re all set",
-                detail: "hover the notch any time. keys, microphone and the rest live in settings.",
+                step: .done, title: L.t("you’re all set"),
+                detail: L.t("hover the notch any time. keys, microphone and the rest live in settings."),
                 symbol: "checkmark.circle.fill",
-                primaryTitle: "open settings", secondaryTitle: "done")
+                primaryTitle: L.t("open settings"), secondaryTitle: L.t("done"))
         case .openAtLogin:
             return FirstRunTourCard(
-                step: .openAtLogin, title: "open me when your mac starts?",
-                detail: "then \(key) works from the moment you log in, without opening me first.",
+                step: .openAtLogin, title: L.t("open me when your mac starts?"),
+                detail: L.f("then {0} works from the moment you log in, without opening me first.", key),
                 symbol: "power", status: status, statusIsGood: statusIsGood,
-                primaryTitle: statusIsGood ? nil : "yes, open at login", secondaryTitle: statusIsGood ? "close" : "not now")
+                primaryTitle: statusIsGood ? nil : L.t("yes, open at login"), secondaryTitle: statusIsGood ? L.t("close") : L.t("not now"))
         }
     }
 }
@@ -734,7 +734,7 @@ struct FirstRunTourCardView: View {
                 if let field = card.field {
                     NotchComposerTextField(
                         text: $controller.fieldText,
-                        placeholder: field == .email ? "you@example.com" : "6-digit code",
+                        placeholder: field == .email ? L.t("you@example.com") : L.t("6-digit code"),
                         onSubmit: { controller.submitField() },
                         onEscape: {}
                     )
@@ -756,8 +756,8 @@ struct FirstRunTourCardView: View {
                     Button(action: { controller.changeMicrophone() }) {
                         HStack(spacing: 4) {
                             Image(systemName: "mic.fill").font(.system(size: 10))
-                            Text("listening through \(microphoneName) ·").lineLimit(1)
-                            Text("change").underline()
+                            Text(L.f("listening through {0} ·", microphoneName)).lineLimit(1)
+                            Text(L.t("change")).underline()
                         }
                         .font(.system(size: 12, weight: card.microphoneNeedsAttention ? .semibold : .regular))
                         .foregroundColor(card.microphoneNeedsAttention ? DS.HUD.text : DS.HUD.text3)

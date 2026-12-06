@@ -1951,14 +1951,14 @@ struct NotchCompactStatusView: View {
                     .contentShape(Rectangle())
                     .onTapGesture { companionManager.stopGuide() }
                     .pointerCursor()
-                    .help("click to stop the guide")
+                    .help(L.t("click to stop the guide"))
             } else if isSpeaking {
                 // Only while speaking, so a click on the busy strip otherwise still opens the panel.
                 Color.clear
                     .contentShape(Rectangle())
                     .onTapGesture { companionManager.stopSpeaking() }
                     .pointerCursor()
-                    .help("click to stop speaking")
+                    .help(L.t("click to stop speaking"))
             } else if isQuestionOnItsWay {
                 // A question on its way (the pause before sending, or the first step of a guide being
                 // looked up): a click stops it, as esc does.
@@ -1966,7 +1966,7 @@ struct NotchCompactStatusView: View {
                     .contentShape(Rectangle())
                     .onTapGesture { companionManager.stopAskLane(from: "the island") }
                     .pointerCursor()
-                    .help("click to stop")
+                    .help(L.t("click to stop"))
             }
         }
     }
@@ -1987,23 +1987,23 @@ struct NotchCompactStatusView: View {
                     HStack(spacing: 5) {
                         Image(systemName: "stop.circle.fill")
                             .font(.system(size: 15))
-                        Text("stop guide")
+                        Text(L.t("stop guide"))
                             .font(.system(size: 12, weight: .semibold))
                     }
                     .foregroundColor(DS.HUD.text)
                     .accessibilityElement(children: .combine)
-                    .accessibilityLabel("stop the guide")
+                    .accessibilityLabel(L.t("stop the guide"))
                 } else if isSpeaking {
                     // The whole strip stops the voice on a click; this says so.
                     Image(systemName: "stop.circle.fill")
                         .font(.system(size: 15))
                         .foregroundColor(DS.HUD.text)
-                        .accessibilityLabel("stop speaking")
+                        .accessibilityLabel(L.t("stop speaking"))
                 } else if isQuestionOnItsWay {
                     Image(systemName: "stop.circle.fill")
                         .font(.system(size: 15))
                         .foregroundColor(DS.HUD.text)
-                        .accessibilityLabel("stop")
+                        .accessibilityLabel(L.t("stop"))
                 }
     }
 
@@ -2016,7 +2016,7 @@ struct NotchCompactStatusView: View {
     static func detailLine(voiceState: CompanionVoiceState, agentActivityText: String?, lastTranscript: String?) -> String? {
         if voiceState == .idle { return nil }
         if let agentActivityText, !agentActivityText.isEmpty { return agentActivityText }
-        if voiceState == .responding, let lastTranscript, !lastTranscript.isEmpty { return "“\(lastTranscript)”" }
+        if voiceState == .responding, let lastTranscript, !lastTranscript.isEmpty { return L.f("“{0}”", lastTranscript) }
         return nil
     }
 
@@ -2025,24 +2025,24 @@ struct NotchCompactStatusView: View {
         if let askIslandStatus = companionManager.askIslandStatus { return askIslandStatus }
         if let guideStep = companionManager.guideStepUnderWay {
             switch companionManager.voiceState {
-            case .processing: return "step \(guideStep + 1) · looking"
-            case .idle: return "step \(guideStep) · your turn"
-            default: return "step \(guideStep)"
+            case .processing: return L.f("step {0} · looking", guideStep + 1)
+            case .idle: return L.f("step {0} · your turn", guideStep)
+            default: return L.f("step {0}", guideStep)
             }
         }
         let isDictating = companionManager.isDictatingToFrontApp
         switch companionManager.voiceState {
         case .idle:
-            if companionManager.agentActivityText != nil { return "an agent is working" }
-            return companionManager.isAlwaysListening ? "hands-free · just talk" : "openclicky"
+            if companionManager.agentActivityText != nil { return L.t("an agent is working") }
+            return companionManager.isAlwaysListening ? L.t("hands-free · just talk") : "openclicky"
         case .listening:
-            if isDictating { return "dictating" }
-            return companionManager.isAlwaysListening ? "listening · hands-free" : "listening"
+            if isDictating { return L.t("dictating") }
+            return companionManager.isAlwaysListening ? L.t("listening · hands-free") : L.t("listening")
         case .processing:
-            if isDictating { return "typing it in" }
-            return companionManager.agentActivityText == nil ? "looking at your screen" : "working"
+            if isDictating { return L.t("typing it in") }
+            return companionManager.agentActivityText == nil ? L.t("looking at your screen") : L.t("working")
         case .responding:
-            return companionManager.answeringSourceName.map { "speaking · \($0)" } ?? "speaking"
+            return companionManager.answeringSourceName.map { L.f("speaking · {0}", $0) } ?? L.t("speaking")
         }
     }
 }
@@ -2098,11 +2098,11 @@ struct NotchComposerView: View {
                 .foregroundColor(DS.HUD.pointer)
             NotchComposerTextField(
                 text: $requestText,
-                placeholder: companionManager.notchHUDManager.composerThreadId == nil ? "ask clicky anything about your screen…" : "follow up with the agent…",
+                placeholder: companionManager.notchHUDManager.composerThreadId == nil ? L.t("ask clicky anything about your screen…") : L.t("follow up with the agent…"),
                 onSubmit: submitRequest,
                 onEscape: { companionManager.notchHUDManager.closeTextComposer() }
             )
-            Text(requestText.isEmpty ? "esc" : "↩ send")
+            Text(requestText.isEmpty ? "esc" : L.t("↩ send"))
                 .font(.system(size: 9.5, weight: .medium, design: .monospaced))
                 .foregroundColor(Color.white.opacity(0.5))
                 .padding(.horizontal, 5)

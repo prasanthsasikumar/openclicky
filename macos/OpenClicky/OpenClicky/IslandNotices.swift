@@ -138,11 +138,11 @@ final class IslandNoticeCenter {
         let firstLine = result.text.split(whereSeparator: \.isNewline).first.map(String.init)?.trimmingCharacters(in: .whitespaces)
         var detail = firstLine.flatMap { $0.isEmpty ? nil : $0 } ?? result.title
         if !result.artifacts.isEmpty {
-            detail += result.artifacts.count == 1 ? " · 1 file" : " · \(result.artifacts.count) files"
+            detail += result.artifacts.count == 1 ? L.t(" · 1 file") : L.f(" · {0} files", result.artifacts.count)
         }
         return IslandNotice(id: "job-\(result.threadId)", tone: finished ? .done : .trouble,
-                            title: finished ? "A job is done" : "A job stopped early",
-                            detail: detail, actionTitle: result.threadId.isEmpty ? nil : "Open", seconds: finished ? 10 : 14)
+                            title: finished ? L.t("A job is done") : L.t("A job stopped early"),
+                            detail: detail, actionTitle: result.threadId.isEmpty ? nil : L.t("Open"), seconds: finished ? 10 : 14)
     }
 
     private func postJobFinished(_ result: OpenClickyAgentResultSummary) {
@@ -258,7 +258,7 @@ struct IslandCountdownRing: View {
         }
         .buttonStyle(.plain)
         .pointerCursor()
-        .accessibilityLabel("dismiss")
+        .accessibilityLabel(L.t("dismiss"))
     }
 }
 

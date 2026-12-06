@@ -32,5 +32,5 @@ nonisolated enum SafetyBlock {
 
     /// What the person hears. It is also remembered as the reply, so a "why?" or a "yes" after it is
     /// answered knowing what happened.
-    static let sentence = "the ai i use has a safety filter, and it stopped that answer. i can still explain the ideas behind it, if you'd like."
+    static let sentence = L.sentence("the ai i use has a safety filter, and it stopped that answer. i can still explain the ideas behind it, if you'd like.")
 }

@@ -54,7 +54,7 @@ struct IslandSettingsView: View {
         .padding(.top, model.cardTopInset)
         .environment(\.colorScheme, .dark)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("settings")
+        .accessibilityLabel(L.t("settings"))
     }
 
     private var header: some View {
@@ -62,21 +62,21 @@ struct IslandSettingsView: View {
             if !trail.isEmpty && query.isEmpty {
                 Button(action: goBack) { Image(systemName: "chevron.left") }
                     .buttonStyle(IslandIconButtonStyle(size: 11, frameScale: 2))
-                    .help("back")
-                    .accessibilityLabel("back")
+                    .help(L.t("back"))
+                    .accessibilityLabel(L.t("back"))
             }
-            Text(query.isEmpty ? page.title : "Search results")
+            Text(query.isEmpty ? page.title : L.t("Search results"))
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundColor(DS.HUD.text)
             Spacer()
             Button(action: openInWindow) { Image(systemName: "macwindow") }
                 .buttonStyle(IslandIconButtonStyle(size: 11, frameScale: 2))
-                .help("open settings in the window")
-                .accessibilityLabel("open settings in the window")
+                .help(L.t("open settings in the window"))
+                .accessibilityLabel(L.t("open settings in the window"))
             Button(action: { model.dismiss() }) { Image(systemName: "xmark") }
                 .buttonStyle(IslandIconButtonStyle(size: 10, frameScale: 2.2))
-                .help("close settings")
-                .accessibilityLabel("close settings")
+                .help(L.t("close settings"))
+                .accessibilityLabel(L.t("close settings"))
                 .keyboardShortcut(.cancelAction)
         }
         .padding(.leading, IslandSettingsLayout.sidebarWidth + 18)
@@ -88,7 +88,7 @@ struct IslandSettingsView: View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass").font(.system(size: 10.5, weight: .semibold)).foregroundColor(DS.HUD.text3)
-                TextField("Search", text: $searchText)
+                TextField(L.t("Search"), text: $searchText)
                     .textFieldStyle(.plain)
                     .font(.system(size: 12))
                     .foregroundColor(DS.HUD.text)
@@ -139,7 +139,7 @@ struct IslandSettingsView: View {
         if !query.isEmpty {
             let matches = relevantItems.filter { $0.matches(query) }
             if matches.isEmpty {
-                Text("No settings match “\(query)”.")
+                Text(L.f("No settings match “{0}”.", query))
                     .font(.system(size: 12.5))
                     .foregroundColor(DS.HUD.text2)
             } else {

@@ -91,10 +91,10 @@ enum TalkShortcut: String, CaseIterable, Identifiable {
     /// The pop-up's label.
     var settingsTitle: String {
         switch self {
-        case .automatic: return "Automatic"
-        case .controlOption: return "Control Option ⌃⌥"
-        case .optionShift: return "Option Shift ⌥⇧"
-        case .controlShift: return "Control Shift ⌃⇧"
+        case .automatic: return L.t("Automatic")
+        case .controlOption: return L.t("Control Option ⌃⌥")
+        case .optionShift: return L.t("Option Shift ⌥⇧")
+        case .controlShift: return L.t("Control Shift ⌃⇧")
         }
     }
 }
@@ -142,7 +142,7 @@ enum VoiceOverAnnouncer {
         // A [POINT] label is a few words ("save button"); the tour's bubbles are whole sentences,
         // which read better as they are.
         let wordCount = label.split(whereSeparator: \.isWhitespace).count
-        return wordCount <= 5 ? "pointing at \(label)" : label
+        return wordCount <= 5 ? L.f("pointing at {0}", label) : label
     }
 }
 

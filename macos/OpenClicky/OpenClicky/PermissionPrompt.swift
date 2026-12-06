@@ -31,20 +31,20 @@ enum PermissionStep: String, CaseIterable, Identifiable {
     /// The permission's name in the checklist under every card.
     var shortName: String {
         switch self {
-        case .microphone: return "microphone"
-        case .accessibility: return "accessibility"
-        case .screenRecording: return "screen recording"
-        case .screenContent: return "screen content"
+        case .microphone: return L.t("microphone")
+        case .accessibility: return L.t("accessibility")
+        case .screenRecording: return L.t("screen recording")
+        case .screenContent: return L.t("screen content")
         }
     }
 
     /// What the permission is for, in the card's own words (lowercase, one sentence).
     var headline: String {
         switch self {
-        case .microphone: return "i need the microphone to hear you"
-        case .accessibility: return "i need accessibility to paste and point"
-        case .screenRecording: return "i need screen recording to see what you mean"
-        case .screenContent: return "i need to see your screen"
+        case .microphone: return L.t("i need the microphone to hear you")
+        case .accessibility: return L.t("i need accessibility to paste and point")
+        case .screenRecording: return L.t("i need screen recording to see what you mean")
+        case .screenContent: return L.t("i need to see your screen")
         }
     }
 
@@ -52,31 +52,31 @@ enum PermissionStep: String, CaseIterable, Identifiable {
     /// granting (or not), not the mechanism.
     var detail: String {
         switch self {
-        case .microphone: return "only while you hold a shortcut or go hands-free."
-        case .accessibility: return "macOS asks once. until then, dictated words wait on the clipboard."
-        case .screenRecording: return "i only look while you talk to me."
-        case .screenContent: return "pick a display in the panel macOS shows."
+        case .microphone: return L.t("only while you hold a shortcut or go hands-free.")
+        case .accessibility: return L.t("macOS asks once. until then, dictated words wait on the clipboard.")
+        case .screenRecording: return L.t("i only look while you talk to me.")
+        case .screenContent: return L.t("pick a display in the panel macOS shows.")
         }
     }
 
     /// The line once the request is out and we're waiting on the user in System Settings.
     var waitingDetail: String {
         switch self {
-        case .microphone: return "switch openclicky on in the microphone list."
-        case .accessibility: return "drag me into the accessibility list."
-        case .screenRecording: return "switch openclicky on (or drag me into the list), then quit & reopen."
-        case .screenContent: return "waiting for the capture panel…"
+        case .microphone: return L.t("switch openclicky on in the microphone list.")
+        case .accessibility: return L.t("drag me into the accessibility list.")
+        case .screenRecording: return L.t("switch openclicky on (or drag me into the list), then quit & reopen.")
+        case .screenContent: return L.t("waiting for the capture panel…")
         }
     }
 
-    var buttonTitle: String { "grant" }
+    var buttonTitle: String { L.t("grant") }
 
     var waitingButtonTitle: String {
         switch self {
-        case .microphone: return "open"
-        case .accessibility: return "open"
-        case .screenRecording: return "quit & reopen"
-        case .screenContent: return "try again"
+        case .microphone: return L.t("open")
+        case .accessibility: return L.t("open")
+        case .screenRecording: return L.t("quit & reopen")
+        case .screenContent: return L.t("try again")
         }
     }
 }
@@ -124,14 +124,14 @@ struct PermissionPrompt: Equatable {
 
     var headline: String {
         switch stage {
-        case .overview: return "four permissions to set up:"
+        case .overview: return L.t("four permissions to set up:")
         case .ask, .waiting: return step.headline
         }
     }
 
     var detail: String {
         switch stage {
-        case .overview: return "macOS asks for each in turn, and i'll say what it's for. first, accessibility, so i can paste and point."
+        case .overview: return L.t("macOS asks for each in turn, and i'll say what it's for. first, accessibility, so i can paste and point.")
         case .ask: return step.detail
         case .waiting: return step.waitingDetail
         }
@@ -139,7 +139,7 @@ struct PermissionPrompt: Equatable {
 
     var buttonTitle: String {
         switch stage {
-        case .overview: return "let's start"
+        case .overview: return L.t("let's start")
         case .ask: return step.buttonTitle
         case .waiting: return step.waitingButtonTitle
         }
@@ -359,7 +359,7 @@ struct PermissionPromptView: View {
                     .pointerCursor()
 
                     Button(action: { controller.dismiss() }) {
-                        Text("later")
+                        Text(L.t("later"))
                             .font(.system(size: 12))
                             .foregroundColor(DS.HUD.text2)
                             .frame(minWidth: 72)
@@ -368,7 +368,7 @@ struct PermissionPromptView: View {
                     }
                     .buttonStyle(.plain)
                     .pointerCursor()
-                    .help("hide these cards until openclicky next opens")
+                    .help(L.t("hide these cards until openclicky next opens"))
                 }
                 .fixedSize()
             }
@@ -379,14 +379,14 @@ struct PermissionPromptView: View {
 
             if prompt.offersAccessibilityTrustReset {
                 Button(action: { controller.resetAccessibilityTrust() }) {
-                    Text("already switched on? reset it and try again")
+                    Text(L.t("already switched on? reset it and try again"))
                         .font(.system(size: 11))
                         .foregroundColor(DS.HUD.text3)
                         .underline()
                 }
                 .buttonStyle(.plain)
                 .pointerCursor()
-                .help("removes openclicky from the accessibility list and relaunches, so it can be granted again")
+                .help(L.t("removes openclicky from the accessibility list and relaunches, so it can be granted again"))
                 .padding(.leading, DS.HUD.tileSize + 14)
             }
         }
@@ -405,8 +405,8 @@ struct PermissionPromptView: View {
             }
             .buttonStyle(.plain)
             .pointerCursor()
-            .help("settings")
-            .accessibilityLabel("settings")
+            .help(L.t("settings"))
+            .accessibilityLabel(L.t("settings"))
             .padding(.top, topInset + 2)
             .padding(.trailing, 10)
         }
@@ -430,7 +430,7 @@ struct PermissionPromptView: View {
         .lineLimit(1)
         .minimumScaleFactor(0.85)
         .accessibilityElement()
-        .accessibilityLabel("step \((PermissionStep.allCases.firstIndex(of: prompt.step) ?? 0) + 1) of \(PermissionStep.allCases.count): " + prompt.checklist.map { "\($0.step.shortName) \($0.isGranted ? "granted" : "not yet")" }.joined(separator: ", "))
+        .accessibilityLabel(L.f("step {0} of {1}: ", (PermissionStep.allCases.firstIndex(of: prompt.step) ?? 0) + 1, PermissionStep.allCases.count) + prompt.checklist.map { "\($0.step.shortName) \($0.isGranted ? L.t("granted") : L.t("not yet"))" }.joined(separator: ", "))
     }
 
     private func checklistColor(for item: PermissionChecklistItem) -> Color {

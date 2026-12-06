@@ -113,7 +113,7 @@ struct GuidedStepRules {
 enum GuidedStepClickCheck {
     /// Farther than this from the pointed spot (screen points) is off target.
     static let offTargetDistance: CGFloat = 120
-    static let offTargetCaption = "that wasn't the spot i pointed at, let me look"
+    static let offTargetCaption = L.t("that wasn't the spot i pointed at, let me look")
 
     enum Verdict: Equatable {
         /// No click (Return or Tab finished the step) or nothing was pointed at.
