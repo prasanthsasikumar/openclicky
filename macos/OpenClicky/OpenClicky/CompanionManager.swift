@@ -2765,17 +2765,20 @@ final class CompanionManager: ObservableObject {
     /// it back before, so the island stayed "speaking" after a notice until the next question.
     func speakWithSystemVoice(_ text: String) {
         let noticeEnded = beginNotice()
+        // The recordings and VoiceOver's words are English; another screen language says the
+        // sentence in its own words instead (the dictionaries carry the fixed notices).
+        let spokenText = L.sentence(text)
         if answersGoToVoiceOver {
-            VoiceOverAnnouncer.announce(text)
-            let seconds = VoiceOverAnnouncer.estimatedSpeakingSeconds(for: text)
+            VoiceOverAnnouncer.announce(spokenText)
+            let seconds = VoiceOverAnnouncer.estimatedSpeakingSeconds(for: spokenText)
             DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { noticeEnded() }
             return
         }
         // A fixed notice that has a recording plays it, in the app's own voice.
-        if let line = RecordedVoice.line(forSpokenText: text), recordedVoice.play(line, onFinished: noticeEnded) {
+        if L.language == "en", let line = RecordedVoice.line(forSpokenText: text), recordedVoice.play(line, onFinished: noticeEnded) {
             return
         }
-        sayWithMacVoice(text, onEnded: noticeEnded)
+        sayWithMacVoice(spokenText, onEnded: noticeEnded)
     }
 
     /// Says an account notice in the voice picked in Settings → Clicky → Voice (Kokoro, a key's
@@ -2785,7 +2788,9 @@ final class CompanionManager: ObservableObject {
     /// or a voice that fails goes through the system voice, which plays the recording when there is one.
     func speakNoticeInPickedVoice(_ text: String) {
         let picked = SpeechVoiceChoice.current()
-        let isRecorded = RecordedVoice.line(forSpokenText: text) != nil
+        // The recordings are English; another screen language speaks the sentence's own words.
+        let spokenText = L.sentence(text)
+        let isRecorded = L.language == "en" && RecordedVoice.line(forSpokenText: text) != nil
         let voice = picked == .account && !isRecorded
             ? SpeechVoiceChoice.fastestLocalVoice(kokoroInstalled: KokoroVoice.isInstalled, languageCode: ReplyLanguage.currentCode)
             : picked
@@ -2796,14 +2801,14 @@ final class CompanionManager: ObservableObject {
         let noticeEnded = beginNotice()
         noticeVoiceTask = Task { [weak self] in
             do {
-                let audio = try await CloudVoiceSpeaker.audio(for: text, voice: voice)
+                let audio = try await CloudVoiceSpeaker.audio(for: spokenText, voice: voice)
                 guard let self, !Task.isCancelled else { return }
                 try await self.answerVoicePlayer.playToCompletion(audio)
                 noticeEnded()
             } catch {
                 guard let self, !Task.isCancelled else { return }
                 AppLog.append("notice: \(voice.rawValue) failed (\((error as NSError).code)); the system voice says it")
-                self.sayWithMacVoice(text, onEnded: noticeEnded)
+                self.sayWithMacVoice(spokenText, onEnded: noticeEnded)
             }
         }
     }

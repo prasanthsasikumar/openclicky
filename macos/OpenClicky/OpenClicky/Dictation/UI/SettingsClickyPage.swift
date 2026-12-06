@@ -80,6 +80,12 @@ extension SettingsCatalog {
                 keywords: ["language", "english", "hindi", "tamil", "spanish", "french", "speak", "reply", "listen"],
                 view: AnyView(ReplyLanguageRow(settings: settings))),
             SettingsItem(
+                id: "clicky.screenLanguage",
+                title: L.t("Screen language"),
+                detail: L.t("The language on buttons, menus, and settings. Changes the next time OpenClicky starts."),
+                keywords: ["screen language", "app language", "interface", "ui", "chinese", "english", "简体中文", "中文", "界面语言", "语言"],
+                view: AnyView(ScreenLanguageRow())),
+            SettingsItem(
                 id: "clicky.speechVoice",
                 title: "Voice", detail: "Who speaks the answers: the cloud voice, or this Mac’s own voice, free and offline.",
                 keywords: ["voice", "speech", "tts", "text to speech", "elevenlabs", "eleven labs", "offline", "on device",
@@ -666,6 +672,29 @@ private struct ReplyLanguageRow: View {
                 }
             )) {
                 ForEach(ReplyLanguage.choices(region: settings.region, currentCode: languageCode)) { choice in Text(choice.name).tag(choice.code) }
+            }
+            .labelsHidden().fixedSize()
+            .pointerCursor()
+        }
+    }
+}
+
+/// The language on the screen (`app.language`), which can follow Clicky's own language or be
+/// picked on its own. Nothing redraws until the next launch, as the detail says.
+private struct ScreenLanguageRow: View {
+    @State private var screenLanguage = UserDefaults.standard.string(forKey: AppLanguage.preferenceKey) ?? AppLanguage.defaultChoice
+
+    var body: some View {
+        SettingsRow(title: L.t("Screen language"),
+                    detail: L.t("The language on buttons, menus, and settings. Changes the next time OpenClicky starts.")) {
+            Picker("", selection: Binding(
+                get: { screenLanguage },
+                set: { chosenLanguage in
+                    screenLanguage = chosenLanguage
+                    UserDefaults.standard.set(chosenLanguage, forKey: AppLanguage.preferenceKey)
+                }
+            )) {
+                ForEach(AppLanguage.choices, id: \.value) { choice in Text(choice.title).tag(choice.value) }
             }
             .labelsHidden().fixedSize()
             .pointerCursor()

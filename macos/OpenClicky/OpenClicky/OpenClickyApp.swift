@@ -20,6 +20,12 @@ enum OpenClickyMain {
     static func main() {
         if CommandLine.arguments.contains(KokoroHelper.flag) { KokoroHelper.run() }
         if CommandLine.arguments.contains(ParakeetHelper.flag) { ParakeetHelper.run() }
+        // The window's words are in the language Settings → Clicky → Screen language picked. Not
+        // under XCTest: the tests assert the English copy, and the launch would translate it.
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+            L.setLanguage(AppLanguage.resolve(stored: UserDefaults.standard.string(forKey: AppLanguage.preferenceKey),
+                                              spokenCode: ReplyLanguage.currentCode))
+        }
         OpenClickyApp.main()
     }
 }
