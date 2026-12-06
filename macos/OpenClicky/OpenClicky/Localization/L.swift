@@ -108,17 +108,33 @@ nonisolated enum L {
     nonisolated(unsafe) private static var cachedTables: [String: [String: String]] = [:]
 
     private static func loadTable(named code: String, from bundle: Bundle) -> [String: String] {
-        guard let url = bundle.url(forResource: code, withExtension: "json"),
-              let data = try? Data(contentsOf: url) else {
+        let allJsonUrls = bundle.urls(forResourcesWithExtension: "json", subdirectory: nil) ?? []
+        let matchingUrls = allJsonUrls
+            .filter { url in
+                let fileName = url.lastPathComponent
+                return fileName == "\(code).json" || (fileName.hasPrefix("\(code)-") && fileName.hasSuffix(".json"))
+            }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+        guard !matchingUrls.isEmpty else {
             AppLog.append("localization: could not load \(code).json")
             return [:]
         }
-        do {
-            return try JSONDecoder().decode([String: String].self, from: data)
-        } catch {
-            AppLog.append("localization: could not load \(code).json")
-            return [:]
+        var mergedTable: [String: String] = [:]
+        for url in matchingUrls {
+            guard let data = try? Data(contentsOf: url) else {
+                AppLog.append("localization: could not load \(url.lastPathComponent)")
+                continue
+            }
+            do {
+                let shardTable = try JSONDecoder().decode([String: String].self, from: data)
+                for (englishKey, translatedText) in shardTable {
+                    mergedTable[englishKey] = translatedText
+                }
+            } catch {
+                AppLog.append("localization: could not load \(url.lastPathComponent)")
+            }
         }
+        return mergedTable
     }
 
     /// The dictionary's words for `english`, or nil when the language has none.

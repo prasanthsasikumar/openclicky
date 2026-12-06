@@ -92,11 +92,11 @@ function withoutComments(source) {
   return result;
 }
 
-/** The keys a Swift file uses in `L.t(…)` and `L.f(…)`, and the interpolated ones as written. */
+/** The keys a Swift file uses in `L.t(…)`, `L.f(…)`, and literal `L.sentence(…)`. */
 function localizationCallsIn(source) {
   const keys = [];
   const interpolatedKeys = [];
-  const callPattern = /L\.(?:t|f)\(\s*"((?:[^"\\]|\\.)*)"/g;
+  const callPattern = /L\.(?:t|f|sentence)\(\s*"((?:[^"\\]|\\.)*)"/g;
   for (const match of source.matchAll(callPattern)) {
     const literal = match[1];
     if (literal.includes("\\(")) interpolatedKeys.push(literal);
@@ -147,6 +147,21 @@ function duplicateKeysIn(rawJson) {
   return keys.filter((key, position) => keys.indexOf(key) !== position);
 }
 
+const runtimeSource = withoutComments(fs.readFileSync(path.join(localizationDirectory, "L.swift"), "utf8"));
+const translatedMatch = /static let translated[^=]*=\s*\[([^\]]*)\]/.exec(runtimeSource);
+const listedLanguages = new Set(
+  [...(translatedMatch?.[1] ?? "").matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((match) => unescapeSwiftLiteral(match[1])),
+);
+
+function languageCodeForDictionaryFile(fileName) {
+  const baseName = fileName.slice(0, -".json".length);
+  if (listedLanguages.has(baseName)) return baseName;
+  for (const listed of listedLanguages) {
+    if (baseName.startsWith(`${listed}-`)) return listed;
+  }
+  return baseName;
+}
+
 const dictionaries = new Map();
 const dictionaryFiles = fs.existsSync(localizationDirectory)
   ? fs.readdirSync(localizationDirectory).filter((name) => name.endsWith(".json")).sort()
@@ -154,7 +169,7 @@ const dictionaryFiles = fs.existsSync(localizationDirectory)
 if (dictionaryFiles.length === 0) problems.push(`no dictionaries in ${path.relative(process.cwd(), localizationDirectory)}`);
 for (const fileName of dictionaryFiles) {
   const filePath = path.join(localizationDirectory, fileName);
-  const languageCode = fileName.slice(0, -".json".length);
+  const languageCode = languageCodeForDictionaryFile(fileName);
   const rawJson = fs.readFileSync(filePath, "utf8");
   let words;
   try {
@@ -170,11 +185,14 @@ for (const fileName of dictionaryFiles) {
   for (const duplicateKey of new Set(duplicateKeysIn(rawJson))) {
     problems.push(`${fileName}: "${duplicateKey}" appears more than once`);
   }
+  const mergedWords = dictionaries.get(languageCode) ?? {};
   for (const [english, translation] of Object.entries(words)) {
     if (typeof translation !== "string") problems.push(`${fileName}: "${english}" is not a string`);
     else if (translation.trim() === "") problems.push(`${fileName}: "${english}" has no translation`);
+    if (Object.hasOwn(mergedWords, english)) problems.push(`${fileName}: "${english}" duplicates a key already defined for ${languageCode}`);
+    mergedWords[english] = translation;
   }
-  dictionaries.set(languageCode, words);
+  dictionaries.set(languageCode, mergedWords);
 }
 
 const usedKeys = new Set();
@@ -199,11 +217,6 @@ for (const [languageCode, words] of dictionaries) {
 
 /// A dictionary file nobody listed in `L.translated` is never loaded, so the language silently
 /// reads in English. `L.translated` and the folder have to name the same languages.
-const runtimeSource = withoutComments(fs.readFileSync(path.join(localizationDirectory, "L.swift"), "utf8"));
-const translatedMatch = /static let translated[^=]*=\s*\[([^\]]*)\]/.exec(runtimeSource);
-const listedLanguages = new Set(
-  [...(translatedMatch?.[1] ?? "").matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((match) => unescapeSwiftLiteral(match[1])),
-);
 for (const languageCode of dictionaries.keys()) {
   if (!listedLanguages.has(languageCode)) problems.push(`L.translated does not list "${languageCode}", so ${languageCode}.json is never read`);
 }

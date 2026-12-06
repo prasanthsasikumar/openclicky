@@ -17,9 +17,23 @@ import Testing
 struct LocalizationTests {
 
     private func dictionary() throws -> [String: String] {
-        let url = try #require(Bundle.main.url(forResource: "zh-CN", withExtension: "json"))
-        let data = try Data(contentsOf: url)
-        return try JSONDecoder().decode([String: String].self, from: data)
+        let allJsonUrls = Bundle.main.urls(forResourcesWithExtension: "json", subdirectory: nil) ?? []
+        let dictionaryUrls = allJsonUrls
+            .filter { url in
+                let fileName = url.lastPathComponent
+                return fileName == "zh-CN.json" || (fileName.hasPrefix("zh-CN-") && fileName.hasSuffix(".json"))
+            }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+        try #require(!dictionaryUrls.isEmpty)
+        var merged: [String: String] = [:]
+        for url in dictionaryUrls {
+            let data = try Data(contentsOf: url)
+            let shard = try JSONDecoder().decode([String: String].self, from: data)
+            for (english, chinese) in shard {
+                merged[english] = chinese
+            }
+        }
+        return merged
     }
 
     @Test func theSimplifiedChineseDictionaryShipsAndIsComplete() throws {
