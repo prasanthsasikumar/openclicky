@@ -61,6 +61,8 @@ struct AgentSession: Equatable, Identifiable {
     let title: String?
     let activity: AgentActivity
     let lastEventAt: Date
+    /// What the agent said as it finished, once it has (the phone deck shows a line of it).
+    var closingText: String? = nil
 
     /// How long after its last write a working session still counts as live.
     static let liveWindow: TimeInterval = 120
@@ -77,10 +79,14 @@ struct AgentTailParse: Equatable {
     var activity: AgentActivity = .waiting
     var title: String?
     var cwd: String?
+    /// The finished answer's text, set only when the activity is `.idle`.
+    var closingText: String?
 }
 
 enum AgentSessionParser {
     private static let detailLength = 40
+    /// How much of a finished answer is kept: its end, where the question to the person is.
+    private static let closingTextLength = 1500
 
     /// `~/.claude/projects/*/*.jsonl`: one JSON record a line. The activity comes from the last
     /// `assistant` record (idle once its answer finished), `.waiting` when a `user` record follows
@@ -110,6 +116,8 @@ enum AgentSessionParser {
         }
         if let stopReason = message["stop_reason"] as? String, stopReason == "end_turn" || stopReason == "stop_sequence" {
             parse.activity = .idle
+            let textBlocks = (message["content"] as? [[String: Any]] ?? []).filter { $0["type"] as? String == "text" }
+            if let closingText = textBlocks.last?["text"] as? String, !closingText.isEmpty { parse.closingText = String(closingText.suffix(closingTextLength)) }
             return parse
         }
         guard let blocks = message["content"] as? [[String: Any]], let last = blocks.last else {
@@ -134,6 +142,7 @@ enum AgentSessionParser {
     /// for what the model does, `event_msg` `task_complete` once a turn is over.
     static func parseCodexTail(_ text: String) -> AgentTailParse {
         var parse = AgentTailParse()
+        var lastAssistantText: String?
         for record in records(in: text) {
             guard let payload = record["payload"] as? [String: Any] else { continue }
             switch record["type"] as? String {
@@ -150,6 +159,7 @@ enum AgentSessionParser {
                 case "message":
                     let text = (payload["content"] as? [[String: Any]])?.compactMap { $0["text"] as? String }.first ?? ""
                     if payload["role"] as? String == "assistant" {
+                        lastAssistantText = text
                         parse.activity = .writing(firstLine(of: text, limit: 60))
                     } else {
                         parse.activity = .waiting
@@ -161,13 +171,16 @@ enum AgentSessionParser {
             case "event_msg":
                 switch payload["type"] as? String {
                 case "task_complete": parse.activity = .idle
-                case "task_started": parse.activity = .waiting
+                case "task_started":
+                    parse.activity = .waiting
+                    lastAssistantText = nil
                 default: break
                 }
             default:
                 break
             }
         }
+        if parse.activity == .idle, let lastAssistantText, !lastAssistantText.isEmpty { parse.closingText = String(lastAssistantText.suffix(closingTextLength)) }
         return parse
     }
 
@@ -249,13 +262,23 @@ final class AgentSessionWatcher: ObservableObject {
 
     private let roots: AgentLogRoots
     private let now: () -> Date
+    /// The pace while something is watching, and how far back a log may have been written and
+    /// still be listed. The phone deck asks for a faster pace and a longer memory than the island.
+    private let watchedInterval: TimeInterval
+    private let recentWindow: TimeInterval
     private var isEnabled = false
     private var watchers = 0
     private var timer: Timer?
+    /// What each log's tail said when it was last read. A log that has not been written since is
+    /// not read again, which is what lets the poll run every second.
+    private var parsesByLogPath: [String: (modifiedAt: Date, parse: AgentTailParse)] = [:]
 
-    init(roots: AgentLogRoots, now: @escaping () -> Date = Date.init) {
+    init(roots: AgentLogRoots, now: @escaping () -> Date = Date.init,
+         watchedInterval: TimeInterval = AgentSessionWatcher.watchedInterval, recentWindow: TimeInterval = AgentSession.recentWindow) {
         self.roots = roots
         self.now = now
+        self.watchedInterval = watchedInterval
+        self.recentWindow = recentWindow
     }
 
     var liveCount: Int { liveIDs.count }
@@ -268,7 +291,7 @@ final class AgentSessionWatcher: ObservableObject {
 
     var isPolling: Bool { timer != nil }
     var pollInterval: TimeInterval {
-        if watchers > 0 { return Self.watchedInterval }
+        if watchers > 0 { return watchedInterval }
         return noticesAreOn ? Self.noticesInterval : Self.backgroundInterval
     }
 
@@ -288,6 +311,7 @@ final class AgentSessionWatcher: ObservableObject {
         } else {
             sessions = []
             liveIDs = []
+            parsesByLogPath = [:]
         }
         rebuildTimer()
     }
@@ -315,23 +339,35 @@ final class AgentSessionWatcher: ObservableObject {
         if let debugSessions { publish(debugSessions); return }
         #endif
         let now = now()
-        let cutoff = now.addingTimeInterval(-AgentSession.recentWindow)
+        let cutoff = now.addingTimeInterval(-recentWindow)
         var found: [AgentSession] = []
+        var parsesStillWanted: [String: (modifiedAt: Date, parse: AgentTailParse)] = [:]
+        func tailParse(of file: RecentFile, with parser: (String) -> AgentTailParse) -> AgentTailParse {
+            let tailParse: AgentTailParse
+            if let remembered = parsesByLogPath[file.url.path], remembered.modifiedAt == file.modifiedAt {
+                tailParse = remembered.parse
+            } else {
+                tailParse = parser(tail(of: file.url))
+            }
+            parsesStillWanted[file.url.path] = (file.modifiedAt, tailParse)
+            return tailParse
+        }
         for folder in subdirectories(of: roots.claudeProjects) {
             for file in recentFiles(in: folder, newerThan: cutoff) where file.url.pathExtension == "jsonl" {
-                let parse = AgentSessionParser.parseClaudeTail(tail(of: file.url))
+                let parse = tailParse(of: file, with: AgentSessionParser.parseClaudeTail)
                 // OpenClicky's own plan answers run Claude Code in the same scratch folder as Codex.
                 if AgentSessionParser.isOwnScratchRollout(cwd: parse.cwd) { continue }
-                found.append(AgentSession(id: file.url.path, agent: .claudeCode, project: project(from: parse.cwd, fallback: "claude"), title: parse.title, activity: parse.activity, lastEventAt: file.modifiedAt))
+                found.append(AgentSession(id: file.url.path, agent: .claudeCode, project: project(from: parse.cwd, fallback: "claude"), title: parse.title, activity: parse.activity, lastEventAt: file.modifiedAt, closingText: parse.closingText))
             }
         }
         for day in recentCodexDayFolders(under: roots.codexSessions, newerThan: cutoff) {
             for file in recentFiles(in: day, newerThan: cutoff) where file.url.lastPathComponent.hasPrefix("rollout-") && file.url.pathExtension == "jsonl" {
-                let parse = AgentSessionParser.parseCodexTail(tail(of: file.url))
+                let parse = tailParse(of: file, with: AgentSessionParser.parseCodexTail)
                 if AgentSessionParser.isOwnScratchRollout(cwd: parse.cwd) { continue }
-                found.append(AgentSession(id: file.url.path, agent: .codex, project: project(from: parse.cwd, fallback: "codex"), title: parse.title, activity: parse.activity, lastEventAt: file.modifiedAt))
+                found.append(AgentSession(id: file.url.path, agent: .codex, project: project(from: parse.cwd, fallback: "codex"), title: parse.title, activity: parse.activity, lastEventAt: file.modifiedAt, closingText: parse.closingText))
             }
         }
+        parsesByLogPath = parsesStillWanted
         found.sort { a, b in
             let aLive = a.isLive(now: now), bLive = b.isLive(now: now)
             if aLive != bLive { return aLive }

@@ -3,7 +3,7 @@
 //  OpenClicky
 //
 //  What the phone deck answers to each request: the page, the keep-awake video, pairing, the
-//  event stream and the dictation button. It knows who is allowed (the pairing code, then the
+//  event stream, the dictation button and a tap on an agent's row. It knows who is allowed (the pairing code, then the
 //  key) and nothing about sockets, so every rule here is tested by handing it a request.
 //
 
@@ -26,9 +26,13 @@ final class PhoneDeckRouter {
     private let macIsLocked: () -> Bool
     private let currentSnapshotJSON: () -> Data
     private let pressDictationButton: () -> DictationButtonResult
+    /// Brings the terminal of the agent in the row with this id to the front; false if there is
+    /// no such row any more.
+    private let goToAgent: (String) -> Bool
 
     init(key: String, pageBytes: Data, keepAwakeVideoBytes: Data, now: @escaping () -> Date, macIsLocked: @escaping () -> Bool,
-         currentSnapshotJSON: @escaping () -> Data, pressDictationButton: @escaping () -> DictationButtonResult) {
+         currentSnapshotJSON: @escaping () -> Data, pressDictationButton: @escaping () -> DictationButtonResult,
+         goToAgent: @escaping (String) -> Bool = { _ in false }) {
         self.key = key
         self.pageBytes = pageBytes
         self.keepAwakeVideoBytes = keepAwakeVideoBytes
@@ -36,6 +40,7 @@ final class PhoneDeckRouter {
         self.macIsLocked = macIsLocked
         self.currentSnapshotJSON = currentSnapshotJSON
         self.pressDictationButton = pressDictationButton
+        self.goToAgent = goToAgent
     }
 
     /// Shows a new pairing code, replacing any other.
@@ -77,6 +82,12 @@ final class PhoneDeckRouter {
             case .toggled: return .json(200, [:])
             case .stillWriting: return .problem(409, "Still writing the last take")
             }
+        case ("POST", "/api/agent"):
+            // A tap on an agent's row: its terminal comes to the front on the Mac.
+            guard requestCarriesTheKey(request) else { return .problem(401, "bad key") }
+            guard !macIsLocked() else { return .problem(423, "The Mac is locked") }
+            guard let rowID = request.queryItems["id"], goToAgent(rowID) else { return .problem(404, "That agent is no longer listed") }
+            return .json(200, [:])
         default:
             return .problem(404, "not found")
         }

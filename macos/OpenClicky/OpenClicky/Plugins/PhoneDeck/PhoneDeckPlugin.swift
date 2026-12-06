@@ -37,10 +37,19 @@ final class PhoneDeckPlugin: ObservableObject {
     static let shared = PhoneDeckPlugin(
         defaults: .standard,
         keyFileURL: PhoneDeckKey.standardFileURL,
-        makeAgentSessionWatcher: { AgentSessionWatcher(roots: .standard) },
+        makeAgentSessionWatcher: {
+            AgentSessionWatcher(roots: .standard, watchedInterval: PhoneDeckPlugin.logsAreReadEverySeconds, recentWindow: PhoneDeckPlugin.unseenStaysListedSeconds)
+        },
         makeServer: { PhoneDeckServer(preferredPort: PhoneDeckPlugin.preferredPort) },
-        macIsLocked: { PhoneDeckPlugin.macIsLockedNow() }
+        macIsLocked: { PhoneDeckPlugin.macIsLockedNow() },
+        terminalAccess: .live
     )
+
+    /// While a phone is looking the logs are looked at every second: a glance at the phone should
+    /// find what the agent is doing now. A log not written since the last look is not read again.
+    static let logsAreReadEverySeconds: TimeInterval = 1
+    /// A finished agent the person has not looked at stays on the phone this long.
+    static let unseenStaysListedSeconds: TimeInterval = 2 * 60 * 60
 
     @Published private(set) var isEnabled: Bool
     /// The port being listened on; nil while off, or if nothing could be listened on.
@@ -60,6 +69,7 @@ final class PhoneDeckPlugin: ObservableObject {
     private let makeAgentSessionWatcher: () -> AgentSessionWatcher
     private let makeServer: () -> PhoneDeckServer
     private let macIsLocked: () -> Bool
+    private let terminalAccess: PhoneDeckTerminalAccess
     private weak var host: PhoneDeckHost?
 
     private var server: PhoneDeckServer?
@@ -71,14 +81,18 @@ final class PhoneDeckPlugin: ObservableObject {
     private var lastSnapshotSent: Data?
     private var pairingCodeExpiryWork: DispatchWorkItem?
     private var lockObservers: [NSObjectProtocol] = []
+    /// When the person last looked at each row's agent: tapped it, or had its tab in front.
+    private var seenAtByRowID: [String: Date] = [:]
+    private var isAskingWhichTabIsInFront = false
 
     init(defaults: UserDefaults, keyFileURL: URL, makeAgentSessionWatcher: @escaping () -> AgentSessionWatcher,
-         makeServer: @escaping () -> PhoneDeckServer, macIsLocked: @escaping () -> Bool) {
+         makeServer: @escaping () -> PhoneDeckServer, macIsLocked: @escaping () -> Bool, terminalAccess: PhoneDeckTerminalAccess = .none) {
         self.defaults = defaults
         self.keyFileURL = keyFileURL
         self.makeAgentSessionWatcher = makeAgentSessionWatcher
         self.makeServer = makeServer
         self.macIsLocked = macIsLocked
+        self.terminalAccess = terminalAccess
         isEnabled = defaults.bool(forKey: Self.enabledKey)
     }
 
@@ -137,7 +151,8 @@ final class PhoneDeckPlugin: ObservableObject {
             now: Date.init,
             macIsLocked: macIsLocked,
             currentSnapshotJSON: { [weak self] in self?.snapshotJSON() ?? Data("{}".utf8) },
-            pressDictationButton: { [weak self] in self?.pressDictationButton() ?? .stillWriting }
+            pressDictationButton: { [weak self] in self?.pressDictationButton() ?? .stillWriting },
+            goToAgent: { [weak self] rowID in self?.goToAgent(inRowWithID: rowID) ?? false }
         )
         router = newRouter
 
@@ -155,7 +170,10 @@ final class PhoneDeckPlugin: ObservableObject {
         // The logs are read only while a phone is looking: the watcher is made here and switched
         // on with the first event stream.
         let newAgentSessionWatcher = makeAgentSessionWatcher()
-        newAgentSessionWatcher.onRefresh = { [weak self] _ in self?.publishSnapshotIfChanged() }
+        newAgentSessionWatcher.onRefresh = { [weak self] _ in
+            self?.publishSnapshotIfChanged()
+            self?.noteTheTabInFrontAsSeen()
+        }
         agentSessionWatcher = newAgentSessionWatcher
 
         let newServer = makeServer()
@@ -193,6 +211,7 @@ final class PhoneDeckPlugin: ObservableObject {
         server = nil
         router = nil
         lastSnapshotSent = nil
+        seenAtByRowID = [:]
         listeningPort = nil
         connectedPhoneCount = 0
         pairingCodeExpiryWork?.cancel()
@@ -226,14 +245,14 @@ final class PhoneDeckPlugin: ObservableObject {
 
     private func snapshotJSON() -> Data {
         let now = Date()
-        let rows = PhoneDeckSnapshot.rows(from: agentSessionWatcher?.sessions ?? [], now: now)
+        let rows = PhoneDeckSnapshot.rows(from: agentSessionWatcher?.sessions ?? [], now: now, seenAt: seenAtByRowID)
         return PhoneDeckSnapshot.json(rows: rows, dictationState: dictationState, dictationStateSince: dictationStateSince,
                                       dictationNote: "", macIsLocked: macIsLocked(), now: now)
     }
 
     /// The same without the clock, to tell whether anything the phone draws has changed.
     private func snapshotJSONWithoutTheClock() -> Data {
-        let rows = PhoneDeckSnapshot.rows(from: agentSessionWatcher?.sessions ?? [], now: Date())
+        let rows = PhoneDeckSnapshot.rows(from: agentSessionWatcher?.sessions ?? [], now: Date(), seenAt: seenAtByRowID)
         return PhoneDeckSnapshot.json(rows: rows, dictationState: dictationState, dictationStateSince: dictationStateSince,
                                       dictationNote: "", macIsLocked: macIsLocked(), now: Date(timeIntervalSince1970: 0))
     }
@@ -244,6 +263,38 @@ final class PhoneDeckPlugin: ObservableObject {
         guard comparableSnapshot != lastSnapshotSent else { return }
         lastSnapshotSent = comparableSnapshot
         server.sendToEveryEventStream(PhoneDeckSnapshot.serverSentEvent(snapshotJSON()))
+    }
+
+    // MARK: Agents looked at, and going to one
+
+    /// A tap on a row: the agent's terminal comes to the front, and it counts as looked at.
+    private func goToAgent(inRowWithID rowID: String) -> Bool {
+        guard let session = agentSessionWatcher?.sessions.first(where: { PhoneDeckSnapshot.rowID(for: $0) == rowID }) else { return false }
+        AppLog.append("phone deck: go to agent (\(session.project))")
+        terminalAccess.bringForward(session)
+        seenAtByRowID[rowID] = Date()
+        publishSnapshotIfChanged()
+        return true
+    }
+
+    /// A finished agent whose Terminal tab the person has in front has been looked at. Terminal is
+    /// asked only while some finished agent is still unlooked at, and one question at a time.
+    private func noteTheTabInFrontAsSeen() {
+        guard !isAskingWhichTabIsInFront, let server, server.eventStreamCount > 0, let agentSessionWatcher else { return }
+        let unseenSessions = agentSessionWatcher.sessions.filter { session in
+            session.activity == .idle && (seenAtByRowID[PhoneDeckSnapshot.rowID(for: session)] ?? .distantPast) < session.lastEventAt
+        }
+        guard !unseenSessions.isEmpty else { return }
+        isAskingWhichTabIsInFront = true
+        terminalAccess.deviceOfFrontTab { [weak self] deviceOfFrontTab in
+            guard let self else { return }
+            self.isAskingWhichTabIsInFront = false
+            guard let deviceOfFrontTab else { return }
+            for unseenSession in unseenSessions where self.terminalAccess.terminalDevice(unseenSession) == deviceOfFrontTab {
+                self.seenAtByRowID[PhoneDeckSnapshot.rowID(for: unseenSession)] = Date()
+            }
+            self.publishSnapshotIfChanged()
+        }
     }
 
     // MARK: The dictation button

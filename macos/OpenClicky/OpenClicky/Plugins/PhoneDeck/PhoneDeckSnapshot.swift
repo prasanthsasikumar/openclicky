@@ -29,39 +29,91 @@ struct PhoneDeckAgentRow: Equatable {
     let id: String
     let project: String
     let state: State
-    /// A few words: "editing Hero.swift", "may need you", "done".
+    /// A few words: "editing Hero.swift", "may need you", or for a finished session the question
+    /// it closed with.
     let line: String
     let since: Date
+    /// Finished, and the person has not looked at it since: its terminal has not been in front
+    /// and its row has not been tapped.
+    var isUnseen = false
 }
 
 enum PhoneDeckSnapshot {
     /// The most rows sent; the phone shows as many as fit whole.
     static let mostRows = 8
+    /// How long a session that may be waiting, or a finished one already looked at, stays listed.
+    static let staysListedSeconds: TimeInterval = AgentSession.recentWindow
+    /// The longest closing line sent; the phone gives it two lines.
+    static let closingLineLength = 140
 
-    /// One row per session worth a glance: working ones, ones that may be waiting, and ones that
-    /// finished within the watcher's recent window. A session that simply went quiet mid-step
-    /// without being a tool request is left out: nothing true can be said about it in a few words.
-    static func rows(from sessions: [AgentSession], now: Date) -> [PhoneDeckAgentRow] {
+    /// The name the phone knows a session by: the end of its log's file name.
+    static func rowID(for session: AgentSession) -> String {
+        String(URL(fileURLWithPath: session.id).deletingPathExtension().lastPathComponent.suffix(12))
+    }
+
+    /// One row per session worth a glance: ones that may be waiting, finished ones not looked at
+    /// yet (`seenAt` says when each row was last looked at), working ones, and ones that finished
+    /// a short while ago. A session that simply went quiet mid-step without being a tool request
+    /// is left out: nothing true can be said about it in a few words.
+    static func rows(from sessions: [AgentSession], now: Date, seenAt: [String: Date] = [:]) -> [PhoneDeckAgentRow] {
         var rows: [PhoneDeckAgentRow] = []
         for session in sessions {
             let secondsSinceLastEvent = now.timeIntervalSince(session.lastEventAt)
-            let rowID = String(URL(fileURLWithPath: session.id).deletingPathExtension().lastPathComponent.suffix(12))
+            let rowID = rowID(for: session)
             if session.activity == .idle {
-                rows.append(PhoneDeckAgentRow(id: rowID, project: session.project, state: .done, line: "done", since: session.lastEventAt))
+                let isUnseen = (seenAt[rowID] ?? .distantPast) < session.lastEventAt
+                guard isUnseen || secondsSinceLastEvent < staysListedSeconds else { continue }
+                rows.append(PhoneDeckAgentRow(id: rowID, project: session.project, state: .done, line: closingLine(from: session.closingText) ?? "finished",
+                                              since: session.lastEventAt, isUnseen: isUnseen))
             } else if case .tool = session.activity, secondsSinceLastEvent >= AgentSessionNotifier.stalledAfterSeconds {
+                guard secondsSinceLastEvent < staysListedSeconds else { continue }
                 rows.append(PhoneDeckAgentRow(id: rowID, project: session.project, state: .waiting, line: "may need you", since: session.lastEventAt))
             } else if session.isLive(now: now) {
-                rows.append(PhoneDeckAgentRow(id: rowID, project: session.project, state: .working, line: session.activity.line, since: session.lastEventAt))
+                // Between a prompt or a tool's result and the model's next words, it is thinking.
+                let line = session.activity == .waiting ? "thinking" : session.activity.line
+                rows.append(PhoneDeckAgentRow(id: rowID, project: session.project, state: .working, line: line, since: session.lastEventAt))
             }
         }
-        // Ones that may need the person first, then working, then finished; newest first within each.
-        let orderByState: [PhoneDeckAgentRow.State: Int] = [.waiting: 0, .working: 1, .done: 2]
+        // What wants the person first: may be waiting, then finished and not looked at, then
+        // working, then finished and seen; newest first within each.
+        func order(_ row: PhoneDeckAgentRow) -> Int {
+            switch row.state {
+            case .waiting: return 0
+            case .done: return row.isUnseen ? 1 : 3
+            case .working: return 2
+            }
+        }
         rows.sort { firstRow, secondRow in
-            let firstOrder = orderByState[firstRow.state] ?? 3, secondOrder = orderByState[secondRow.state] ?? 3
+            let firstOrder = order(firstRow), secondOrder = order(secondRow)
             if firstOrder != secondOrder { return firstOrder < secondOrder }
             return firstRow.since > secondRow.since
         }
         return Array(rows.prefix(mostRows))
+    }
+
+    /// One line of a finished answer: the last question it asks, or with no question its first
+    /// sentence. Code blocks, tables and headings are passed over and Markdown marks removed.
+    static func closingLine(from closingText: String?) -> String? {
+        guard let closingText else { return nil }
+        var sentences: [String] = []
+        var insideCodeBlock = false
+        for rawLine in closingText.split(whereSeparator: \.isNewline) {
+            var line = rawLine.trimmingCharacters(in: .whitespaces)
+            if line.hasPrefix("```") { insideCodeBlock.toggle(); continue }
+            if insideCodeBlock || line.hasPrefix("|") || line.hasPrefix("#") { continue }
+            line = line.replacingOccurrences(of: #"^([-*>•]|\d+[.)])\s+"#, with: "", options: .regularExpression)
+            line = line.replacingOccurrences(of: #"\[([^\]]+)\]\([^)]*\)"#, with: "$1", options: .regularExpression)
+            line = line.replacingOccurrences(of: #"[*`_]{1,3}"#, with: "", options: .regularExpression)
+            // A sentence ends at a full stop, question mark or exclamation mark followed by a space.
+            let marked = line.replacingOccurrences(of: #"([.?!])\s+"#, with: "$1\n", options: .regularExpression)
+            for sentence in marked.split(separator: "\n") {
+                let trimmedSentence = sentence.trimmingCharacters(in: .whitespaces)
+                if trimmedSentence.count > 1 { sentences.append(trimmedSentence) }
+            }
+        }
+        guard let chosenSentence = sentences.last(where: { $0.hasSuffix("?") }) ?? sentences.first else { return nil }
+        if chosenSentence.count <= closingLineLength { return chosenSentence }
+        return String(chosenSentence.prefix(closingLineLength - 1)).trimmingCharacters(in: .whitespaces) + "…"
     }
 
     static func json(rows: [PhoneDeckAgentRow], dictationState: PhoneDeckDictationState, dictationStateSince: Date,
@@ -72,7 +124,7 @@ enum PhoneDeckSnapshot {
             "locked": macIsLocked,
             // A locked Mac says nothing about what is on it.
             "sessions": macIsLocked ? [] : rows.map { row in
-                ["id": row.id, "project": row.project, "state": row.state.rawValue, "doing": row.line, "since": milliseconds(row.since)] as [String: Any]
+                ["id": row.id, "project": row.project, "state": row.state.rawValue, "doing": row.line, "since": milliseconds(row.since), "unseen": row.isUnseen] as [String: Any]
             },
             "dictation": ["state": dictationState.rawValue, "since": milliseconds(dictationStateSince), "note": dictationNote] as [String: Any],
         ]

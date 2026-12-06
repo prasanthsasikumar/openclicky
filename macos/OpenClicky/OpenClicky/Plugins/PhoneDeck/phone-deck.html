@@ -45,6 +45,13 @@
   .agent[data-s="waiting"] i { background: var(--accent); }
   .agent[data-s="waiting"] b, .agent[data-s="waiting"] span { color: var(--ink); }
   .agent[data-s="waiting"] em { color: var(--accent); }
+  /* finished and not looked at yet: the question it closed with, on two lines */
+  .agent[data-u="1"] { grid-template-columns: auto 1fr auto; row-gap: calc(var(--u) * 1.2); background: #0f1a14; box-shadow: inset 0 0 0 calc(var(--u) * 0.5) var(--ok); }
+  .agent[data-u="1"] b { color: var(--ink); max-width: none; }
+  .agent[data-u="1"] span { grid-column: 1 / -1; grid-row: 2; color: var(--ink); font-size: calc(var(--u) * 6); line-height: 1.25; white-space: normal;
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .agent[data-u="1"] em { color: var(--ok); }
+  .agent:active, .agent[data-going="1"] { opacity: 0.55; }
   @keyframes breathe { 50% { opacity: 0.25; } }
 
   button { font: inherit; color: inherit; border: 0; background: none; padding: 0; }
@@ -123,26 +130,47 @@
     const seconds = Math.max(0, Math.round((Date.now() - skew - time) / 1000));
     return seconds < 60 ? 'now' : seconds < 3600 ? Math.floor(seconds / 60) + 'm' : Math.floor(seconds / 3600) + 'h ' + String(Math.floor(seconds % 3600 / 60)).padStart(2, '0') + 'm';
   };
+  let drawnRows = '';
   function drawBoard() {
     const sessions = state.sessions || [];
     // The clock is the empty screen: it shows only when no agent has anything to say.
     $('deck').dataset.empty = sessions.length ? '0' : '1';
     $('tally').textContent = 'No agents running';
     drawClock(); drawMic();
-    if (!sessions.length) return;
-    const box = $('agents'); box.innerHTML = '';
-    for (const session of sessions) {
-      const row = document.createElement('div'); row.className = 'agent'; row.dataset.s = session.state;
-      const name = document.createElement('b'); name.textContent = session.project;
-      const line = document.createElement('span'); line.textContent = session.doing;
-      const when = document.createElement('em'); when.textContent = ago(session.since);
-      row.append(document.createElement('i'), name, line, when); box.append(row);
+    if (!sessions.length) { drawnRows = ''; return; }
+    const box = $('agents');
+    // The rows are built again only when they change, so a finger already on one is not lost.
+    const rowsWanted = JSON.stringify(sessions.map((session) => [session.id, session.state, session.doing, session.unseen])) + innerWidth + 'x' + innerHeight;
+    if (rowsWanted !== drawnRows) {
+      drawnRows = rowsWanted; box.innerHTML = '';
+      for (const session of sessions) {
+        const row = document.createElement('div'); row.className = 'agent'; row.dataset.s = session.state; row.dataset.id = session.id;
+        if (session.unseen) row.dataset.u = '1';
+        const name = document.createElement('b'); name.textContent = session.project;
+        const line = document.createElement('span'); line.textContent = session.doing;
+        row.append(document.createElement('i'), name, line, document.createElement('em')); box.append(row);
+      }
+      // Show only as many rows as fit whole.
+      while (box.children.length > 1 && box.scrollHeight > box.clientHeight + 1) box.lastChild.remove();
     }
-    // Show only as many rows as fit whole.
-    while (box.children.length > 1 && box.scrollHeight > box.clientHeight + 1) box.lastChild.remove();
     const hidden = sessions.length - box.children.length;
-    if (hidden > 0) { const last = box.lastChild.querySelector('em'); last.textContent = '+' + hidden + ' more · ' + last.textContent; }
+    [...box.children].forEach((row, index) => {
+      const session = sessions[index];
+      // A working agent's last step is always moments old: the time says nothing until it stalls.
+      let when = session.state === 'working' && ago(session.since) === 'now' ? '' : ago(session.since);
+      if (hidden > 0 && index === box.children.length - 1) when = '+' + hidden + ' more' + (when ? ' · ' + when : '');
+      row.lastChild.textContent = when;
+    });
   }
+  // A tap on a row brings that agent's terminal to the front on the Mac.
+  $('agents').addEventListener('click', async (event) => {
+    const row = event.target.closest('.agent');
+    if (!row || demo) return;
+    row.dataset.going = '1';
+    if (navigator.vibrate) navigator.vibrate(20);
+    try { await fetch('/api/agent?k=' + encodeURIComponent(key) + '&id=' + encodeURIComponent(row.dataset.id), { method: 'POST' }); } catch { /* the stream will say if the Mac is away */ }
+    delete row.dataset.going;
+  });
   function drawClock() {
     const date = new Date();
     $('clock').innerHTML = (date.getHours() % 12 || 12) + ':' + String(date.getMinutes()).padStart(2, '0') + '<small>' + (date.getHours() < 12 ? 'AM' : 'PM') + '</small>';
@@ -234,8 +262,8 @@
         { id: 'a', project: 'openclicky', state: demo === 'listening' ? 'waiting' : 'working', doing: demo === 'listening' ? 'may need you' : 'editing AnswerVoiceSession.swift', since: minutesAgo(4) },
         { id: 'b', project: 'flowsxr-hq', state: 'working', doing: 'running: npm test', since: minutesAgo(0.3) },
         { id: 'c', project: 'Determ', state: 'working', doing: 'browsing', since: minutesAgo(1) },
-        { id: 'd', project: 'AISEE-BIN', state: 'done', doing: 'done', since: minutesAgo(8) },
-        { id: 'e', project: 'clicky-deck', state: 'done', doing: 'done', since: minutesAgo(9) },
+        { id: 'd', project: 'AISEE-BIN', state: 'done', unseen: true, doing: 'Shall I also add the weekly summary to the dashboard, or leave it for the next pass?', since: minutesAgo(8) },
+        { id: 'e', project: 'clicky-deck', state: 'done', doing: 'The hooks are installed.', since: minutesAgo(9) },
       ],
       dictation: { state: demo === 'listening' ? 'listening' : 'idle', since: Date.now() - 12e3, note: '' } };
   }

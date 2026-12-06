@@ -143,7 +143,7 @@ struct PhoneDeckSnapshotTests {
     private let now = Date(timeIntervalSince1970: 1_800_000_000)
 
     private func session(_ project: String, _ activity: AgentActivity, secondsAgo: TimeInterval, file: String? = nil) -> AgentSession {
-        AgentSession(id: "/logs/\(file ?? project)-0123456789abcdef.jsonl", agent: .claudeCode, project: project, title: nil, activity: activity, lastEventAt: now.addingTimeInterval(-secondsAgo))
+        AgentSession(id: "/logs/0123456789ab-\(file ?? project).jsonl", agent: .claudeCode, project: project, title: nil, activity: activity, lastEventAt: now.addingTimeInterval(-secondsAgo))
     }
 
     @Test func aWorkingSessionSaysWhatItIsDoing() {
@@ -168,14 +168,49 @@ struct PhoneDeckSnapshotTests {
         #expect(rows.first?.state == .done)
     }
 
-    @Test func onesThatMayNeedThePersonComeFirstThenWorkingThenDone() {
+    @Test func whatWantsThePersonComesFirst() {
+        let seenSession = session("done-seen", .idle, secondsAgo: 10)
         let rows = PhoneDeckSnapshot.rows(from: [
-            session("done-one", .idle, secondsAgo: 10),
+            seenSession,
             session("working-old", .thinking, secondsAgo: 60),
+            session("done-unseen", .idle, secondsAgo: 20),
             session("waiting-one", .tool(name: "Bash", detail: nil), secondsAgo: 90),
             session("working-new", .thinking, secondsAgo: 2),
-        ], now: now)
-        #expect(rows.map(\.project) == ["waiting-one", "working-new", "working-old", "done-one"])
+        ], now: now, seenAt: [PhoneDeckSnapshot.rowID(for: seenSession): now.addingTimeInterval(-5)])
+        #expect(rows.map(\.project) == ["waiting-one", "done-unseen", "working-new", "working-old", "done-seen"])
+        #expect(rows.map(\.isUnseen) == [false, true, false, false, false])
+    }
+
+    @Test func aFinishedSessionIsUnseenAgainOnceItFinishesAnotherTurn() {
+        let finishedSession = session("openclicky", .idle, secondsAgo: 10)
+        let lookedAtBeforeItFinished = [PhoneDeckSnapshot.rowID(for: finishedSession): now.addingTimeInterval(-60)]
+        #expect(PhoneDeckSnapshot.rows(from: [finishedSession], now: now, seenAt: lookedAtBeforeItFinished).first?.isUnseen == true)
+    }
+
+    @Test func anUnseenFinishedSessionOutstaysASeenOne() {
+        let longFinished = session("long-finished", .idle, secondsAgo: PhoneDeckSnapshot.staysListedSeconds + 60)
+        #expect(PhoneDeckSnapshot.rows(from: [longFinished], now: now).map(\.project) == ["long-finished"])
+        #expect(PhoneDeckSnapshot.rows(from: [longFinished], now: now, seenAt: [PhoneDeckSnapshot.rowID(for: longFinished): now]).isEmpty)
+    }
+
+    @Test func aFinishedSessionShowsTheQuestionItClosedWith() {
+        var finishedSession = session("openclicky", .idle, secondsAgo: 10)
+        finishedSession.closingText = "The build passes. Shall I install it over the app? I can also push the branch."
+        #expect(PhoneDeckSnapshot.rows(from: [finishedSession], now: now).first?.line == "Shall I install it over the app?")
+    }
+
+    @Test func theClosingLineIsTheLastQuestionOrElseTheFirstSentence() {
+        #expect(PhoneDeckSnapshot.closingLine(from: "Fixed the crash. All 12 tests pass.") == "Fixed the crash.")
+        #expect(PhoneDeckSnapshot.closingLine(from: "Which one? Done both.\n\nWant me to **commit** it?") == "Want me to commit it?")
+        #expect(PhoneDeckSnapshot.closingLine(from: "## Result\n\n```\nwhat? no\n```\n- The `deck` is [installed](http://x).\n| a | b |") == "The deck is installed.")
+        #expect(PhoneDeckSnapshot.closingLine(from: nil) == nil)
+        #expect(PhoneDeckSnapshot.closingLine(from: "```\ncode only\n```") == nil)
+        let longSentence = String(repeating: "word ", count: 60) + "end?"
+        #expect(PhoneDeckSnapshot.closingLine(from: longSentence)?.count == PhoneDeckSnapshot.closingLineLength)
+    }
+
+    @Test func betweenStepsAWorkingSessionIsThinking() {
+        #expect(PhoneDeckSnapshot.rows(from: [session("openclicky", .waiting, secondsAgo: 2)], now: now).first?.line == "thinking")
     }
 
     @Test func noMoreRowsThanThePhoneCouldShow() {
@@ -195,6 +230,7 @@ struct PhoneDeckSnapshotTests {
         #expect(sessions[0]["state"] as? String == "working")
         #expect(sessions[0]["doing"] as? String == "thinking")
         #expect(sessions[0]["since"] as? Int == 1_799_999_995_000)
+        #expect(sessions[0]["unseen"] as? Bool == false)
         let dictation = try #require(snapshot["dictation"] as? [String: Any])
         #expect(dictation["state"] as? String == "listening")
         #expect(dictation["since"] as? Int == 1_799_999_997_000)
@@ -222,6 +258,7 @@ struct PhoneDeckRouterTests {
         var now = Date(timeIntervalSince1970: 1_800_000_000)
         var macIsLocked = false
         var dictationButtonResult = PhoneDeckRouter.DictationButtonResult.toggled
+        var agentRowsGoneTo: [String] = []
         var dictationButtonPresses = 0
     }
 
@@ -234,7 +271,11 @@ struct PhoneDeckRouterTests {
             key: key, pageBytes: Data("<html>deck</html>".utf8), keepAwakeVideoBytes: Data((0..<50).map { UInt8($0) }),
             now: { surroundings.now }, macIsLocked: { surroundings.macIsLocked },
             currentSnapshotJSON: { Data("{\"sessions\":[]}".utf8) },
-            pressDictationButton: { surroundings.dictationButtonPresses += 1; return surroundings.dictationButtonResult })
+            pressDictationButton: { surroundings.dictationButtonPresses += 1; return surroundings.dictationButtonResult },
+            goToAgent: { rowID in
+                surroundings.agentRowsGoneTo.append(rowID)
+                return rowID == "listed-row"
+            })
     }
 
     private func request(_ method: String, _ path: String, query: [String: String] = [:], headers: [String: String] = [:], body: String = "") -> PhoneDeckHTTPRequest {
@@ -322,6 +363,19 @@ struct PhoneDeckRouterTests {
         #expect(router.respond(to: request("POST", "/api/dictate", query: ["k": key])).statusCode == 409)
     }
 
+    @Test func aTapOnAnAgentsRowNeedsTheKeyAnUnlockedMacAndARowStillListed() {
+        let router = makeRouter()
+        #expect(router.respond(to: request("POST", "/api/agent", query: ["id": "listed-row"])).statusCode == 401)
+        #expect(surroundings.agentRowsGoneTo.isEmpty)
+        #expect(router.respond(to: request("POST", "/api/agent", query: ["k": key, "id": "listed-row"])).statusCode == 200)
+        #expect(router.respond(to: request("POST", "/api/agent", query: ["k": key, "id": "gone-row"])).statusCode == 404)
+        #expect(router.respond(to: request("POST", "/api/agent", query: ["k": key])).statusCode == 404)
+        #expect(surroundings.agentRowsGoneTo == ["listed-row", "gone-row"])
+        surroundings.macIsLocked = true
+        #expect(router.respond(to: request("POST", "/api/agent", query: ["k": key, "id": "listed-row"])).statusCode == 423)
+        #expect(surroundings.agentRowsGoneTo.count == 2)
+    }
+
     @Test func anythingElseIsNotFound() {
         let router = makeRouter()
         #expect(router.respond(to: request("GET", "/api/dictate", query: ["k": key])).statusCode == 404)
@@ -338,17 +392,98 @@ struct PhoneDeckPluginTests {
         claudeProjects: FileManager.default.temporaryDirectory.appendingPathComponent("PhoneDeckPluginTests-no-claude-\(UUID().uuidString)"),
         codexSessions: FileManager.default.temporaryDirectory.appendingPathComponent("PhoneDeckPluginTests-no-codex-\(UUID().uuidString)"))
 
-    private func makePlugin(switchedOn: Bool) -> PhoneDeckPlugin {
+    private func makePlugin(switchedOn: Bool, logRoots: AgentLogRoots? = nil, terminalAccess: PhoneDeckTerminalAccess = .none) -> PhoneDeckPlugin {
         let defaults = UserDefaults(suiteName: scratchSuiteName)!
         defaults.removePersistentDomain(forName: scratchSuiteName)
         if switchedOn { defaults.set(true, forKey: PhoneDeckPlugin.enabledKey) }
-        let emptyLogRoots = emptyLogRoots
+        let logRoots = logRoots ?? emptyLogRoots
         return PhoneDeckPlugin(
             defaults: defaults, keyFileURL: keyFileURL,
-            makeAgentSessionWatcher: { AgentSessionWatcher(roots: emptyLogRoots) },
+            makeAgentSessionWatcher: { AgentSessionWatcher(roots: logRoots, watchedInterval: 0.1) },
             // Port 0: the system picks a free one, so a test never meets the installed app's.
             makeServer: { PhoneDeckServer(preferredPort: 0) },
-            macIsLocked: { false })
+            macIsLocked: { false },
+            terminalAccess: terminalAccess)
+    }
+
+    /// The next snapshot on the stream that `isWanted`, looking at no more than ten.
+    private func nextSnapshot(from eventLines: inout AsyncLineSequence<URLSession.AsyncBytes>.AsyncIterator,
+                              where isWanted: ([String: Any]) -> Bool) async throws -> [String: Any]? {
+        var snapshotsRead = 0
+        while snapshotsRead < 10, let line = try await eventLines.next() {
+            guard line.hasPrefix("data: "), let snapshot = try JSONSerialization.jsonObject(with: Data(line.dropFirst(6).utf8)) as? [String: Any] else { continue }
+            snapshotsRead += 1
+            if isWanted(snapshot) { return snapshot }
+        }
+        return nil
+    }
+
+    @Test func aFinishedAgentIsShownWithItsQuestionUntilItsRowIsTapped() async throws {
+        // One Claude Code session that has just finished by asking something.
+        let logFolder = FileManager.default.temporaryDirectory.appendingPathComponent("PhoneDeckPluginTests-logs-\(UUID().uuidString)")
+        let projectFolder = logFolder.appendingPathComponent("claude/projects/site")
+        try FileManager.default.createDirectory(at: projectFolder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: logFolder) }
+        let finishedRecord: [String: Any] = ["type": "assistant", "cwd": "/Users/me/site", "message": [
+            "stop_reason": "end_turn", "content": [["type": "text", "text": "The hero is blue now. Shall I deploy it?"]]] as [String: Any]]
+        try JSONSerialization.data(withJSONObject: finishedRecord).write(to: projectFolder.appendingPathComponent("0000-aaaabbbbcccc.jsonl"))
+
+        final class TerminalRecord { var sessionsBroughtForward: [AgentSession] = [] }
+        let terminalRecord = TerminalRecord()
+        let terminalAccess = PhoneDeckTerminalAccess(
+            terminalDevice: { _ in nil }, bringForward: { session in terminalRecord.sessionsBroughtForward.append(session) },
+            deviceOfFrontTab: { completion in completion(nil) })
+        let plugin = makePlugin(switchedOn: true, logRoots: AgentLogRoots(claudeProjects: logFolder.appendingPathComponent("claude/projects"), codexSessions: logFolder.appendingPathComponent("codex")),
+                                terminalAccess: terminalAccess)
+        plugin.attach(to: RecordingPhoneDeckHost())
+        defer { plugin.setEnabled(false); try? FileManager.default.removeItem(at: keyFileURL.deletingLastPathComponent()) }
+        await waitUntil { plugin.listeningPort != nil }
+        let phoneKey = PhoneDeckKey.loadOrCreate(at: keyFileURL)
+
+        let (eventStreamBytes, _) = try await URLSession.shared.bytes(from: address(plugin, "/events?k=\(phoneKey)"))
+        var eventLines = eventStreamBytes.lines.makeAsyncIterator()
+        func rows(_ snapshot: [String: Any]) -> [[String: Any]] { snapshot["sessions"] as? [[String: Any]] ?? [] }
+        let unseenSnapshot = try #require(try await nextSnapshot(from: &eventLines) { !rows($0).isEmpty })
+        #expect(rows(unseenSnapshot).first?["doing"] as? String == "Shall I deploy it?")
+        #expect(rows(unseenSnapshot).first?["unseen"] as? Bool == true)
+        #expect(rows(unseenSnapshot).first?["id"] as? String == "aaaabbbbcccc")
+
+        var tapRequest = URLRequest(url: address(plugin, "/api/agent?k=\(phoneKey)&id=aaaabbbbcccc"))
+        tapRequest.httpMethod = "POST"
+        #expect(((try await URLSession.shared.data(for: tapRequest)).1 as? HTTPURLResponse)?.statusCode == 200)
+        #expect(terminalRecord.sessionsBroughtForward.map(\.project) == ["site"])
+        let seenSnapshot = try #require(try await nextSnapshot(from: &eventLines) { rows($0).first?["unseen"] as? Bool == false })
+        #expect(rows(seenSnapshot).first?["state"] as? String == "done")
+    }
+
+    @Test func aFinishedAgentWhoseTabIsInFrontHasBeenSeen() async throws {
+        let logFolder = FileManager.default.temporaryDirectory.appendingPathComponent("PhoneDeckPluginTests-logs-\(UUID().uuidString)")
+        let projectFolder = logFolder.appendingPathComponent("claude/projects/site")
+        try FileManager.default.createDirectory(at: projectFolder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: logFolder) }
+        let finishedRecord: [String: Any] = ["type": "assistant", "cwd": "/Users/me/site", "message": [
+            "stop_reason": "end_turn", "content": [["type": "text", "text": "Done."]]] as [String: Any]]
+        try JSONSerialization.data(withJSONObject: finishedRecord).write(to: projectFolder.appendingPathComponent("0000-aaaabbbbcccc.jsonl"))
+
+        final class FrontTab { var device: String? }
+        let frontTab = FrontTab()
+        let terminalAccess = PhoneDeckTerminalAccess(
+            terminalDevice: { _ in "/dev/ttys042" }, bringForward: { _ in },
+            deviceOfFrontTab: { completion in completion(frontTab.device) })
+        let plugin = makePlugin(switchedOn: true, logRoots: AgentLogRoots(claudeProjects: logFolder.appendingPathComponent("claude/projects"), codexSessions: logFolder.appendingPathComponent("codex")),
+                                terminalAccess: terminalAccess)
+        plugin.attach(to: RecordingPhoneDeckHost())
+        defer { plugin.setEnabled(false); try? FileManager.default.removeItem(at: keyFileURL.deletingLastPathComponent()) }
+        await waitUntil { plugin.listeningPort != nil }
+        let phoneKey = PhoneDeckKey.loadOrCreate(at: keyFileURL)
+
+        let (eventStreamBytes, _) = try await URLSession.shared.bytes(from: address(plugin, "/events?k=\(phoneKey)"))
+        var eventLines = eventStreamBytes.lines.makeAsyncIterator()
+        func rows(_ snapshot: [String: Any]) -> [[String: Any]] { snapshot["sessions"] as? [[String: Any]] ?? [] }
+        #expect(try await nextSnapshot(from: &eventLines) { rows($0).first?["unseen"] as? Bool == true } != nil)
+        // The person brings that tab to the front: the watcher's next look finds it there.
+        frontTab.device = "/dev/ttys042"
+        #expect(try await nextSnapshot(from: &eventLines) { rows($0).first?["unseen"] as? Bool == false } != nil)
     }
 
     /// Waits until `condition` holds, for at most three seconds.
@@ -496,5 +631,29 @@ struct PhoneDeckSettingsTests {
 
     @Test func theAddressBecomesACodeToScan() {
         #expect(PhoneDeckQRCode.image(for: "http://Someones-MacBook.local:4519") != nil)
+    }
+}
+
+struct PhoneDeckTerminalTabsTests {
+    @Test func aSessionsProcessIsFoundInClaudeCodesRecords() throws {
+        let recordsFolder = FileManager.default.temporaryDirectory.appendingPathComponent("PhoneDeckTerminalTabsTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: recordsFolder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: recordsFolder) }
+        try Data(#"{"pid": 4242, "sessionId": "11111111-2222-3333-4444-555555555555", "cwd": "/Users/me/site"}"#.utf8).write(to: recordsFolder.appendingPathComponent("4242.json"))
+        try Data(#"{"pid": 7, "sessionId": "another"}"#.utf8).write(to: recordsFolder.appendingPathComponent("7.json"))
+        try Data("not json".utf8).write(to: recordsFolder.appendingPathComponent("broken.json"))
+        let logPath = "/Users/me/.claude/projects/-Users-me-site/11111111-2222-3333-4444-555555555555.jsonl"
+        #expect(PhoneDeckTerminalTabs.processIdentifier(forSessionLogAt: logPath, claudeSessionRecords: recordsFolder) == 4242)
+        #expect(PhoneDeckTerminalTabs.processIdentifier(forSessionLogAt: "/logs/unknown.jsonl", claudeSessionRecords: recordsFolder) == nil)
+    }
+
+    @Test func aProcessThatIsNotRunningHasNoTerminal() {
+        #expect(PhoneDeckTerminalTabs.terminalDevice(ofProcess: 0x7FFF_FFF0) == nil)
+    }
+
+    @Test func onlyADeviceNameReachesTheScript() {
+        let script = PhoneDeckTerminalTabs.scriptSelectingTab(onDevice: "/dev/ttys004\" then\ndo shell script \"x")
+        #expect(script.contains("is \"/dev/ttys004thendoshellscriptx\" then"))
+        #expect(!script.contains("do shell script"))
     }
 }

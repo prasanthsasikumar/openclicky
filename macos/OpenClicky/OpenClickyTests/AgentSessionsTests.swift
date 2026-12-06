@@ -40,8 +40,10 @@ struct AgentSessionsTests {
     @Test func aFinishedClaudeAnswerIsIdleAndAFollowUpPromptIsWaiting() {
         let finished = assistant([["type": "text", "text": "Done, the hero is blue."]], stopReason: "end_turn")
         #expect(AgentSessionParser.parseClaudeTail(finished).activity == .idle)
+        #expect(AgentSessionParser.parseClaudeTail(finished).closingText == "Done, the hero is blue.")
         let streaming = assistant([["type": "text", "text": "Let me look"]], stopReason: nil)
         #expect(AgentSessionParser.parseClaudeTail(streaming).activity == .writing("Let me look"))
+        #expect(AgentSessionParser.parseClaudeTail(streaming).closingText == nil)
         let thinking = assistant([["type": "thinking", "thinking": "hmm"]], stopReason: "tool_use")
         #expect(AgentSessionParser.parseClaudeTail(thinking).activity == .thinking)
         let followUp = [finished, claudeLine(["type": "user", "message": ["role": "user", "content": "now red"]])].joined(separator: "\n")
