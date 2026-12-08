@@ -14,7 +14,7 @@ export interface RenderVars {
   cuaDriverBin?: string;
   /** Directory of symlinks to the user's activated skills (see skillsLibrary.ts). */
   userSkillsActive: string;
-  /** Directories outside the workspace Codex's sandbox may write to; empty renders no section. */
+  /** Directories outside the workspace Codex's sandbox may write to; empty leaves the workspace alone writable. */
   writableRoots?: string[];
   /**
    * The person's own OpenAI key is set (OPENCLICKY_OPENAI_KEY): Codex calls OpenAI directly with it
@@ -75,14 +75,22 @@ export function renderMcpServers(v: Pick<RenderVars, "composioMcpUrl" | "composi
 }
 
 /**
- * TOML for the writable roots. Codex's `workspace-write` sandbox allows writes inside the thread's
- * cwd and nothing else, so a request like "make a folder on my Desktop" is refused — and with
- * `approvalPolicy: "never"` (the headless default) Codex cannot even ask to escalate; it just says
- * it can't. These roots are what makes the rest of the disk writable.
+ * TOML for the `workspace-write` sandbox every thread runs in: the network, and the writable roots.
+ *
+ * The network is always on. Codex's sandbox turns it off unless told otherwise, and then every
+ * command the agent runs (curl, gh, a fetch from a script) fails to resolve any host: a research
+ * job comes back as "I could not reach the sources" on a Mac that is online. The agent is offered
+ * as one that can read the web, so it has to be able to.
+ *
+ * The roots: the sandbox allows writes inside the thread's cwd and nothing else, so a request like
+ * "make a folder on my Desktop" is refused, and with `approvalPolicy: "never"` (the headless
+ * default) Codex cannot even ask to escalate; it just says it can't. These roots are what makes the
+ * rest of the disk writable.
  */
 export function renderSandboxWritableRoots(roots: string[] | undefined): string {
-  if (!roots || roots.length === 0) return "";
-  return ["[sandbox_workspace_write]", `writable_roots = [${roots.map(tomlString).join(", ")}]`].join("\n");
+  const lines = ["[sandbox_workspace_write]", "network_access = true"];
+  if (roots && roots.length > 0) lines.push(`writable_roots = [${roots.map(tomlString).join(", ")}]`);
+  return lines.join("\n");
 }
 
 /** Own OpenAI key: straight to OpenAI on it. Otherwise the backend on the account's session token. */
