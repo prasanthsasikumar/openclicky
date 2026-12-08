@@ -121,7 +121,7 @@ final class PlateController {
         defer { isWriting = false }
         let context = await PlateContext.gather(now: now)
         let previous = batch ?? store.loadCurrent()
-        switch await PlateWriter.write(context: context, previous: previous, now: now) {
+        switch await PlateWriter.write(context: context, previous: previous, earlier: store.loadLedger(), now: now) {
         case .success(let suggestions):
             let fresh = PlateBatch(dayKey: PlateSchedule.dayKey(for: now), suggestions: suggestions)
             batch = fresh

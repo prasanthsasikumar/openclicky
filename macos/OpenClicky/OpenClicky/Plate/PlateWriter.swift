@@ -22,7 +22,7 @@ enum PlateWriter {
         case nothingOffered
     }
 
-    @MainActor static func write(context: PlateContext, previous: PlateBatch?, now: Date = Date()) async -> Result<[PlateSuggestion], Failure> {
+    @MainActor static func write(context: PlateContext, previous: PlateBatch?, earlier: [PlateLedgerEntry] = [], now: Date = Date()) async -> Result<[PlateSuggestion], Failure> {
         guard !context.isEmpty else { return .failure(.nothingToGoOn) }
         guard OpenClickyConfiguration.isConfigured, AccountCapabilities.current().usesAgent else { return .failure(.noAgent) }
         let startedAt = Date()
@@ -30,7 +30,7 @@ enum PlateWriter {
         do {
             let reply = try await answers.analyzeImageStreaming(
                 images: [], systemPrompt: PlatePrompt.system,
-                userPrompt: PlatePrompt.user(digest: context.digest(now: now), previous: previous),
+                userPrompt: PlatePrompt.user(digest: context.digest(now: now), previous: previous, earlier: earlier),
                 options: AnswerRequestOptions(maxTokens: maximumOutputTokens, thinkingOff: true, timeoutSeconds: timeoutSeconds),
                 onTextChunk: { _ in })
             let suggestions = PlatePrompt.parse(reply.text)

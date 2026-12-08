@@ -68,6 +68,35 @@ struct PlateBatch: Codable, Equatable {
     var hasDecision: Bool { suggestions.contains { $0.status != .waiting } }
 }
 
+// MARK: - What was decided on earlier days
+
+/// One card somebody said yes or no to. Kept for three weeks so a job that was done on Saturday
+/// is not offered again on Monday: the model is only shown the batch before today's otherwise,
+/// and a topic stays in the session titles for three days.
+struct PlateLedgerEntry: Codable, Equatable {
+    var id: String
+    var dayKey: String
+    var title: String
+    var status: PlateSuggestion.Status
+}
+
+enum PlateLedger {
+    static let days = 21
+    static let maximumEntries = 60
+
+    /// The ledger with this batch's decided cards in it (a card decided again replaces its line),
+    /// oldest first, without the days that have aged out.
+    static func merging(_ entries: [PlateLedgerEntry], with batch: PlateBatch, now: Date, calendar: Calendar = .current) -> [PlateLedgerEntry] {
+        var merged = entries.filter { entry in !batch.suggestions.contains { $0.id == entry.id } }
+        for suggestion in batch.suggestions where suggestion.status != .waiting {
+            merged.append(PlateLedgerEntry(id: suggestion.id, dayKey: batch.dayKey, title: suggestion.title, status: suggestion.status))
+        }
+        let cutoff = PlateSchedule.dayKey(for: calendar.date(byAdding: .day, value: -days, to: now) ?? now, calendar: calendar)
+        merged = merged.filter { $0.dayKey >= cutoff }.sorted { $0.dayKey < $1.dayKey }
+        return Array(merged.suffix(maximumEntries))
+    }
+}
+
 // MARK: - When
 
 enum PlateSchedule {
@@ -142,7 +171,7 @@ enum PlatePrompt {
     """
 
     /// The user turn: the digest, then what yesterday's cards taught.
-    static func user(digest: String, previous: PlateBatch?, maximum: Int = PlateSchedule.maximumCards) -> String {
+    static func user(digest: String, previous: PlateBatch?, earlier: [PlateLedgerEntry] = [], maximum: Int = PlateSchedule.maximumCards) -> String {
         var parts = ["Offer up to \(maximum) tasks for today.", "What this Mac knows:\n\(digest)"]
         if let previous, !previous.suggestions.isEmpty {
             var lines: [String] = []
@@ -169,6 +198,13 @@ enum PlatePrompt {
                 learned += "\nAsked what would have been better, they wrote: \(comment)"
             }
             parts.append(learned)
+        }
+        // Older than the last batch (its own cards are listed above).
+        let older = earlier.filter { $0.dayKey != previous?.dayKey && $0.status != .waiting }
+        if !older.isEmpty {
+            let lines = older.map { "- \($0.dayKey): \($0.title) (\($0.status == .taken ? "you did this for them" : "they skipped it"))" }
+            parts.append("Jobs from the days before that:\n" + lines.joined(separator: "\n")
+                + "\nDo not offer any of these again, in the same words or others, even if the topic still shows in their recent work. A job you did is done: offer a next step only if it is a different piece of work.")
         }
         return parts.joined(separator: "\n\n")
     }
