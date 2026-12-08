@@ -15,6 +15,15 @@ release page shows each platform under its own heading once that platform's file
 (`scripts/update-release-page.sh`, run by the Windows and Linux release workflows), followed by a
 downloads table. Under a platform heading, don't start bullets with "Windows:" again.
 
+## Unreleased
+
+### Mac
+
+- **Research jobs can reach the web, safely.** The agent's commands had no network, so research jobs from the day's offers came back saying they could not reach their sources. A job now gets one of two things, never both: the web with only its work folder (it cannot read your documents, projects or settings), or your folders with no internet. A web page can no longer talk the agent into reading your files and sending them somewhere.
+- **Keys and browser data are closed to every job.** SSH keys, cloud credentials, `.env` files, browser profiles and OpenClicky's own keys cannot be read by anything the agent runs.
+- **Finished Jobs in the menu bar.** The menu bar icon lists the jobs the agent has finished; choose one to see its result again, or open the folder its files are in.
+- **A job you said yes to is not offered again.** The day's offers remember what you took and skipped for three weeks, not just yesterday.
+
 ## 0.15.2
 
 ### Mac

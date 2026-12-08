@@ -10,6 +10,16 @@
 
 import Foundation
 
+/// What a job may touch (`agent/src/access.ts`). A job never gets pages from the web, the person's
+/// files and a way to send data out all at once: that is how a page talks an agent into handing
+/// somebody's keys over.
+enum AgentAccess: String, Codable {
+    /// The person's folders, no network: "make a folder on my Desktop".
+    case files
+    /// The network and the work folder only; the home folder cannot be read. Research and reports.
+    case web
+}
+
 struct OpenClickyAgentRunResult {
     var lane: String?
     var text: String = ""
@@ -96,13 +106,25 @@ final class OpenClickyAgentClient {
         task: String,
         screenshotPath: String?,
         threadId: String?,
+        access: AgentAccess = .files,
         onEvent: @escaping @MainActor (String) -> Void
     ) async throws -> OpenClickyAgentRunResult {
-        var arguments = ["run", task, "--events", "--cwd", OpenClickyConfiguration.workspacePath]
+        let arguments = Self.runArguments(
+            task: task, workspace: OpenClickyConfiguration.workspacePath, screenshotPath: screenshotPath,
+            threadId: threadId, model: OpenClickyConfiguration.agentModelOverride, access: access)
+        return try await execute(arguments: arguments, onEvent: onEvent)
+    }
+
+    /// What `openclicky run` is called with. `files` is the tool's own default and is not named, so
+    /// an older tool still runs those; `web` is named, and a tool too old to know it refuses the
+    /// job instead of running it with the wrong access.
+    nonisolated static func runArguments(task: String, workspace: String, screenshotPath: String?, threadId: String?, model: String?, access: AgentAccess) -> [String] {
+        var arguments = ["run", task, "--events", "--cwd", workspace]
+        if access == .web { arguments += ["--access", AgentAccess.web.rawValue] }
         if let screenshotPath { arguments += ["--image", screenshotPath] }
         if let threadId { arguments += ["--thread", threadId] }
-        if let model = OpenClickyConfiguration.agentModelOverride { arguments += ["--model", model] }
-        return try await execute(arguments: arguments, onEvent: onEvent)
+        if let model { arguments += ["--model", model] }
+        return arguments
     }
 
     /// Recent Codex threads (newest first) for the Agents tab.

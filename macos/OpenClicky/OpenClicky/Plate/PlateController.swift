@@ -27,7 +27,7 @@ final class PlateController {
     private var voiceStateSubscription: AnyCancellable?
     private var noteDismissal: DispatchWorkItem?
     /// Briefs said yes to and not yet handed to the agent, which runs one task at a time.
-    private var queue: [String] = []
+    private var queue: [(brief: String, access: AgentAccess)] = []
     /// The agent is on one of ours, until the companion is idle again.
     private var isRunningTask = false
     /// The sample cards are up (`--openclicky-plate-smoke`): nothing is saved or run.
@@ -121,7 +121,7 @@ final class PlateController {
         defer { isWriting = false }
         let context = await PlateContext.gather(now: now)
         let previous = batch ?? store.loadCurrent()
-        switch await PlateWriter.write(context: context, previous: previous, now: now) {
+        switch await PlateWriter.write(context: context, previous: previous, earlier: store.loadLedger(), now: now) {
         case .success(let suggestions):
             let fresh = PlateBatch(dayKey: PlateSchedule.dayKey(for: now), suggestions: suggestions)
             batch = fresh
@@ -179,7 +179,7 @@ final class PlateController {
         AppLog.append("plate: \(status.rawValue) a card\(suggestion.adjustment == nil ? "" : " with a change") (\(current.waiting.count) left)")
         if deck.isOpen { setIslandCard(.deck(count: max(current.waiting.count, 0))) }
         guard status == .taken, !isSample else { return }
-        queue.append(PlatePrompt.agentBrief(for: current.suggestions[index]))
+        queue.append((PlatePrompt.agentBrief(for: current.suggestions[index]), current.suggestions[index].access ?? .web))
         runNextTask()
     }
 
@@ -240,10 +240,12 @@ final class PlateController {
 
     private func runNextTask() {
         guard let companionManager, !isRunningTask, !queue.isEmpty, companionManager.voiceState == .idle else { return }
-        let brief = queue.removeFirst()
+        let (brief, access) = queue.removeFirst()
         isRunningTask = true
-        AppLog.append("plate: a task goes to the agent (\(brief.count) chars, \(queue.count) waiting)")
-        companionManager.submitTextToAgent(brief, startsNewThread: true, attachesScreen: false)
+        AppLog.append("plate: a \(access.rawValue) task goes to the agent (\(brief.count) chars, \(queue.count) waiting)")
+        // A card is a web job (the internet and the work folder, none of the person's folders) or
+        // a files job (their folders, no internet), never both: see AgentAccess.
+        companionManager.submitTextToAgent(brief, startsNewThread: true, attachesScreen: false, access: access)
         // Refused before it began (no agent on this account): nothing will come back to idle.
         if companionManager.voiceState == .idle { isRunningTask = false }
     }

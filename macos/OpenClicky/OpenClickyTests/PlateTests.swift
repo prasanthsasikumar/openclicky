@@ -74,6 +74,56 @@ struct PlatePromptTests {
         #expect(!PlatePrompt.user(digest: "d", previous: nil).contains("Last time"))
     }
 
+    @Test func aCardIsAWebJobUnlessItSaysFiles() {
+        let reply = """
+        {"suggestions":[
+          {"title":"I'll compare 5 tools","prompt":"Goal: compare.","kind":"research","needs":"web"},
+          {"title":"I'll draft the notes from the commits","prompt":"Goal: notes.","kind":"draft","needs":"Files"},
+          {"title":"I'll rank the fixes","prompt":"Goal: rank.","kind":"list"},
+          {"title":"I'll do everything","prompt":"Goal: all.","kind":"list","needs":"both"}
+        ]}
+        """
+        let cards = PlatePrompt.parse(reply)
+        #expect(cards.map { $0.access ?? .web } == [.web, .files, .web, .web])
+        #expect(PlatePrompt.agentBrief(for: cards[0]).contains("You cannot read anything else of theirs"))
+        #expect(PlatePrompt.agentBrief(for: cards[1]).contains("you have no internet at all"))
+        #expect(PlatePrompt.system.contains("never both"))
+    }
+
+    /// A report done on the 6th was offered again on the 8th: the request only named the 7th's cards.
+    @Test func aJobDoneDaysAgoIsNamedSoItIsNotOfferedAgain() {
+        let previous = PlateBatch(dayKey: "2026-12-07", suggestions: [PlateSuggestion(id: "y", title: "I'll compare tools", detail: "", prompt: "p", kind: .research)])
+        let earlier = [
+            PlateLedgerEntry(id: "a", dayKey: "2026-12-06", title: "I'll pull the wait times", status: .taken),
+            PlateLedgerEntry(id: "b", dayKey: "2026-12-05", title: "I'll rank the fixes", status: .skipped),
+            PlateLedgerEntry(id: "y2", dayKey: "2026-12-07", title: "I'll list the prices", status: .skipped),
+        ]
+        let prompt = PlatePrompt.user(digest: "d", previous: previous, earlier: earlier)
+        #expect(prompt.contains("- 2026-12-06: I'll pull the wait times (you did this for them)"))
+        #expect(prompt.contains("- 2026-12-05: I'll rank the fixes (they skipped it)"))
+        #expect(prompt.contains("Do not offer any of these again"))
+        // The last batch's own cards are already listed under "Last time you offered".
+        #expect(!prompt.contains("2026-12-07: I'll list the prices"))
+        #expect(!PlatePrompt.user(digest: "d", previous: previous).contains("days before that"))
+    }
+
+    @Test func theLedgerKeepsDecidedCardsForThreeWeeks() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let now = calendar.date(from: DateComponents(year: 2026, month: 12, day: 8, hour: 9))!
+        var taken = PlateSuggestion(id: "a", title: "I'll pull the wait times", detail: "", prompt: "p", kind: .numbers)
+        taken.status = .taken
+        let waiting = PlateSuggestion(id: "w", title: "I'll wait", detail: "", prompt: "p", kind: .list)
+        let old = PlateLedgerEntry(id: "old", dayKey: "2026-11-10", title: "I'll age out", status: .taken)
+        let kept = PlateLedgerEntry(id: "kept", dayKey: "2026-11-17", title: "I'll stay", status: .skipped)
+        var ledger = PlateLedger.merging([old, kept], with: PlateBatch(dayKey: "2026-12-06", suggestions: [taken, waiting]), now: now, calendar: calendar)
+        #expect(ledger.map(\.id) == ["kept", "a"])
+        // Decided again (taken, then skipped in the same sitting): one line, the latest word.
+        taken.status = .skipped
+        ledger = PlateLedger.merging(ledger, with: PlateBatch(dayKey: "2026-12-06", suggestions: [taken]), now: now, calendar: calendar)
+        #expect(ledger.map(\.id) == ["kept", "a"] && ledger.last?.status == .skipped)
+    }
+
     @Test func theAgentBriefCarriesTheChangeAndTheLimits() {
         var suggestion = PlateSuggestion(id: "a", title: "I'll draft notes", detail: "", prompt: "Goal: write the notes.", kind: .draft)
         #expect(!PlatePrompt.agentBrief(for: suggestion).contains("asked for this change"))
@@ -182,6 +232,19 @@ struct PlateStoreTests {
         #expect(store.loadCurrent() == sunday)
         #expect(store.loadPrevious() == saturday)
         #expect(saturday.waiting.isEmpty && saturday.hasDecision)
+    }
+
+    @Test func whatWasDecidedOutlivesTheTwoBatchFiles() {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("plate-store-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = PlateStore(folder: folder)
+        var first = PlateBatch(dayKey: PlateSchedule.dayKey(for: Date().addingTimeInterval(-2 * 86_400)), suggestions: [PlateSuggestion(id: "a", title: "I'll pull the wait times", detail: "", prompt: "p", kind: .numbers)])
+        first.suggestions[0].status = .taken
+        store.save(first)
+        store.save(PlateBatch(dayKey: PlateSchedule.dayKey(for: Date().addingTimeInterval(-86_400)), suggestions: []))
+        store.save(PlateBatch(dayKey: PlateSchedule.dayKey(for: Date()), suggestions: []))
+        #expect(store.loadPrevious()?.suggestions.isEmpty == true)
+        #expect(store.loadLedger().map(\.title) == ["I'll pull the wait times"])
     }
 }
 
