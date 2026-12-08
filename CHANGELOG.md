@@ -15,6 +15,14 @@ release page shows each platform under its own heading once that platform's file
 (`scripts/update-release-page.sh`, run by the Windows and Linux release workflows), followed by a
 downloads table. Under a platform heading, don't start bullets with "Windows:" again.
 
+## Unreleased
+
+### Mac
+
+- **Jobs that need the web can reach it.** The agent's commands had no network, so research jobs from the day's offers came back saying they could not reach their sources. They can now.
+- **Finished Jobs in the menu bar.** The menu bar icon lists the jobs the agent has finished; choose one to see its result again, or open the folder its files are in.
+- **A job you said yes to is not offered again.** The day's offers remember what you took and skipped for three weeks, not just yesterday.
+
 ## 0.15.2
 
 ### Mac
