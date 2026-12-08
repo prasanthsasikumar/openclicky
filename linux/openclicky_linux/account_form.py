@@ -82,12 +82,16 @@ class AccountForm:
         and whether its email still needs confirming."""
         settings = load_settings()
         signed_in = bool(settings.account_token)
+        # A guest with no email yet (made by the setup so asking works at once): the email field stays,
+        # since adding one is what keeps the credits.
+        guest = signed_in and not settings.account_email
         if signed_in:
-            who = settings.account_email or "a guest, with no email yet"
-            self.signed_in_label.set_text(f"signed in: {who}")
+            self.signed_in_label.set_text("you're on openclicky's free credits" if guest else f"signed in: {settings.account_email}")
+        self.email_entry.set_placeholder_text("your email, to keep them (no password)" if guest else "your email")
+        self.email_button.set_label("add email" if guest else "start")
         self._show(self.signed_in_label, signed_in)
-        self._show(self.sign_out_button, signed_in and bool(settings.refresh_token or settings.account_email))
-        self._show(self.email_row, not signed_in)
+        self._show(self.sign_out_button, signed_in and not guest)
+        self._show(self.email_row, not signed_in or guest)
         self._show(self.code_row, self.waiting_for_code_from is not None or (signed_in and bool(settings.account_email)
                                                                            and self._unconfirmed))
         if signed_in and self._unconfirmed:

@@ -968,8 +968,9 @@ def scenario_setup_window_walkthrough() -> dict:
             window.key_entry.set_text("sk-ant-test-key")
             window._use_key()
             seen.append(["answers status", page.status.get_text()])
-        if page.page_id == "offline":
-            window.secondary_button.clicked()  # skip the 840 MB
+        if page.page_id == "permissions":
+            seen.append(["steps", [step.step_id for step in window.steps]])
+            window.secondary_button.clicked()  # the microphone's three seconds are skipped
         else:
             window.primary_button.clicked()
         pump(0.3)

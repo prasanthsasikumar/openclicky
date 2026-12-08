@@ -50,6 +50,10 @@ def run_scenario(name: str, display: str, openclicky_home: Path | None = None, e
                        # The history goes to that private folder; the models downloaded on this
                        # computer are still found (the real-engine tests use them).
                        OPENCLICKY_MODELS_DIR=str(__import__("openclicky_linux.offline", fromlist=["models_directory"]).models_directory()))
+    # The speech engine a packaged copy keeps under the real data folder (engine.py).
+    from openclicky_linux import engine
+
+    environment.setdefault("OPENCLICKY_ENGINE_DIR", str(engine.folder()))
     environment.update(extra_environment or {})
     if "XDG_DATA_HOME" in (extra_environment or {}):
         # A scenario with a data folder of its own downloads and removes models there, never in the
@@ -314,7 +318,8 @@ def test_the_first_run_setup_walks_through_every_page_and_installs_the_launcher(
     outcome = run_scenario("setup_window_walkthrough", private_display, openclicky_home=home)
     pages = [entry[0] for entry in outcome["seen"] if not entry[0].endswith("status")]
     # X11 needs no permission pages.
-    assert pages == ["hello", "microphone", "answers", "offline", "startup", "done"]
+    assert pages == ["hello", "permissions", "steps", "answers", "done"]
+    assert ["steps", ["microphone"]] in outcome["seen"]
     statuses = [entry[1] for entry in outcome["seen"] if entry[0] == "answers status"]
     assert statuses == ["that doesn't look like an email yet.", "✓ saved. answers come from your anthropic key."]
     assert json.loads((home / "shell.json").read_text())["anthropicApiKey"] == "sk-ant-test-key"

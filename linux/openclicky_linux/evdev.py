@@ -50,6 +50,11 @@ BTN_TOUCH = 0x14A
 NOT_KEYS = (range(0x100, 0x110), range(0x118, 0x160), range(0x2C0, 0x300))
 BTN_TOOL_FINGER = 0x145
 ABS_X, ABS_Y = 0x00, 0x01
+ABS_MT_POSITION_X, ABS_MT_POSITION_Y = 0x35, 0x36
+REL_X, REL_Y = 0x00, 0x01
+# How far a finger must travel on a touchpad (in its own units, about a millimetre and a half) before
+# it counts as moving the pointer: a tap, a click or a finger resting there moves nothing on screen.
+TOUCH_TRAVEL_UNITS = 48
 KEY_MAX = 0x2FF
 # A touch shorter than this that moved less than this share of the pad is a tap (libinput: 180 ms
 # and about 1.3 mm; a little more lenient here, since a missed tap stalls a guide).
@@ -251,6 +256,8 @@ class InputDeviceListener:
         self._probe = probe
         self._devices: dict[str, int] = {}  # path → open descriptor
         self._taps: dict[str, TapDetector] = {}  # touch devices' paths → their tap detectors
+        # Where each touching finger was when it last counted as moving: (device, axis) → value.
+        self._touch_anchors: dict[tuple[str | None, int], int] = {}
         self._ignore_until = 0.0
         self._last_move_reported = 0.0
         self._stopping = threading.Event()
@@ -329,6 +336,23 @@ class InputDeviceListener:
                 self._rescan()
                 next_rescan = time.monotonic() + RESCAN_SECONDS
 
+    def _moves_the_pointer(self, device: str | None, event_type: int, code: int, value: int) -> bool:
+        """Whether this event moved the pointer on screen. Not a scroll wheel, a touchpad's pressure
+        or a finger landing, lifting or resting: those were all taken for the mouse moving away, and
+        the island folded a moment after a touchpad click opened it."""
+        if event_type == EV_REL:
+            return code in (REL_X, REL_Y) and value != 0
+        if code not in (ABS_X, ABS_Y, ABS_MT_POSITION_X, ABS_MT_POSITION_Y):
+            return False
+        anchor = self._touch_anchors.get((device, code))
+        if anchor is None:
+            self._touch_anchors[(device, code)] = value
+            return False
+        if abs(value - anchor) < TOUCH_TRAVEL_UNITS:
+            return False
+        self._touch_anchors[(device, code)] = value
+        return True
+
     def handle_events(self, events: list[tuple[float, int, int, int]], device: str | None = None) -> None:
         """The decoded events of one read from `device`, in order (the tests call this directly)."""
         taps = self._taps.get(device) if device is not None else None
@@ -339,10 +363,14 @@ class InputDeviceListener:
                 self._on_step_input("click")
             if event_type in (EV_REL, EV_ABS):
                 now = time.monotonic()
-                if now - self._last_move_reported >= self.MOVE_INTERVAL_SECONDS:
+                if self._moves_the_pointer(device, event_type, code, value) and now - self._last_move_reported >= self.MOVE_INTERVAL_SECONDS:
                     self._last_move_reported = now
                     self._on_pointer_moved()
                 continue
+            if event_type == EV_KEY and code == BTN_TOUCH and value == 0:
+                # The finger lifted: the next touch starts somewhere else without having travelled there.
+                for anchor in [anchor for anchor in self._touch_anchors if anchor[0] == device]:
+                    del self._touch_anchors[anchor]
             # value 2 is the key's auto-repeat: not a new press.
             if event_type != EV_KEY or value == 2:
                 continue

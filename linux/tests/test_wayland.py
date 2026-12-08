@@ -260,3 +260,24 @@ def test_a_touchpads_finger_codes_are_never_taken_for_typing():
     listener.handle_events([(1.0, EV_KEY, 0x145, 1), (1.0, EV_KEY, 0x14D, 1), (1.0, EV_KEY, evdev.BTN_TOUCH, 1),
                             (1.2, EV_KEY, 0x145, 0), (1.2, EV_KEY, evdev.BTN_TOUCH, 0)])
     assert seen.events == []
+
+
+def test_a_tap_a_resting_finger_and_the_scroll_wheel_do_not_count_as_the_mouse_moving():
+    """Each was taken for the pointer moving elsewhere, and the island folded a moment after a
+    touchpad click opened it."""
+    seen = Seen()
+    listener = seen.listener()
+    pad = "/dev/input/event-touchpad"
+    # A tap: the finger lands, wobbles a few units, its pressure changes, and it lifts.
+    listener.handle_events([(1.0, evdev.EV_ABS, evdev.ABS_MT_POSITION_X, 600), (1.0, evdev.EV_ABS, evdev.ABS_X, 600),
+                            (1.0, evdev.EV_ABS, 0x18, 40), (1.02, evdev.EV_ABS, evdev.ABS_X, 606),
+                            (1.04, evdev.EV_ABS, evdev.ABS_MT_POSITION_X, 604), (1.05, evdev.EV_ABS, 0x18, 0)], device=pad)
+    listener.handle_events([(1.06, EV_KEY, evdev.BTN_TOUCH, 0)], device=pad)
+    # The next touch lands far away: landing is not travelling.
+    listener.handle_events([(2.0, evdev.EV_ABS, evdev.ABS_X, 1400)], device=pad)
+    # The scroll wheel (REL_WHEEL and its high-resolution twin).
+    listener.handle_events([(2.1, EV_REL, 8, 1), (2.1, EV_REL, 11, 120)], device="/dev/input/event-mouse")
+    assert ("moved",) not in seen.events
+    # A finger that really travels does count.
+    listener.handle_events([(2.2, evdev.EV_ABS, evdev.ABS_X, 1400 + evdev.TOUCH_TRAVEL_UNITS)], device=pad)
+    assert seen.events.count(("moved",)) == 1

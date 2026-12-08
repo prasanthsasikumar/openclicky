@@ -115,7 +115,11 @@ class WordsWindow:
             for page, title in ((dictionary, "Dictionary"), (shortcuts, "Shortcuts"), (styles, "Styles")):
                 self.writing_page.append_page(page, Gtk.Label(label=title))
             return
+        from . import style as look
+
+        look.install()
         self.window = Gtk.Window(title="OpenClicky — your words")
+        look.add_class(self.window, "oc-window")
         self.window.set_default_size(680, 560)
         self.window.set_border_width(12)
         self.window.connect("delete-event", lambda *_: self.window.hide() or on_closed() or True)

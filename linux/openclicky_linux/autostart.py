@@ -3,7 +3,7 @@
 switches it on and off; nothing else writes there.
 
 `install_launcher` puts OpenClicky in the applications menu too (`~/.local/share/applications`,
-with the pointer as its icon), as the Mac app sits in Applications: the first-run setup does it.
+with the app's icon), as the Mac app sits in Applications: the first-run setup does it.
 """
 
 from __future__ import annotations
@@ -91,13 +91,18 @@ def launcher_entry(command: str) -> str:
                                           "Keywords=dictation;voice;assistant;pointer;\nStartupNotify=false\n")
 
 
-def install_launcher() -> None:
-    """OpenClicky in the applications menu, with its icon (drawn from the pointer's own triangle)."""
-    from .windows import pointer_icon
+PACKAGED_LAUNCHER = Path("/usr/share/applications") / DESKTOP_FILE_NAME
 
+
+def install_launcher() -> None:
+    """OpenClicky in the applications menu, with its icon (the Mac app's own). A copy installed from
+    the .deb already has both, system-wide, so nothing is written for it."""
+    # Only for the packaged copy itself: a checkout or virtualenv beside it keeps its own launcher.
+    if PACKAGED_LAUNCHER.exists() and Path("/usr/lib/python3/dist-packages") in Path(__file__).resolve().parents:
+        return
     icon = icon_path()
     icon.parent.mkdir(parents=True, exist_ok=True)
-    pointer_icon(256).savev(str(icon), "png", [], [])
+    shutil.copyfile(Path(__file__).with_name("assets") / "openclicky-256.png", icon)
     path = launcher_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(launcher_entry(launch_command()), encoding="utf-8")

@@ -40,6 +40,47 @@ def use_x11_windows(environment: dict[str, str] | None = None) -> None:
     environment["GDK_BACKEND"] = "x11"
 
 
+APP_ID = "openclicky"
+
+
+def unit_names_the_app(unit: str, app_id: str = APP_ID) -> bool:
+    """Whether a systemd unit name already says which app runs in it, the way desktops name the ones
+    they launch: `app[-<launcher>]-<id>-<random>.scope`, `app[-<launcher>]-<id>[@<random>].service`."""
+    import re
+
+    return re.fullmatch(rf"app-(?:[A-Za-z0-9]+-)?{re.escape(app_id)}(?:-[A-Za-z0-9]*\.scope|(?:@[^.]*)?\.service)", unit) is not None
+
+
+def claim_app_identity(app_id: str = APP_ID) -> bool:
+    """The desktop's portals remember what was allowed (seeing the screen) per app, and tell apps
+    apart by the systemd unit they run in. Started from the applications menu OpenClicky is in
+    `app-…-openclicky-….scope`; started at login, from a terminal or by the installer it is not, and
+    the desktop would ask "share your screen?" again each time it was started another way. So it
+    moves itself into a scope of that name. False when there is no systemd user session to ask."""
+    try:
+        with open("/proc/self/cgroup", encoding="utf-8") as cgroup:
+            unit = cgroup.read().strip().rsplit("/", 1)[-1]
+    except OSError:
+        return False
+    if unit_names_the_app(unit, app_id):
+        return True
+    try:
+        import gi
+
+        gi.require_version("Gio", "2.0")
+        from gi.repository import Gio, GLib
+
+        bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        properties = [("PIDs", GLib.Variant("au", [os.getpid()])), ("Description", GLib.Variant("s", "OpenClicky")),
+                      ("CollectMode", GLib.Variant("s", "inactive-or-failed"))]
+        bus.call_sync("org.freedesktop.systemd1", "/org/freedesktop/systemd1", "org.freedesktop.systemd1.Manager", "StartTransientUnit",
+                      GLib.Variant("(ssa(sv)a(sa(sv)))", (f"app-{app_id}-{os.getpid()}.scope", "fail", properties, [])),
+                      None, Gio.DBusCallFlags.NONE, 3000, None)
+    except Exception:  # noqa: BLE001 - no systemd, no session bus: the portal then asks again, nothing worse
+        return False
+    return True
+
+
 # Every OpenClicky window's WM_CLASS, and the launcher's StartupWMClass: the desktop then shows them
 # as OpenClicky, with its icon, instead of an unnamed "Openclicky-linux".
 WINDOW_CLASS = "OpenClicky"

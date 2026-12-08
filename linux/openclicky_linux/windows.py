@@ -28,6 +28,7 @@ gi.require_version("GdkX11", "3.0")
 gi.require_version("Pango", "1.0")
 from gi.repository import Gdk, GdkPixbuf, GdkX11, Gio, GLib, Gtk, Pango  # noqa: E402
 
+from . import style  # noqa: E402
 from . import __version__, accessibility, auto_download, island, island_plugins, updater, answers, applog, autostart, languages, lanes, offline, preferences, speech_voices  # noqa: E402
 from .account_form import AccountForm  # noqa: E402
 from . import voice as voice_module  # noqa: E402
@@ -106,32 +107,35 @@ def present_with_focus(window: Gtk.Window) -> None:
 
 
 class ComposerWindow:
-    WIDTH = 520
-    TOP_MARGIN = 120
+    WIDTH = 620
+    TOP_MARGIN = 150
+    SHADOW_MARGIN = 20
 
     def __init__(self, on_submit: Callable[[str], None]) -> None:
         # Read by the key watcher's thread when esc arrives (often before GTK has handled that esc
         # itself), so an esc that closes this box is not also taken for "dismiss the answer" or
         # "end the guide". A plain bool, set only on the main thread.
         self.is_open_for_key_watcher = False
+        style.install()
         self.window = Gtk.Window(title="Ask OpenClicky")
         self.window.set_decorated(False)
         self.window.set_keep_above(True)
         self.window.set_skip_taskbar_hint(True)
         self.window.set_type_hint(Gdk.WindowTypeHint.DIALOG)
-        self.window.set_default_size(self.WIDTH, -1)
+        # A dark bar with round corners and a shadow (the room for it is part of the window).
+        self._margin = self.SHADOW_MARGIN if style.see_through(self.window) else 0
+        self.window.set_default_size(self.WIDTH + 2 * self._margin, -1)
         self.entry = Gtk.Entry()
-        self.entry.set_placeholder_text("ask about your screen…  (enter sends, esc closes)")
+        self.entry.set_placeholder_text("ask about anything on your screen")
+        self.entry.set_has_frame(False)
         # The placeholder hides as soon as the box has the keyboard, which it has from the start: the
-        # same words stay under it.
-        hint = Gtk.Label(label="ask about anything on your screen · enter sends · esc closes", xalign=0)
-        hint.get_style_context().add_class("dim-label")
-        layout = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        layout.set_margin_start(10)
-        layout.set_margin_end(10)
-        layout.set_margin_top(10)
-        layout.set_margin_bottom(8)
-        layout.pack_start(self.entry, False, False, 0)
+        # same words stay beside it.
+        hint = Gtk.Label(label="enter sends · esc closes", xalign=1)
+        style.add_class(hint, "dimmer", "small")
+        layout = Gtk.Box(spacing=10)
+        style.add_class(layout, "oc-dark", "oc-ask")
+        layout.pack_start(style.mark(20), False, False, 0)
+        layout.pack_start(self.entry, True, True, 0)
         layout.pack_start(hint, False, False, 0)
         self.window.add(layout)
         self.entry.connect("activate", lambda entry: on_submit(entry.get_text()))
@@ -151,7 +155,7 @@ class ComposerWindow:
         display = Gdk.Display.get_default()
         _screen, mouse_x, mouse_y = display.get_default_seat().get_pointer().get_position()[0:3]
         monitor = display.get_monitor_at_point(mouse_x, mouse_y).get_geometry()
-        self.window.move(monitor.x + (monitor.width - self.WIDTH) // 2, monitor.y + self.TOP_MARGIN)
+        self.window.move(monitor.x + (monitor.width - self.WIDTH) // 2 - self._margin, monitor.y + self.TOP_MARGIN - self._margin)
         present_with_focus(self.window)
         self.entry.grab_focus()
 
@@ -172,7 +176,13 @@ class SettingsWindow:
         # The tours (set by the app; nothing in the Settings-only window).
         self.on_welcome_tour: Callable[[], None] = lambda: None
         self.on_settings_tour: Callable[[], None] = lambda: None
+        style.install()
         self.window = Gtk.Window(title="OpenClicky")
+        style.add_class(self.window, "oc-window")
+        # Its own title bar, so the whole window is dark (the desktop's would follow the system theme).
+        title_bar = Gtk.HeaderBar(title="OpenClicky")
+        title_bar.set_show_close_button(True)
+        self.window.set_titlebar(title_bar)
         self.window.set_default_size(920, 680)
         self.window.connect("delete-event", lambda *_: self.window.hide() or True)
         # A test still recording when the window closes stops: the microphone is never left open.
@@ -1164,10 +1174,29 @@ class ModelRow:
         self.progress.set_no_show_all(True)
         layout.pack_start(self.progress, False, False, 0)
         self._cancelled: threading.Event | None = None
+        self._watching_background = False
 
     def show_state(self, message: str | None = None) -> None:
         if self._cancelled is not None:
             return  # a download in progress shows its own progress
+        on_its_own = auto_download.progress_of(self.asset)
+        if on_its_own is not None:
+            # Started by itself after the setup: shown here, and looked at again in a second.
+            done, total = on_its_own
+            self.status.set_text(f"Downloading in the background… {done // 1_000_000} of {total // 1_000_000} MB")
+            self.button.set_label("Downloading…")
+            self.button.set_sensitive(False)
+            self.progress.set_fraction(min(1.0, done / total) if total else 0)
+            self.progress.show()
+            if not self._watching_background:
+                self._watching_background = True
+
+                def look_again() -> bool:
+                    self._watching_background = False
+                    self.show_state()
+                    return False
+                GLib.timeout_add_seconds(1, look_again)
+            return
         if not offline.is_engine_available():
             self.status.set_text(message or "Needs sherpa-onnx: pip install 'openclicky-linux[offline]'")
             self.button.set_label("Download")
@@ -1234,7 +1263,19 @@ class ModelRow:
 
 
 def pointer_icon(size: int = 22) -> GdkPixbuf.Pixbuf:
-    """The tray icon: the pointer's own triangle, drawn pixel by pixel (no cairo bridge needed)."""
+    """OpenClicky's icon at a size: the app icon for windows and the taskbar, the pointer mark alone
+    for the small tray icon (the app icon's detail is lost under 32 pixels)."""
+    assets = Path(__file__).with_name("assets")
+    try:
+        if size >= 32:
+            return GdkPixbuf.Pixbuf.new_from_file_at_size(str(assets / "openclicky-256.png"), size, size)
+        return GdkPixbuf.Pixbuf.new_from_file_at_size(str(assets / "mark.svg"), size, size)
+    except GLib.Error:
+        return _drawn_pointer_icon(size)
+
+
+def _drawn_pointer_icon(size: int) -> GdkPixbuf.Pixbuf:
+    """The pointer's triangle drawn pixel by pixel: for a system whose pixbuf loaders cannot read the assets."""
     scale = (size - 4) / max(POINTER_WIDTH, POINTER_HEIGHT)
     outline = [(3 + x * scale, 2 + y * scale) for x, y in POINTER_OUTLINE]
     pixels = bytearray(size * size * 4)

@@ -11,6 +11,7 @@ opens the first-run setup (on Wayland, the one-time permission first; `setup --r
 from __future__ import annotations
 
 import argparse
+import os
 import signal
 import sqlite3
 import sys
@@ -906,6 +907,10 @@ def main(argv: list[str] | None = None) -> int:
     # GTK draws through X11 everywhere (XWayland on Wayland): only X11 lets a window place itself.
     use_x11_windows()
     name_the_app()
+    if is_wayland_session():
+        from .session import claim_app_identity
+
+        claim_app_identity()
     if arguments.command == "setup":
         return _setup(arguments.remove)
     if arguments.command == "settings":
@@ -913,6 +918,10 @@ def main(argv: list[str] | None = None) -> int:
 
     from . import instance
 
+    if not os.environ.get("DISPLAY"):
+        print("openclicky needs your desktop: start it from the applications menu, or from a terminal on the desktop "
+              "(no DISPLAY is set here).", file=sys.stderr)
+        return 2
     # Another OpenClicky already runs: it opens its Settings, and this one ends (two would paste twice).
     if instance.forward_to_running("settings"):
         print("openclicky is already running: its settings are open.")
@@ -1000,7 +1009,9 @@ def main(argv: list[str] | None = None) -> int:
 
     # The offline models download on their own once setup is done (not on a metered network, never
     # one the person skipped or removed).
-    auto_download.start([offline.PARAKEET, voice_module.KOKORO])
+    from .onboarding import install_speech_engine
+
+    auto_download.start([offline.PARAKEET, voice_module.KOKORO], install_engine=install_speech_engine)
     from . import updater
 
     def check_for_updates() -> bool:

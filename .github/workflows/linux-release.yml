@@ -22,11 +22,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.tag }}
-      - name: Build the wheel and the source package
+      - name: Build the wheel, the source package and the .deb
         working-directory: linux
         run: |
           python3 -m venv /tmp/build-tools && /tmp/build-tools/bin/pip install --quiet build
           /tmp/build-tools/bin/python -m build
+          # The .deb: what install.sh and a double-click install on Ubuntu, Debian and Mint.
+          sh packaging/build-deb.sh
           cd dist && sha256sum ./* > SHA256SUMS-linux.txt
       - name: Attach them to the release
         env:

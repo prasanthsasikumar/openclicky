@@ -18,6 +18,7 @@ all black). On Wayland the island is an XWayland window like the rest of OpenCli
 from __future__ import annotations
 
 import threading
+import os
 import time
 from dataclasses import dataclass
 from typing import Any, Callable
@@ -29,7 +30,7 @@ gi.require_version("Gdk", "3.0")
 gi.require_version("Pango", "1.0")
 from gi.repository import Gdk, GLib, Gtk, Pango  # noqa: E402
 
-from . import island_plugins, preferences  # noqa: E402
+from . import island_plugins, preferences, style  # noqa: E402
 
 PLACEMENTS = (("notch", "Top of the screen"), ("left", "Left edge"), ("right", "Right edge"), ("hidden", "Hidden"))
 PLACEMENT_DETAILS = {"notch": "Hangs from the top of the screen. Hover to peek, click to open.",
@@ -45,8 +46,9 @@ DOCKED_KEY = "pointerDocked"
 TICK_MILLISECONDS = 400
 # How long a transcript stays the moment's component after it landed (the Mac's 8 s).
 LANDED_TRANSCRIPT_SECONDS = 8.0
-HANDLE_SIZE = (150, 7)
-TOP_GAP = 2
+HANDLE_SIZE = (132, 9)
+# Flush under the desktop's top bar: the island grows out of it, as the Mac's does out of the notch.
+TOP_GAP = 0
 OPEN_REDRAW_SECONDS = 2.0
 
 
@@ -134,17 +136,11 @@ def component_for(moment: Moment, available: list[str], chosen: str | None, now:
 
 
 def glass_css(glass_level: float) -> bytes:
-    """Black at the top melting into glass below, as far as `glass_level` (0: all black)."""
+    """Black at the top melting into glass below, as far as `glass_level` (0: all black). The rest of
+    the island's look is in `style.py`."""
     bottom_alpha = 1.0 - 0.55 * max(0.0, min(1.0, glass_level))
-    return (".openclicky-island { background-image: linear-gradient(to bottom, rgba(0,0,0,1) 0%, rgba(0,0,0,1) 30%, "
-            f"rgba(16,16,18,{bottom_alpha:.2f}) 100%); background-color: transparent; border-radius: 0 0 16px 16px; color: #f4f1ec; }}"
-            ".openclicky-island.side-left { border-radius: 0 16px 16px 0; } .openclicky-island.side-right { border-radius: 16px 0 0 16px; }"
-            ".openclicky-island label { color: #f4f1ec; } .openclicky-island .dim { color: alpha(#f4f1ec, 0.55); }"
-            ".openclicky-island button { color: #f4f1ec; background: alpha(#ffffff, 0.08); border: none; box-shadow: none;"
-            " padding: 2px 8px; min-height: 22px; } .openclicky-island button:hover { background: alpha(#ffffff, 0.18); }"
-            ".openclicky-island button.chosen { background: alpha(#f0452b, 0.55); }"
-            ".openclicky-island-handle { background-color: rgba(0,0,0,0.85); border-radius: 0 0 4px 4px; }"
-            ".openclicky-island .busy-dot { color: #f0452b; }").encode()
+    return (".oc-island.open { background-color: transparent; background-image: linear-gradient(to bottom, rgba(0,0,0,1) 0%, "
+            f"rgba(0,0,0,1) 45%, rgba(16,16,18,{bottom_alpha:.2f}) 100%); }}").encode()
 
 
 @dataclass
@@ -174,22 +170,19 @@ class Island:
         self._css = Gtk.CssProvider()
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), self._css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         self.set_glass(glass_level)
-        self.window = Gtk.Window(type=Gtk.WindowType.POPUP)
-        self.window.set_keep_above(True)
-        self.window.set_accept_focus(False)
-        screen = self.window.get_screen()
-        if screen.is_composited() and screen.get_rgba_visual() is not None:
-            self.window.set_visual(screen.get_rgba_visual())
-            self.window.set_app_paintable(True)
+        style.install()
+        self.window = style.floating_window()
         self.window.add_events(Gdk.EventMask.ENTER_NOTIFY_MASK | Gdk.EventMask.LEAVE_NOTIFY_MASK | Gdk.EventMask.BUTTON_PRESS_MASK
                                | Gdk.EventMask.POINTER_MOTION_MASK)
         self.window.connect("motion-notify-event", self._moved_inside)
         # When the pointer last moved over the island (Wayland: see `mouse_moved_somewhere`).
         self._last_inside_motion = 0.0
+        self._clicked_at = 0.0
         self.window.connect("enter-notify-event", self._entered)
         self.window.connect("leave-notify-event", self._left)
         self.window.connect("button-press-event", self._clicked)
-        self.body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        self.body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        self.body.get_style_context().add_class("oc-dark")
         self.window.add(self.body)
         self.media = island_plugins.MediaPlayers()
         self.system = island_plugins.SystemSampler()
@@ -251,6 +244,9 @@ class Island:
         if self.state not in ("peek", "open"):
             return
         moved_at = time.monotonic()
+        # Just clicked open: the hand is still settling on the mouse or touchpad.
+        if moved_at - self._clicked_at < 1.0:
+            return
 
         def check() -> bool:
             if self._last_inside_motion < moved_at - 0.05 and self.state in ("peek", "open") and self._leave_timer is None:
@@ -273,6 +269,8 @@ class Island:
         return False
 
     def _clicked(self, _window, event) -> bool:
+        self._clicked_at = time.monotonic()
+        self._moved_inside()
         if event.button == 1 and self.state in ("collapsed", "peek"):
             self.state = "open"
             self._show(force=True)
@@ -307,30 +305,33 @@ class Island:
             return
         self._last_drawn = drawn
         self._drawn_at = time.monotonic()
+        if os.environ.get("OPENCLICKY_ISLAND_DEBUG"):
+            print(f"island: {self.state} (inside motion {time.monotonic() - self._last_inside_motion:.2f} s ago)", flush=True)
         for child in self.body.get_children():
             self.body.remove(child)
-        style = self.body.get_style_context()
-        for name in ("openclicky-island", "openclicky-island-handle", "side-left", "side-right"):
-            style.remove_class(name)
+        context = self.body.get_style_context()
+        for name in ("oc-island", "oc-island-handle", "side-left", "side-right", "peek", "busy", "open"):
+            context.remove_class(name)
+        if self.placement in ("left", "right"):
+            context.add_class(f"side-{self.placement}")
+        self.body.set_size_request(-1, -1)
         if self.state == "collapsed":
-            style.add_class("openclicky-island-handle")
+            context.add_class("oc-island-handle")
             handle = Gtk.Box()
             width, height = HANDLE_SIZE if self.placement == "notch" else (HANDLE_SIZE[1], HANDLE_SIZE[0] // 2)
             handle.set_size_request(width, height)
             self.body.pack_start(handle, False, False, 0)
         else:
-            style.add_class("openclicky-island")
-            if self.placement in ("left", "right"):
-                style.add_class(f"side-{self.placement}")
-            self.body.set_border_width(10)
+            context.add_class("oc-island")
+            context.add_class(self.state)
             if self.state == "peek":
                 self.body.pack_start(self._peek_line(), False, False, 0)
             elif self.state == "busy":
+                self.body.set_size_request(style.STRIP_WIDTH, -1)
                 self.body.pack_start(self._busy_strip(moment), False, False, 0)
             else:
+                self.body.set_size_request(style.ISLAND_WIDTH, -1)
                 self._open_panel(moment)
-        if self.state == "collapsed":
-            self.body.set_border_width(0)
         self.window.resize(1, 1)
         self.window.show_all()
         self._place()
@@ -353,14 +354,28 @@ class Island:
             self.window.move(area.x + (area.width - width) // 2, area.y + TOP_GAP)
 
     @staticmethod
-    def _label(text: str, dim: bool = False, wrap: bool = False) -> Gtk.Label:
+    def _label(text: str, dim: bool = False, wrap: bool = False, small: bool = False, strong: bool = False) -> Gtk.Label:
         label = Gtk.Label(label=text, xalign=0)
         if dim:
             label.get_style_context().add_class("dim")
+        if small:
+            label.get_style_context().add_class("small")
+        if strong:
+            label.get_style_context().add_class("strong")
         if wrap:
             label.set_line_wrap(True)
-            label.set_max_width_chars(52)
+            label.set_max_width_chars(58)
         return label
+
+    @staticmethod
+    def _round_button(icon_name: str, tooltip: str, on: bool = False) -> Gtk.Button:
+        button = Gtk.Button()
+        button.set_image(style.icon(icon_name))
+        button.set_always_show_image(True)
+        button.set_tooltip_text(tooltip)
+        style.add_class(button, "round", *(("on",) if on else ()))
+        button.set_valign(Gtk.Align.CENTER)
+        return button
 
     def _peek_line(self) -> Gtk.Widget:
         now = time.time()
@@ -368,40 +383,52 @@ class Island:
         agent_line = island_plugins.peek_line(self._agent_sessions(now), now) if island_plugins.AGENTS in plugins else None
         media_line = self._track.line if island_plugins.MEDIA in plugins and self._track and self._track.playing else None
         status = agent_line or media_line or pointer_status(self.hooks.pointer_presence(), self.hooks.docked(), short=True)
-        row = Gtk.Box(spacing=6)
-        line = self._label(f"◤ {status}")
+        row = Gtk.Box(spacing=8)
+        row.pack_start(style.mark(14), False, False, 0)
+        line = self._label(status, small=True, strong=True)
         line.set_ellipsize(Pango.EllipsizeMode.END)
         # An ellipsized label asks for no width at all unless told how many characters to show.
-        line.set_width_chars(min(len(status) + 2, 44))
+        line.set_width_chars(min(len(status) + 1, 44))
         line.set_max_width_chars(44)
         row.pack_start(line, False, False, 0)
-        row.pack_start(self._label("· click to open", dim=True), False, False, 0)
+        row.pack_start(self._label("click to open", dim=True, small=True), False, False, 0)
         return row
 
     def _busy_strip(self, moment: Moment) -> Gtk.Widget:
         row = Gtk.Box(spacing=10)
-        dot = self._label("●")
-        dot.get_style_context().add_class("busy-dot")
+        dot = Gtk.Box()
+        dot.set_valign(Gtk.Align.CENTER)
+        dot.get_style_context().add_class("live-dot")
         row.pack_start(dot, False, False, 0)
-        row.pack_start(self._label(busy_text(moment) or ""), True, True, 0)
-        stop = Gtk.Button(label="■ stop")
+        words = self._label(busy_text(moment) or "", strong=True)
+        words.set_ellipsize(Pango.EllipsizeMode.END)
+        row.pack_start(words, True, True, 0)
+        stop = Gtk.Button(label="stop")
+        stop.set_image(style.icon("media-playback-stop-symbolic", 12))
+        stop.set_always_show_image(True)
+        stop.set_tooltip_text("Stop (esc)")
+        stop.set_valign(Gtk.Align.CENTER)
         stop.connect("clicked", lambda _button: self.hooks.stop())
         row.pack_end(stop, False, False, 0)
         return row
 
     def _open_panel(self, moment: Moment) -> None:
         band = Gtk.Box(spacing=8)
-        band.pack_start(self._label(f"◤ {pointer_status(self.hooks.pointer_presence(), self.hooks.docked())}"), True, True, 0)
-        voice = Gtk.Button(label="voice on" if self.hooks.speak_answers() else "voice off")
+        band.pack_start(style.mark(18), False, False, 0)
+        status = self._label(pointer_status(self.hooks.pointer_presence(), self.hooks.docked()), dim=True, small=True)
+        status.set_margin_start(2)
+        band.pack_start(status, True, True, 0)
+        speaking = self.hooks.speak_answers()
+        voice = self._round_button("audio-volume-high-symbolic" if speaking else "audio-volume-muted-symbolic",
+                                   "Answers are spoken: click to mute" if speaking else "Answers are silent: click to hear them", on=speaking)
         voice.connect("clicked", lambda _button: (self.hooks.set_speak_answers(not self.hooks.speak_answers()), self._show(force=True)))
-        dock = Gtk.Button(label="release" if self.hooks.docked() else "dock")
-        dock.set_tooltip_text("Keep the pointer here until an answer needs it")
+        docked = self.hooks.docked()
+        dock = self._round_button("view-pin-symbolic", "The pointer is docked here: click to let it follow you" if docked
+                                  else "Dock the pointer here until an answer needs it", on=docked)
         dock.connect("clicked", lambda _button: (self.hooks.set_docked(not self.hooks.docked()), self._show(force=True)))
-        settings = Gtk.Button(label="⚙")
-        settings.set_tooltip_text("Settings")
+        settings = self._round_button("emblem-system-symbolic", "Settings")
         settings.connect("clicked", lambda _button: self.hooks.open_settings())
-        quit_button = Gtk.Button(label="quit")
-        quit_button.set_tooltip_text("Quit OpenClicky")
+        quit_button = self._round_button("system-shutdown-symbolic", "Quit OpenClicky")
         quit_button.connect("clicked", lambda _button: self.hooks.quit())
         for widget in (voice, dock, settings, quit_button):
             band.pack_start(widget, False, False, 0)
@@ -412,7 +439,9 @@ class Island:
         available = components()
         chosen = component_for(moment, available, self.chosen_component, time.time())
         if len(available) > 1:
-            capsule = Gtk.Box(spacing=4)
+            capsule = Gtk.Box(spacing=2)
+            capsule.set_halign(Gtk.Align.START)
+            capsule.get_style_context().add_class("capsule")
             for name in available:
                 button = Gtk.Button(label=BUILT_IN_TITLES.get(name) or island_plugins.PLUGIN_TITLES[name])
                 if name == chosen:
@@ -420,7 +449,9 @@ class Island:
                 button.connect("clicked", lambda _button, name=name: self._choose(name))
                 capsule.pack_start(button, False, False, 0)
             self.body.pack_start(capsule, False, False, 0)
-        self.body.pack_start(self._component(chosen, moment), False, False, 0)
+        component = self._component(chosen, moment)
+        component.set_margin_top(2)
+        self.body.pack_start(component, False, False, 0)
 
     def _choose(self, name: str) -> None:
         self.chosen_component = name
@@ -434,11 +465,22 @@ class Island:
         return builder[name](moment)
 
     def _shortcuts(self, _moment: Moment) -> Gtk.Widget:
-        grid = Gtk.Grid(column_spacing=16, row_spacing=6)
-        for index, (how, keys, what) in enumerate(self.hooks.shortcut_rows()[:4]):
-            tile = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
-            tile.pack_start(self._label(f"{how} {' + '.join(keys)}"), False, False, 0)
-            tile.pack_start(self._label(what.split(":")[0].split(".")[0], dim=True), False, False, 0)
+        grid = Gtk.Grid(column_spacing=8, row_spacing=8)
+        grid.set_column_homogeneous(True)
+        rows = self.hooks.shortcut_rows()
+        # The four to know first, in this order; the rest are in Settings → Shortcuts.
+        first = [row for start in ("Dictate:", "Ask out loud", "Ask by typing", "Stop") for row in rows if row[2].startswith(start)]
+        for index, (how, keys, what) in enumerate((first + [row for row in rows if row not in first])[:4]):
+            tile = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+            tile.get_style_context().add_class("tile")
+            tile.pack_start(self._label(what.split(":")[0].split(".")[0], strong=True), False, False, 0)
+            row = Gtk.Box(spacing=5)
+            row.pack_start(self._label(how.lower(), dim=True, small=True), False, False, 0)
+            for key in keys:
+                cap = Gtk.Label(label=key)
+                cap.get_style_context().add_class("key")
+                row.pack_start(cap, False, False, 0)
+            tile.pack_start(row, False, False, 0)
             grid.attach(tile, index % 2, index // 2, 1, 1)
         return grid
 
@@ -449,6 +491,8 @@ class Island:
         if moment.last_take:
             box.pack_start(self._label(moment.last_take[:400], wrap=True), False, False, 0)
             copy = Gtk.Button(label="copy")
+            copy.set_image(style.icon("edit-copy-symbolic", 12))
+            copy.set_always_show_image(True)
             copy.set_halign(Gtk.Align.START)
             copy.connect("clicked", lambda _button: self.hooks.copy_text(moment.last_take))
             box.pack_start(copy, False, False, 0)
@@ -471,7 +515,7 @@ class Island:
         for name, fraction, figure in island_plugins.system_figures(self.system.sample()):
             tile = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
             ring = Gtk.DrawingArea()
-            ring.set_size_request(30, 30)
+            ring.set_size_request(34, 34)
             ring.connect("draw", _draw_ring, fraction, island_plugins.is_warning(name, fraction))
             tile.pack_start(ring, False, False, 0)
             tile.pack_start(self._label(name), False, False, 0)

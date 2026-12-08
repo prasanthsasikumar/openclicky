@@ -67,3 +67,58 @@ def test_the_exec_line_is_quoted_the_desktop_entry_way():
     assert autostart._quoted("/home/maya/.local/openclicky/bin/openclicky-linux") == "/home/maya/.local/openclicky/bin/openclicky-linux"
     assert autostart._quoted("/home/maya/My Apps/openclicky") == '"/home/maya/My Apps/openclicky"'
     assert autostart._quoted('/odd/"$name"') == '"/odd/\\"\\$name\\""'
+
+
+def test_the_speech_engine_goes_where_this_copy_can_load_it(monkeypatch, tmp_path):
+    """A virtualenv copy pips into itself; a packaged copy makes the engine's own virtualenv."""
+    import sys
+
+    from openclicky_linux import engine
+
+    monkeypatch.setenv("OPENCLICKY_ENGINE_DIR", str(tmp_path / "engine"))
+    commands = []
+
+    class Finished:
+        returncode = 0
+        stderr = ""
+
+    def run(command, **_options):
+        commands.append(command)
+        return Finished()
+
+    monkeypatch.setattr(engine, "runs_in_its_own_virtualenv", lambda: True)
+    engine.install(run=run)
+    assert commands == [[sys.executable, "-m", "pip", "install", "--quiet", engine.ENGINE_REQUIREMENT]]
+
+    commands.clear()
+    monkeypatch.setattr(engine, "runs_in_its_own_virtualenv", lambda: False)
+    engine.install(run=run)
+    assert commands[0] == [sys.executable, "-m", "venv", "--clear", str(tmp_path / "engine")]
+    assert commands[1][0] == str(tmp_path / "engine" / "bin" / "python") and commands[1][-1] == engine.ENGINE_REQUIREMENT
+
+    class Failed:
+        returncode = 1
+        stderr = "no network"
+
+    import pytest
+
+    with pytest.raises(engine.EngineInstallFailed, match="no network"):
+        engine.install(run=lambda command, **_options: Failed())
+
+
+def test_a_packaged_copy_updates_from_the_deb(monkeypatch):
+    from openclicky_linux import updater
+
+    def release(version):
+        return {"assets": [
+            {"name": f"openclicky_linux-{version}-py3-none-any.whl", "browser_download_url": "https://example/wheel"},
+            {"name": f"openclicky_{version}_all.deb", "browser_download_url": "https://example/deb"},
+            {"name": updater.SUMS_NAME, "browser_download_url": "https://example/sums"},
+        ]}
+
+    monkeypatch.setattr(updater, "is_packaged_copy", lambda: True)
+    found = updater.newest_update([release("99.0.0")])
+    assert found.wheel_name == "openclicky_99.0.0_all.deb" and found.wheel_url == "https://example/deb"
+    assert updater.install_command(updater.Path("/tmp/x.deb"))[:1] == ["pkexec"]
+    monkeypatch.setattr(updater, "is_packaged_copy", lambda: False)
+    assert updater.newest_update([release("99.0.0")]).wheel_name == "openclicky_linux-99.0.0-py3-none-any.whl"

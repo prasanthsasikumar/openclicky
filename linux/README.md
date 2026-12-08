@@ -27,8 +27,11 @@ testing and reviewing it.
   on Wayland, GStreamer's PipeWire source for the screen (stock on Ubuntu and Fedora desktops):
   - Debian/Ubuntu: `sudo apt install python3-venv python3-gi gir1.2-gtk-3.0 pulseaudio-utils gstreamer1.0-pipewire gir1.2-gstreamer-1.0`
   - Fedora: `sudo dnf install python3-gobject gtk3 pulseaudio-utils pipewire-gstreamer`
-- On **Wayland**: XWayland (on by default), and the one-time permission the setup asks for
-  (`inputaccess.py`: a udev rule, installed with `pkexec`).
+- On **Wayland**: XWayland (on by default), and the keyboard rule (`inputaccess.py`: a udev rule).
+  The `.deb` carries it and `install.sh` installs it; only a copy run from a checkout asks for it in
+  the setup (`pkexec`).
+- The speech engine (sherpa-onnx) is not a distribution package: a virtualenv copy has it in its
+  virtualenv, a `.deb` copy installs it by itself into `~/.local/share/openclicky/engine` (`engine.py`).
 - Keys or an account, set in the setup or **Settings**. They are saved in `~/.openclicky/shell.json`,
   the file the Mac app and the CLI read, and every other key in it is left alone:
   - dictation: the **offline engine** (Parakeet, downloaded in Settings), an **OpenAI key**, or the account
@@ -40,7 +43,8 @@ testing and reviewing it.
 ## Run
 
 ```bash
-sh install.sh                                    # for using it: ~/.local/openclicky, then the setup
+sh install.sh                                    # for using it: the .deb where apt is there, else ~/.local/openclicky; then the setup
+sh packaging/build-deb.sh                        # only the package: dist/openclicky_<version>_all.deb
 # or, for working on it:
 python3 -m venv --system-site-packages .venv     # system site packages: GTK comes from the distro
 .venv/bin/pip install -U pip                     # Ubuntu 22.04's pip cannot install this in place
@@ -81,6 +85,9 @@ windows on the private display). With the offline models downloaded, the real-en
 | `x11.py` | X11: the window in front (`_NET_ACTIVE_WINDOW`, `WM_CLASS`), the paste keystroke (XTEST), the listen-only key and click watcher (RECORD), window shapes (SHAPE). |
 | `evdev.py` | Wayland: keys, clicks and "the mouse moved" from `/dev/input`, pure Python (struct + ioctl), listen-only, hot-plug; the X11 watcher's callbacks. |
 | `uinput.py` | Wayland: OpenClicky's virtual keyboard and its shift+insert. |
+| `style.py`, `assets/` | The look every window shares, from the Mac's tokens (`DesignSystem.swift`): one stylesheet, see-through windows where the desktop composites, the pointer and mark as SVG, the app icon. |
+| `engine.py` | Where the speech engine (sherpa-onnx) is installed and how the app and its helpers find it: the copy's own virtualenv, or `~/.local/share/openclicky/engine` for the `.deb`. |
+| `packaging/build-deb.sh` | Builds `dist/openclicky_<version>_all.deb`: the package under `/usr/lib/python3/dist-packages`, the launcher, icons, dependencies and the udev rule. |
 | `inputaccess.py` | Wayland's one-time permission: the udev rule (`uaccess` on keyboards, mice and `/dev/uinput`), through `pkexec`; `remove`. |
 | `x_selection.py` | Wayland: the clipboard and primary selection owned through XWayland, so the paste waits until the compositor has taken the words up (sent earlier, an app pasted the clipboard from before). |
 | `screencast.py` | Wayland: a question's picture through the ScreenCast portal, asked once (restore token), then about 0.1 s each, every monitor its own stream (GStreamer `pipewiresrc`). |

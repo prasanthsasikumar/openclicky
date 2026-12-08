@@ -17,30 +17,43 @@ window with **Settings**, **updates**, and a **tray icon**.
 
 ## Install
 
-One command, from a clone of the repository (or with a downloaded `.whl` as its argument):
+One command. It asks for your password once, then OpenClicky starts and its setup opens:
 
 ```bash
-sh linux/install.sh
+curl -fsSL https://raw.githubusercontent.com/prasanthsasikumar/openclicky/main/linux/install.sh | sh
 ```
 
-It checks what your distribution must provide and prints the one line to install it if anything is
-missing (Debian and Ubuntu: `sudo apt install python3-venv python3-gi gir1.2-gtk-3.0
-pulseaudio-utils gstreamer1.0-pipewire gir1.2-gstreamer-1.0`; most desktops have all of it already),
-then installs OpenClicky for you alone (`~/.local/openclicky`, the command in `~/.local/bin`), and
-starts it. The setup opens:
+Or without a terminal on Ubuntu, Debian, Mint and Pop!_OS: download `openclicky_<version>_all.deb`
+from the release, double-click it, press Install, and open OpenClicky from your applications.
 
-1. **your keys** (Wayland only): Wayland does not let an app notice a key held in another app or
-   type into it, so Linux asks for your password once, in the desktop's own dialog. That is the
-   Mac's Accessibility permission; see [Wayland](#wayland) for exactly what it allows.
-2. **your screen** (Wayland only): the desktop asks once whether OpenClicky may see your screens;
-   pick every screen and choose **Share**. After that, a question's picture is taken in about a
-   tenth of a second without asking again.
-3. **microphone**: pick one, press **test** and say something.
-4. **answers**: your email for a free account (no password; an email that already has one gets a
-   6-digit code), or paste your own Anthropic, OpenAI or OpenRouter key.
-5. **offline**: dictation and spoken answers on this computer (Parakeet and Kokoro, about 1 GB on
-   disk, downloaded once). Skip it to use a key or the account instead.
-6. **start when I log in**, and OpenClicky in your applications menu.
+- **Ubuntu, Debian and their family** get the `.deb`: OpenClicky, everything it needs from the
+  distribution, its launcher and icon, and Wayland's keyboard rule (see [Wayland](#wayland)) in one
+  package, so the setup has no password prompt of its own. Remove it with `sudo apt remove openclicky`.
+- **Fedora, Arch, openSUSE and the rest** get OpenClicky for you alone (`~/.local/openclicky`, the
+  command in `~/.local/bin`); the script installs the distribution's GTK and sound packages and, on
+  Wayland, the same keyboard rule while the terminal can ask for the password.
+- From a clone, `sh linux/install.sh` installs that copy the same way (a `.deb` built on the spot
+  where apt is there). `OPENCLICKY_NO_START=1` installs without starting it.
+
+The setup is about a minute, two things to allow where the Mac has four:
+
+1. **hello**: the pointer shows what it does in a small picture.
+2. **permissions**, all on one list; press **allow** once and each is asked for in turn and ticked off:
+   - **your keys** (Wayland, and only when the installer could not set it up: a copy from a
+     checkout): Linux asks for your password once, in the desktop's own dialog. That is the Mac's
+     Accessibility permission; see [Wayland](#wayland) for exactly what it allows.
+   - **your screen** (Wayland only): the desktop asks once whether OpenClicky may share your
+     screen, with the screen already picked; choose **Share**. After that, a question's picture is taken in about a
+     tenth of a second without asking again.
+   - **your microphone**: say something; pick another one and press **test** if it heard nothing.
+3. **answers**: nothing to do. You start on OpenClicky's free credits straight away; add your email
+   to keep them (no password; an email that already has an account gets a 6-digit code), or paste
+   your own Anthropic, OpenAI or OpenRouter key.
+4. **all set**: the shortcuts, **start when I log in** (OpenClicky is in your applications menu
+   either way), and **offline** dictation and spoken answers on this computer (Parakeet and Kokoro,
+   about 840 MB on disk). The setup never waits for that download: it runs in the background once
+   OpenClicky has started, Settings shows how far it is, and your account or key hears you until
+   it is there. Untick it to use a key or the account only.
 
 `openclicky-linux setup` opens it again. Starting OpenClicky while it runs opens its Settings.
 
@@ -245,8 +258,9 @@ one-minute **Settings tour** flies the pointer over the rows that matter. Both p
 Settings → General, and the welcome from the tray. Esc ends either.
 
 Once a day OpenClicky looks for a newer Linux package on the GitHub releases; Settings → General
-says when one is ready and **Install and restart** installs it (its checksum checked first). A copy
-run from a checkout updates with `git pull`. The offline models download by themselves once the
+says when one is ready and **Install and restart** installs it (its checksum checked first; a copy
+installed from the `.deb` asks for your password, since it is a system package). A copy run from a
+checkout updates with `git pull`. The offline models download by themselves once the
 setup is done, unless you skipped or removed them (never on a metered network).
 
 ## Privacy

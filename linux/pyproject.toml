@@ -25,7 +25,7 @@ packages = ["openclicky_linux"]
 [tool.setuptools.package-data]
 # The app-teaching skills (`app_skills` links to the repository's `app-skills`; skills.py).
 # The notices the Mac recorded in its answering voice (`recorded_voice` links to its `RecordedVoice`).
-openclicky_linux = ["app_skills/*/SKILL.md", "recorded_voice/notice-*.mp3"]
+openclicky_linux = ["app_skills/*/SKILL.md", "recorded_voice/notice-*.mp3", "assets/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
