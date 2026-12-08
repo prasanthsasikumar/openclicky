@@ -42,19 +42,10 @@ describe("renderMcpServers", () => {
 });
 
 describe("renderSandboxWritableRoots", () => {
-  it("turns the network on, with or without extra roots", () => {
-    // Codex's sandbox has the network off by default: every curl, gh or fetch the agent ran failed
-    // to resolve a host, and research jobs came back empty on a Mac that was online.
-    for (const roots of [[], undefined, ["/Users/x"]]) {
-      const out = renderSandboxWritableRoots(roots);
-      expect(out).toContain("[sandbox_workspace_write]");
-      expect(out).toContain("network_access = true");
-    }
-  });
-  it("names no roots when none are configured", () => {
-    // Codex's workspace-write sandbox then allows writes in the thread's cwd only.
-    expect(renderSandboxWritableRoots([])).not.toContain("writable_roots");
-    expect(renderSandboxWritableRoots(undefined)).not.toContain("writable_roots");
+  it("renders nothing when no extra roots are configured", () => {
+    // Codex's workspace-write sandbox then allows writes in the thread's cwd only, as before.
+    expect(renderSandboxWritableRoots([])).toBe("");
+    expect(renderSandboxWritableRoots(undefined)).toBe("");
   });
   it("renders the roots Codex may write to outside the workspace", () => {
     const out = renderSandboxWritableRoots(["/Users/x", "/Volumes/Work"]);

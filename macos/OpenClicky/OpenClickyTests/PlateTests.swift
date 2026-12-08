@@ -74,6 +74,22 @@ struct PlatePromptTests {
         #expect(!PlatePrompt.user(digest: "d", previous: nil).contains("Last time"))
     }
 
+    @Test func aCardIsAWebJobUnlessItSaysFiles() {
+        let reply = """
+        {"suggestions":[
+          {"title":"I'll compare 5 tools","prompt":"Goal: compare.","kind":"research","needs":"web"},
+          {"title":"I'll draft the notes from the commits","prompt":"Goal: notes.","kind":"draft","needs":"Files"},
+          {"title":"I'll rank the fixes","prompt":"Goal: rank.","kind":"list"},
+          {"title":"I'll do everything","prompt":"Goal: all.","kind":"list","needs":"both"}
+        ]}
+        """
+        let cards = PlatePrompt.parse(reply)
+        #expect(cards.map { $0.access ?? .web } == [.web, .files, .web, .web])
+        #expect(PlatePrompt.agentBrief(for: cards[0]).contains("You cannot read anything else of theirs"))
+        #expect(PlatePrompt.agentBrief(for: cards[1]).contains("you have no internet at all"))
+        #expect(PlatePrompt.system.contains("never both"))
+    }
+
     /// A report done on the 6th was offered again on the 8th: the request only named the 7th's cards.
     @Test func aJobDoneDaysAgoIsNamedSoItIsNotOfferedAgain() {
         let previous = PlateBatch(dayKey: "2026-12-07", suggestions: [PlateSuggestion(id: "y", title: "I'll compare tools", detail: "", prompt: "p", kind: .research)])

@@ -47,4 +47,12 @@ struct AgentJobsTests {
         let row = AgentJobsMenu.rowTitle(for: thread("a", "Goal: rank the fixes", updatedAt: date(6, 11).timeIntervalSince1970), now: now, calendar: calendar, locale: locale)
         #expect(row == "Rank the fixes  ·  6 Dec")
     }
+
+    /// A web job is named as one; a files job is the tool's default, so an older tool still runs it.
+    @Test func aWebJobSaysSoToTheTool() {
+        let plain = OpenClickyAgentClient.runArguments(task: "tidy downloads", workspace: "/w", screenshotPath: nil, threadId: nil, model: nil, access: .files)
+        #expect(plain == ["run", "tidy downloads", "--events", "--cwd", "/w"])
+        let web = OpenClickyAgentClient.runArguments(task: "t", workspace: "/w", screenshotPath: "/s.jpg", threadId: "th", model: "m", access: .web)
+        #expect(web == ["run", "t", "--events", "--cwd", "/w", "--access", "web", "--image", "/s.jpg", "--thread", "th", "--model", "m"])
+    }
 }

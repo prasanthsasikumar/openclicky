@@ -526,7 +526,9 @@ final class CompanionManager: ObservableObject {
     /// last turn ran on, so the request opens a fresh one instead of continuing it.
     /// `attachesScreen` false (a task Clicky suggested itself) sends no screenshot: what happens to be
     /// on the screen when a suggested task starts has nothing to do with it.
-    func submitTextToAgent(_ text: String, threadId: String? = nil, startsNewThread: Bool = false, attachesScreen: Bool = true) {
+    /// `access` is what the job may touch: `.web` for a job that reads the web (it gets the work
+    /// folder and nothing else of the person's), `.files` for everything asked by voice or typed.
+    func submitTextToAgent(_ text: String, threadId: String? = nil, startsNewThread: Bool = false, attachesScreen: Bool = true, access: AgentAccess = .files) {
         let trimmedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedText.isEmpty, OpenClickyConfiguration.isConfigured else { return }
         // An account has no agent: the backend would refuse it with not_on_plan, so say that plainly.
@@ -541,7 +543,7 @@ final class CompanionManager: ObservableObject {
             voiceState = .processing
             let screenCaptures = attachesScreen ? ((try? await CompanionScreenCaptureUtility.captureAllScreensAsJPEG()) ?? []) : []
             do {
-                try await runOpenClickyAgentLane(transcript: trimmedText, screenCaptures: screenCaptures)
+                try await runOpenClickyAgentLane(transcript: trimmedText, screenCaptures: screenCaptures, access: access)
             } catch is CancellationError {
             } catch {
                 print("⚠️ Agent follow-up error: \(error)")
@@ -2576,8 +2578,8 @@ final class CompanionManager: ObservableObject {
     /// Hands the request to a Codex thread through the `openclicky` CLI, attaching the cursor
     /// screen as image context, then speaks the agent's final message. The spinner stays up for
     /// the whole run; milestones are published to the panel via `agentActivityText`.
-    private func runOpenClickyAgentLane(transcript: String, screenCaptures: [CompanionScreenCapture]) async throws {
-        let spokenText = try await performAgentTask(transcript: transcript, screenCaptures: screenCaptures)
+    private func runOpenClickyAgentLane(transcript: String, screenCaptures: [CompanionScreenCapture], access: AgentAccess = .files) async throws {
+        let spokenText = try await performAgentTask(transcript: transcript, screenCaptures: screenCaptures, access: access)
         guard !Task.isCancelled else { return }
         await speakWholeReply(spokenText)
     }
@@ -2653,7 +2655,7 @@ final class CompanionManager: ObservableObject {
     /// The agent lane core, shared by the classic voice path and the Realtime `send_to_agent` tool:
     /// attach the cursor screen, run the Codex thread (resumed across turns), publish milestones and
     /// the result card, and return the sentence to speak.
-    private func performAgentTask(transcript: String, screenCaptures: [CompanionScreenCapture]) async throws -> String {
+    private func performAgentTask(transcript: String, screenCaptures: [CompanionScreenCapture], access: AgentAccess = .files) async throws -> String {
         var screenshotPath: String?
         if let cursorScreenCapture = screenCaptures.first(where: { $0.isCursorScreen }) ?? screenCaptures.first {
             let screenshotURL = FileManager.default.temporaryDirectory
@@ -2670,6 +2672,7 @@ final class CompanionManager: ObservableObject {
             task: transcript,
             screenshotPath: screenshotPath,
             threadId: lastAgentThreadId,
+            access: access,
             onEvent: { [weak self] milestone in
                 self?.agentActivityText = milestone
                 self?.islandReply.addStep(milestone)

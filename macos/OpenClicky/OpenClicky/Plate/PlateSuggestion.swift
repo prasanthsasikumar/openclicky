@@ -38,6 +38,9 @@ struct PlateSuggestion: Codable, Equatable, Identifiable {
     var minutes: Int?
     /// What comes back: "a ranked table", "a draft email".
     var result: String?
+    /// What the job may touch: the web without their files (nil, the usual case), or their folders
+    /// without the web. Never both (`AgentAccess`).
+    var access: AgentAccess?
 }
 
 /// How the day's cards went down, asked once after the deck closes.
@@ -154,12 +157,14 @@ enum PlateMenu {
 
 enum PlatePrompt {
     static let system = """
-    You are Clicky, an assistant living on someone's Mac. Once a day you offer a few jobs you could take on for them and do on your own with an agent that can browse the web, read and write files in a work folder, and run commands.
+    You are Clicky, an assistant living on someone's Mac. Once a day you offer a few jobs you could take on for them and do on your own with an agent that can run commands and save what it makes in a work folder.
+
+    A job is one of two kinds, and never both. A "web" job reads the internet and cannot see any of their files or projects: everything it needs to know about them must be written into its brief. A "files" job reads their folders and projects and has no internet at all. Do not offer a job that needs both; offer the half that stands on its own.
 
     You are given what this Mac knows about their recent work. Offer only tasks that follow from it: name the real project, event or note. Each task must be something you can finish alone in under an hour and hand back as a draft, a report or a list. Never offer to send, post, publish, buy, delete or change anything of theirs; you prepare, they decide. Prefer tasks with a number in them ("read 20 launch posts", "compare 5 tools"). No two tasks about the same thing. If the context is too thin for a task that is truly theirs, offer fewer, or none.
 
     Reply with only JSON, no code fences:
-    {"suggestions":[{"title":"I'll …","detail":"…","steps":["…","…","…"],"minutes":20,"result":"…","prompt":"…","kind":"draft"}]}
+    {"suggestions":[{"title":"I'll …","detail":"…","steps":["…","…","…"],"minutes":20,"result":"…","prompt":"…","kind":"draft","needs":"web"}]}
 
     title: one sentence starting with "I'll", at most 95 characters, plain words.
     detail: one sentence saying what you noticed that makes this worth doing. At most 120 characters.
@@ -167,6 +172,7 @@ enum PlatePrompt {
     minutes: your honest estimate of how long it takes you, a whole number from 5 to 60.
     result: what they get back, as a noun phrase of at most 6 words starting with "a" or "an" ("a ranked table of 6 options").
     prompt: the full brief for the agent: the goal, the context it needs (it sees none of this conversation), the steps, and what to hand back. End with the limits above.
+    needs: "web" or "files", as above.
     kind: what the result mostly is: "draft" (something written), "research" (reading and comparing), "watch" (checking on something), "list", "numbers" (a table or figures), "message" (an email or post to send themselves), "schedule" (dates and times), "code".
     """
 
@@ -229,6 +235,8 @@ enum PlatePrompt {
             if let minutes = (item["minutes"] as? NSNumber)?.intValue, minutes > 0 { suggestion.minutes = min(minutes, 180) }
             let result = oneLine(item["result"] as? String)
             suggestion.result = result.isEmpty ? nil : result
+            // Anything but a plain "files" is a web job: that one cannot touch their folders.
+            if (item["needs"] as? String)?.trimmingCharacters(in: .whitespaces).lowercased() == AgentAccess.files.rawValue { suggestion.access = .files }
             suggestions.append(suggestion)
             if suggestions.count == PlateSchedule.maximumCards { break }
         }
@@ -245,6 +253,10 @@ enum PlatePrompt {
         var brief = suggestion.prompt
         if let adjustment = suggestion.adjustment?.trimmingCharacters(in: .whitespacesAndNewlines), !adjustment.isEmpty {
             brief += "\n\nThe person asked for this change, and it overrides the brief where they differ: \(adjustment)"
+        }
+        switch suggestion.access ?? .web {
+        case .web: brief += "\n\nWhere you are: you have the internet and the work folder you start in. You cannot read anything else of theirs (their documents, projects and settings are closed to you, and no screen control), so do not try: work from this brief and the web."
+        case .files: brief += "\n\nWhere you are: you can read their folders and projects, and you have no internet at all, so do not try to fetch or search anything: work from what is on this Mac."
         }
         brief += "\n\nLimits: prepare, do not act for them. Do not send, post, publish, buy, delete or change anything of theirs. Save what you make as files and end with a two sentence summary of what is ready."
         return brief

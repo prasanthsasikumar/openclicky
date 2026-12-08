@@ -5,6 +5,7 @@ import readline from "node:readline";
 import { resolveConfig, type AgentConfig } from "./config.js";
 import { readVersion } from "./version.js";
 import { canCallBackend, MISSING_CREDENTIALS } from "./backendHeaders.js";
+import { effectiveAccess, parseAccess } from "./access.js";
 import { CodexAgent, type ApprovalRequest, type ApprovalDecision, type RunResult, buildChildEnv } from "./codex.js";
 import { ensureCodexHome } from "./codexHome.js";
 import { ask } from "./ask.js";
@@ -78,16 +79,22 @@ const withRunOptions = (cmd: Command) =>
     .option("--thread <id>", "resume an existing thread")
     .option("--cwd <dir>", "working directory for the agent (env OPENCLICKY_WORKSPACE; default: cwd)")
     .option("--model <model>", "Codex model override (env OPENCLICKY_MODEL)")
+    .option("--access <mode>", "what the job may touch: files (the person's folders, no network; default) or web (the network and the work folder only)")
     .option("--approve", "ask before running commands / changing files outside the sandbox (default: auto-accept)");
 
 function configFrom(opts: Record<string, any>): AgentConfig {
-  return resolveConfig({
+  const cfg = resolveConfig({
     backendUrl: opts.backendUrl,
     token: opts.token,
     workspace: opts.cwd ? path.resolve(opts.cwd) : undefined,
     model: opts.model,
+    access: opts.access === undefined ? undefined : parseAccess(opts.access),
     verbose: opts.verbose ? true : undefined,
   });
+  // A thread that has read the web is resumed as a web thread: decided here, before the Codex
+  // config is written, so the run also starts without screen control or connected accounts.
+  cfg.access = effectiveAccess(cfg.access, cfg.codexHome, typeof opts.thread === "string" ? opts.thread : undefined);
+  return cfg;
 }
 
 function resolveImage(opts: Record<string, any>): string | undefined {
