@@ -219,3 +219,62 @@ text(400, 600, 'words')
   assert.equal(page.withClass('fade').length, 1);
   assert.equal(page.withClass('halo').length, 6);
 });
+
+// A model put the sun on a card's title, and wrote white labels on a grey sky ("Why is the sky blue?").
+const skyOnTitle = `
+step(1); say("Sunlight comes from the sun.")
+const c = {x: 100, y: 60, w: 700, h: 560}
+const sky = card(c.x, c.y, c.w, c.h, {title: 'Why is the sky blue?'})
+circle(c.x + 40, c.y + 40, 40, {color: 'orange', fill: 'yellow'})
+rect(c.x + 30, c.y + 120, 600, 300, {color: 'grey', fill: 'grey', fillOpacity: 0.6})
+text(c.x + 300, c.y + 200, 'Air molecules', {color: 'white'})
+text(c.x + 300, c.y + 260, 'Looking up', {color: 'yellow'})
+text(c.x + 300, c.y + 320, 'Blue light', {color: 'blue'})
+`;
+
+test('a card’s title is written over what is drawn on the card, on a patch of the card’s paper', () => {
+  const page = openStage();
+  page.draw(skyOnTitle);
+  assert.ok(page.runUntil('finished'));
+  assert.deepEqual(errors(page), []);
+  const svg = page.nodes.stage, layer = svg.lastChild;
+  assert.equal(layer.attributes.class, 'labels', 'the label layer is last, over every stroke');
+  const title = layer.children.find(node => node.attributes.class === 'title');
+  assert.ok(title, 'the title is in the label layer');
+  const [patch, words] = title.children;
+  assert.equal(words.textContent, 'Why is the sky blue?');
+  assert.equal(patch.tagName, 'rect');
+  assert.equal(patch.attributes.fill, '#FFF8E7', 'the patch is the card’s paper');
+  // The patch covers the words with room to spare.
+  const box = words.getBBox();
+  assert.ok(Number(patch.attributes.x) < box.x && Number(patch.attributes.x) + Number(patch.attributes.width) > box.x + box.width);
+  assert.ok(Number(patch.attributes.y) < box.y && Number(patch.attributes.y) + Number(patch.attributes.height) > box.y + box.height);
+  // The sun is drawn under the label layer, not in it.
+  const card = svg.children.find(node => node.attributes['data-kind'] === 'card');
+  assert.ok(svg.children.indexOf(card) < svg.children.indexOf(layer));
+  assert.ok(!card.descendants().some(node => node.tagName === 'text'), 'the card keeps no copy of its title');
+  assert.ok(page.withClass('ink').every(ink => !layer.descendants().includes(ink)), 'no stroke is in the label layer');
+});
+
+test('light words get a dark edge, and the rest keep the white one', () => {
+  const page = openStage();
+  page.draw(skyOnTitle);
+  assert.ok(page.runUntil('finished'));
+  const edge = words => page.nodes.stage.lastChild.descendants().find(node => node.tagName === 'text' && node.textContent === words).attributes.stroke;
+  assert.equal(edge('Air molecules'), '#1E2230', 'white words');
+  assert.equal(edge('Looking up'), '#1E2230', 'yellow words');
+  assert.equal(edge('Blue light'), '#fff');
+});
+
+test('a card’s title goes with its card when the card is erased', () => {
+  const page = openStage();
+  page.draw(skyOnTitle + `
+step(2); say("Now it is gone.")
+erase(sky)
+`);
+  assert.ok(page.runUntil('finished'));
+  assert.deepEqual(errors(page), []);
+  const title = page.nodes.stage.lastChild.children.find(node => node.attributes.class === 'title');
+  const faded = page.animations.filter(a => a.keyframes.length === 2 && a.keyframes[1].opacity === 0).map(a => a.node);
+  assert.ok(faded.includes(title), 'the title fades out with its card');
+});
