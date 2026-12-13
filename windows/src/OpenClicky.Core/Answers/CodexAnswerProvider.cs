@@ -25,7 +25,9 @@
 //     has to a system prompt; it is passed as a TOML string because `-c` values are parsed as TOML.
 //   - `--output-last-message` writes exactly the final answer; `--json` events on stdout carry
 //     the error message when a turn fails. Codex does not stream text here, so `onTextChunk`
-//     gets the whole answer once.
+//     gets the whole answer once. A drawing is the exception: it is asked through
+//     `codex app-server`, which sends the answer in pieces (CodexStreamedAnswer.cs), and
+//     comes here only when that cannot start.
 //   - The request's quick-action tools have no CLI equivalent: they are described in the
 //     developer instructions and asked for as [ACTION: …] lines (PlanToolProtocol), which are
 //     taken out of the answer and returned as tool calls. MaxTokens is not sent.
@@ -33,6 +35,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
+using OpenClicky.Core.Configuration;
 using OpenClicky.Core.Providers;
 
 namespace OpenClicky.Core.Answers;
@@ -41,13 +44,19 @@ public sealed class CodexAnswerProvider(
     string executablePath,
     string? model = null,
     IPlanCliProcessRunner? processRunner = null,
-    double timeoutSeconds = 120) : IAnswerProvider
+    double timeoutSeconds = 120,
+    ICodexAppServerLauncher? appServerLauncher = null,
+    Func<IReadOnlyList<string>>? mcpServerNames = null) : IAnswerProvider
 {
     public string ExecutablePath { get; } = executablePath;
     /// <summary>`-m`: e.g. "gpt-5.5"; null = Codex's default for a ChatGPT sign-in.</summary>
     public string? Model { get; } = model;
     public double TimeoutSeconds { get; } = timeoutSeconds;
     private readonly IPlanCliProcessRunner processRunner = processRunner ?? new PlanCliProcessRunner();
+    /// <summary>Starts `codex app-server` for a drawing; null is the real process.</summary>
+    private readonly ICodexAppServerLauncher appServerLauncher = appServerLauncher ?? new CodexAppServerProcessLauncher();
+    /// <summary>The MCP servers in the person's own Codex config, switched off for a streamed answer.</summary>
+    private readonly Func<IReadOnlyList<string>> mcpServerNames = mcpServerNames ?? (() => CodexStreamedAnswer.McpServerNamesInUserConfig());
 
     /// <summary>Agent capabilities that are on by default and have no place in a one-turn answer.</summary>
     public static readonly IReadOnlyList<string> DisabledFeatures =
@@ -57,6 +66,65 @@ public sealed class CodexAnswerProvider(
     ];
 
     public const string OutputFileName = "last-message.txt";
+
+    /// <summary>
+    /// Whether this request is asked the streamed way: a drawing, which is long and is drawn as
+    /// it arrives. It offers no quick-action tools, so there are no [ACTION: …] lines to hold back.
+    /// </summary>
+    public static bool Streams(AnswerRequest request) => request.Purpose == AnswerPurpose.Drawing && request.Tools.Count == 0;
+
+    /// <summary>
+    /// A drawing through `codex app-server`, piece by piece. Null when that could not start or
+    /// failed before any text came, so the caller asks the old way; throws once text has been
+    /// handed on, since the drawing is already under way. The app-server is closed however it ends.
+    /// </summary>
+    private async Task<AnswerResult?> StreamedAnswerAsync(AnswerRequest request, string systemPrompt, IReadOnlyList<string> imageFilePaths,
+                                                          string workingDirectory, Action<string> onTextChunk, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        ICodexAppServerLink link;
+        try
+        {
+            link = appServerLauncher.Launch(ExecutablePath, CodexStreamedAnswer.CommandLineArguments(mcpServerNames()),
+                                            workingDirectory, PlanCLIs.ProcessEnvironment(ExecutablePath));
+        }
+        catch (Exception)
+        {
+            AppLog.Write("answer: codex app-server didn't start; asking with codex exec");
+            return null;
+        }
+        var limit = request.TimeoutSeconds ?? TimeoutSeconds;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(limit));
+        using var stopped = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
+        try
+        {
+            // Closing the link ends the lines, so a server that has gone quiet is not waited for.
+            using var closesTheLinkWhenStopped = stopped.Token.Register(link.Close);
+            var text = await CodexStreamedAnswer.RunAsync(link, systemPrompt, PromptText(request), imageFilePaths, Model, workingDirectory,
+                                                          onTextChunk, stopped.Token).ConfigureAwait(false);
+            return new AnswerResult(text, []);
+        }
+        catch (Exception error) when (error is OperationCanceledException or CodexStreamedAnswerFailure)
+        {
+            // The person stopped it: that goes on up as it is.
+            cancellationToken.ThrowIfCancellationRequested();
+            if (timeout.IsCancellationRequested)
+            {
+                throw new AnswerProviderException(AnswerSource.CodexPlan, 0, $"Codex took longer than {(int)limit} seconds to answer.");
+            }
+            if (error is not CodexStreamedAnswerFailure failure) throw;
+            if (failure.BeforeAnyText)
+            {
+                AppLog.Write($"answer: codex app-server gave no text ({failure.Message}); asking with codex exec");
+                return null;
+            }
+            throw new AnswerProviderException(AnswerSource.CodexPlan, 0, failure.Message);
+        }
+        finally
+        {
+            link.Close();
+        }
+    }
 
     public async Task<AnswerResult> AnswerAsync(AnswerRequest request, Action<string> onTextChunk, CancellationToken cancellationToken = default)
     {
@@ -82,14 +150,20 @@ public sealed class CodexAnswerProvider(
                 throw new AnswerProviderException(AnswerSource.CodexPlan, 0, "Couldn't save the screenshot for Codex.");
             }
             var outputFilePath = Path.Combine(scratchWorkingDirectory, OutputFileName);
+            var systemPrompt = PlanToolProtocol.SystemPrompt(request.SystemPrompt, request.Tools);
+            if (Streams(request)
+                && await StreamedAnswerAsync(request, systemPrompt, imageFilePaths, scratchWorkingDirectory, onTextChunk,
+                                             cancellationToken).ConfigureAwait(false) is { } streamed)
+            {
+                return streamed;
+            }
 
             PlanCliProcessOutput output;
             try
             {
                 output = await processRunner.RunAsync(
                     ExecutablePath,
-                    CommandLineArguments(Model, PlanToolProtocol.SystemPrompt(request.SystemPrompt, request.Tools),
-                                         imageFilePaths, outputFilePath, scratchWorkingDirectory),
+                    CommandLineArguments(Model, systemPrompt, imageFilePaths, outputFilePath, scratchWorkingDirectory),
                     Encoding.UTF8.GetBytes(PromptText(request)),
                     scratchWorkingDirectory,
                     PlanCLIs.ProcessEnvironment(ExecutablePath),

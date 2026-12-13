@@ -219,3 +219,39 @@ text(400, 600, 'words')
   assert.equal(page.withClass('fade').length, 1);
   assert.equal(page.withClass('halo').length, 6);
 });
+
+// Issue #119: words ran off the edge of the card they were written on.
+const wordsDrawn = (page, words) => page.made.filter(node => node.tagName === 'text' && node.textContent === words && node.attributes.visibility !== 'hidden' && node.parentNode).pop();
+const onCard = (box, card) => box.x >= card.x && box.x + box.width <= card.x + card.w && box.y >= card.y && box.y + box.height <= card.y + card.h;
+
+test('words that run off the edge of their card are brought back onto it', () => {
+  const card = { x: 400, y: 100, w: 500, h: 400 };
+  for (const [name, x, align] of [['off the left', 420, 'middle'], ['off the right', 880, 'middle'], ['from the right edge', 700, 'start']]) {
+    const page = openStage(), words = 'halogens at two, three, four';
+    page.draw(`step(1); say("a"); card(${card.x}, ${card.y}, ${card.w}, ${card.h}, {title: 'T'}); text(${x}, 300, ${JSON.stringify(words)}, {size: 26, align: '${align}'});`);
+    assert.ok(page.runUntil('finished'), name);
+    assert.deepEqual(errors(page), []);
+    const drawn = wordsDrawn(page, words);
+    assert.ok(drawn, name + ': the words were not drawn');
+    assert.ok(onCard(drawn.getBBox(), card), name + ': ' + JSON.stringify(drawn.getBBox()));
+    assert.equal(Number(drawn.attributes['font-size']), 26, name + ': words that fit keep their size');
+  }
+});
+
+test('words wider than their card are written smaller, and stay on it', () => {
+  const card = { x: 400, y: 100, w: 500, h: 400 }, words = 'Alkyne plus a fluorine: that is fluoropentyne indeed';
+  const page = openStage();
+  page.draw(`step(1); say("a"); card(${card.x}, ${card.y}, ${card.w}, ${card.h}, {title: 'T'}); highlight(430, 440, 440, 40); text(650, 460, ${JSON.stringify(words)}, {size: 26});`);
+  assert.ok(page.runUntil('finished'));
+  const drawn = wordsDrawn(page, words), size = Number(drawn.attributes['font-size']);
+  assert.ok(size < 26 && size >= 15, 'size ' + size);
+  assert.ok(onCard(drawn.getBBox(), card), JSON.stringify(drawn.getBBox()));
+});
+
+test('words on no card, and words that fit, stay where the program put them', () => {
+  const page = openStage();
+  page.draw(`step(1); say("a"); card(400, 100, 500, 400, {title: 'T'}); text(650, 300, "fits", {size: 26}); text(200, 600, "points at the screen", {size: 26});`);
+  assert.ok(page.runUntil('finished'));
+  assert.equal(Number(wordsDrawn(page, 'fits').attributes.x), 650);
+  assert.equal(Number(wordsDrawn(page, 'points at the screen').attributes.x), 200);
+});
