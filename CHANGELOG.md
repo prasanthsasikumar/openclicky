@@ -17,12 +17,23 @@ downloads table. Under a platform heading, don't start bullets with "Windows:" a
 
 ## Unreleased
 
+### All platforms
+
+- **Gemini 4 models answer.** A Gemini 4 model named in `shell.json` (`answerModels.gemini`, for example `gemini-4-hydrogen`) spent its whole answer thinking and often said nothing. Every Gemini model from 3 on is now asked to think briefly, as Gemini 3 already was.
+
 ### Mac
 
 - **Research jobs can reach the web, safely.** The agent's commands had no network, so research jobs from the day's offers came back saying they could not reach their sources. A job now gets one of two things, never both: the web with only its work folder (it cannot read your documents, projects or settings), or your folders with no internet. A web page can no longer talk the agent into reading your files and sending them somewhere.
 - **Keys and browser data are closed to every job.** SSH keys, cloud credentials, `.env` files, browser profiles and OpenClicky's own keys cannot be read by anything the agent runs.
 - **Finished Jobs in the menu bar.** The menu bar icon lists the jobs the agent has finished; choose one to see its result again, or open the folder its files are in.
 - **A job you said yes to is not offered again.** The day's offers remember what you took and skipped for three weeks, not just yesterday.
+- **Gemini Live no longer talks over a drawing.** With Fast voice on a Gemini key and Draw to explain on, a drawing question was answered by two voices at once: the drawing's own, and Gemini Live's. Gemini Live now steps aside for the drawing.
+- **Answers in Italian and Portuguese.** Settings → Clicky → Language offers Italiano and Português.
+
+### Windows
+
+- **Answers in Italian and Portuguese.** Settings → Clicky → Language offers Italiano and Português.
+- **A dictation that fails on this PC leaves its reason in the log.** "The helper failed" now comes with what went wrong and where in `app.log`, so a report can be acted on.
 
 ## 0.15.2
 
