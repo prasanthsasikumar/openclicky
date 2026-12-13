@@ -20,6 +20,7 @@ downloads table. Under a platform heading, don't start bullets with "Windows:" a
 ### All platforms
 
 - **A drawing on your ChatGPT plan starts while Codex is still writing it (Mac and Windows).** With Codex (your ChatGPT plan) answering, a drawing showed nothing until Codex had finished the whole thing, often twenty seconds or more. The first strokes now appear after about four seconds and the rest follows as it is written. Your own Codex tool servers and notify command are switched off for these answers.
+- **Chemistry drawings come out right, and words stay on the card (Mac and Windows).** Asked to draw a compound, the drawing could be a few circles and lines placed by guesswork, with words running off the edge of the card. A structure is now drawn as its structural formula, the way a chemistry book writes it (bonds as lines, CH₃, OH and Cl written out, a circle in an aromatic ring), worked out from the compound itself. Words that would run off their card are moved back onto it, and written smaller when they are wider than it. Caffeine and other ring compounds with nitrogen or sulfur in the ring no longer get extra hydrogens in the 3D model.
 - **Gemini 4 models answer.** A Gemini 4 model named in `shell.json` (`answerModels.gemini`, for example `gemini-4-hydrogen`) spent its whole answer thinking and often said nothing. Every Gemini model from 3 on is now asked to think briefly, as Gemini 3 already was.
 
 ### Mac
