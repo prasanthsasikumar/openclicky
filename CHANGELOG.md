@@ -33,6 +33,7 @@ downloads table. Under a platform heading, don't start bullets with "Windows:" a
 ### Windows
 
 - **Answers in Italian and Portuguese.** Settings → Clicky → Language offers Italiano and Português.
+- **Dictation goes into web comment boxes.** YouTube's comment box, and other boxes a web page builds itself, were answered with "no text box. copied, press Ctrl+V". They are now recognised as text boxes.
 - **A dictation that fails on this PC leaves its reason in the log.** "The helper failed" now comes with what went wrong and where in `app.log`, so a report can be acted on.
 
 ## 0.15.2

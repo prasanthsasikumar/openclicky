@@ -45,12 +45,27 @@ public class FocusedFieldEditabilityTests
         Assert.False(IsEditable("ComboBox", hasValuePattern: true));
         foreach (var role in new[] { "Group", "Text", "Custom", "Pane", "Unknown" })
         {
-            Assert.False(IsEditable(role, textAccess: DocumentTextAccess.Writable));
+            Assert.False(IsEditable(role));
+            Assert.False(IsEditable(role, textAccess: DocumentTextAccess.ReadOnly));
+            Assert.False(IsEditable(role, textAccess: DocumentTextAccess.Mixed));
             Assert.True(IsEditable(role, hasEditableAncestor: true));
             Assert.True(IsEditable(role, hasValuePattern: true, valueIsWritable: true));
         }
         Assert.False(IsEditable("Button", hasValuePattern: true, valueIsWritable: true, hasEditableAncestor: true));
         Assert.False(IsEditable(null, hasValuePattern: true, valueIsWritable: true, hasEditableAncestor: true));
+    }
+
+    // Issue #120: YouTube's comment box is a `contenteditable` element with no textbox role. Chrome
+    // reports it as a Group with no value, whose own text is writable, inside a page whose text is
+    // mixed (measured 2026-12-13). Dictation said "no text box" there.
+    [Fact]
+    public void AWebPagesOwnTextBoxIsATextBox()
+    {
+        Assert.True(IsEditable("Group", hasValuePattern: false, textAccess: DocumentTextAccess.Writable, hasEditableAncestor: false));
+        Assert.True(IsEditable("Text", textAccess: DocumentTextAccess.Writable));
+        // The page around it still is not, and neither is a group of read-only text on it.
+        Assert.False(IsEditable("Document", hasValuePattern: true, textAccess: DocumentTextAccess.Mixed));
+        Assert.False(IsEditable("Group", textAccess: DocumentTextAccess.ReadOnly));
     }
 
     [Fact]
