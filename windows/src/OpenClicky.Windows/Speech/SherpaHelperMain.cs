@@ -8,6 +8,7 @@
 // Mac embeds), configured as the Mac configures the C API.
 
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 using OpenClicky.Core.Speech;
 using SherpaOnnx;
@@ -64,6 +65,35 @@ public static class SherpaHelperMain
     }
 }
 
+/// <summary>The model folder as the engine can open it (Core's SherpaModelPath), with Windows' short names.</summary>
+internal static class EngineFolder
+{
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern uint GetShortPathNameW(string longPath, StringBuilder? shortPath, uint bufferLength);
+
+    private static string? ShortPathOf(string path)
+    {
+        var needed = GetShortPathNameW(path, null, 0);
+        if (needed == 0) return null;
+        var buffer = new StringBuilder((int)needed);
+        var written = GetShortPathNameW(path, buffer, needed);
+        return written == 0 || written >= needed ? null : buffer.ToString();
+    }
+
+    /// <summary>The folder to build the engine's file paths from; says so in the log when it had to change, or could not.</summary>
+    public static string For(string modelFolder, string logName)
+    {
+        var folder = SherpaModelPath.ForEngine(modelFolder, ShortPathOf);
+        if (!SherpaModelPath.IsPlainAscii(modelFolder))
+        {
+            Console.Error.WriteLine(SherpaHelperProtocol.DiagnosticPrefix + (SherpaModelPath.IsPlainAscii(folder)
+                ? $"{logName}: the model folder's name has letters the engine cannot read; using its short name"
+                : $"{logName}: the model folder's name has letters the engine cannot read, and Windows has no short name for it"));
+        }
+        return folder;
+    }
+}
+
 /// <summary>Kokoro through sherpa-onnx's OfflineTts (KokoroEngine.swift). Only ever used inside the helper.</summary>
 internal sealed class KokoroHelperEngine : IDisposable
 {
@@ -108,7 +138,7 @@ internal sealed class KokoroHelperEngine : IDisposable
 
     private static OfflineTtsConfig Config(KokoroEngineRequest request)
     {
-        var model = request.ModelFolder;
+        var model = EngineFolder.For(request.ModelFolder, "kokoro");
         var config = new OfflineTtsConfig();
         config.Model.Kokoro.Model = Path.Combine(model, "model.onnx");
         config.Model.Kokoro.Voices = Path.Combine(model, "voices.bin");
@@ -189,10 +219,19 @@ internal sealed class OfflineRecognizerHelperEngine(OfflineRecognizerModel model
             if (!model.IsInstalledIn(request.ModelFolder)) throw new ParakeetException(ParakeetException.ModelNotLoadedMessage);
             try
             {
-                recognizer = new OfflineRecognizer(model.Config(request.ModelFolder));
+                recognizer = new OfflineRecognizer(model.Config(EngineFolder.For(request.ModelFolder, model.Name)));
             }
             catch (Exception)
             {
+                throw new ParakeetException(ParakeetException.ModelNotLoadedMessage);
+            }
+            // sherpa-onnx hands back a dead engine rather than an error when it cannot open a model
+            // file. Left alone, the first result read from it throws "Object reference not set to an
+            // instance of an object", which is what the person was shown (issue #111).
+            if (!Answers(recognizer))
+            {
+                recognizer = null;
+                Console.Error.WriteLine($"{SherpaHelperProtocol.DiagnosticPrefix}{model.Name}: the engine did not open the model's files, though they are in the folder");
                 throw new ParakeetException(ParakeetException.ModelNotLoadedMessage);
             }
             Console.Error.WriteLine($"{model.Name}: model loaded in {(DateTime.UtcNow - startedAt).TotalSeconds:0.0} s");
@@ -206,6 +245,23 @@ internal sealed class OfflineRecognizerHelperEngine(OfflineRecognizerModel model
         stream.AcceptWaveform(ParakeetEngine.SampleRate, samples);
         recognizer.Decode(stream);
         return new ParakeetEngineReply((stream.Result?.Text ?? "").Trim());
+    }
+
+    /// <summary>Whether the engine is alive: a tenth of a second of silence decodes and its result can be read.</summary>
+    private static bool Answers(OfflineRecognizer loaded)
+    {
+        try
+        {
+            using var probe = loaded.CreateStream();
+            probe.AcceptWaveform(ParakeetEngine.SampleRate, new float[ParakeetEngine.SampleRate / 10]);
+            loaded.Decode(probe);
+            _ = probe.Result;
+            return true;
+        }
+        catch (NullReferenceException)
+        {
+            return false;
+        }
     }
 
     public void Dispose() => recognizer?.Dispose();

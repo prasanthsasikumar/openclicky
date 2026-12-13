@@ -34,6 +34,7 @@ downloads table. Under a platform heading, don't start bullets with "Windows:" a
 
 - **Answers in Italian and Portuguese.** Settings → Clicky → Language offers Italiano and Português.
 - **Dictation goes into web comment boxes.** YouTube's comment box, and other boxes a web page builds itself, were answered with "no text box. copied, press Ctrl+V". They are now recognised as text boxes.
+- **Dictation on a PC whose user name has accented or non-Latin letters.** On-device dictation could fail with "the helper failed: Object reference not set to an instance of an object" when the speech engine could not open its model's files. It now reaches them by a name it can read, and if the model still will not load it says so in plain words.
 - **A dictation that fails on this PC leaves its reason in the log.** "The helper failed" now comes with what went wrong and where in `app.log`, so a report can be acted on.
 
 ## 0.15.2
