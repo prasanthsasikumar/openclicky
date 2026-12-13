@@ -414,6 +414,7 @@
   // card's title) moves the least it can, up or down before sideways, to a free spot inside its card (or the canvas),
   // off the strokes drawn so far when it can be, and an arrow with an end at it moves that end along with it. Labels
   // are drawn in a layer of their own over every stroke, so a stroke drawn after one never covers it.
+  const CARD_EDGE = 10;   // words keep this far from their card's left and right edges
   const LABEL_PAD = 3;    // around a label's letters and their white edge
   const LABEL_REACH = 30; // an arrow's end this close to a label's box (where the model put it) is at the label
   let labels = [];        // labels placed so far: {from: the box the model gave it, box: where it is, dx, dy}
@@ -480,10 +481,25 @@
   }
 
   function placeLabel(m) {
-    const from = measure(labelAttributes(m), m.text);
+    let from = measure(labelAttributes(m), m.text);
     if (!(from.w > 0 && from.h > 0)) return;
-    const centre = [from.x + from.w / 2, from.y + from.h / 2];
-    const frame = cards.slice().reverse().find(card => distanceTo(centre, card) === 0) || { x: 0, y: 0, w: W, h: H };
+    let centre = [from.x + from.w / 2, from.y + from.h / 2];
+    // The card it is written on: the one its middle is on, else the one it covers most (words that start on a card
+    // and run off its edge belong on it), else the whole canvas.
+    const areaOn = card => Math.max(0, Math.min(from.x + from.w, card.x + card.w) - Math.max(from.x, card.x))
+      * Math.max(0, Math.min(from.y + from.h, card.y + card.h) - Math.max(from.y, card.y));
+    const newestFirst = cards.slice().reverse();
+    const frame = newestFirst.find(card => distanceTo(centre, card) === 0)
+      || newestFirst.filter(card => areaOn(card) > 0).sort((a, b) => areaOn(b) - areaOn(a))[0] || { x: 0, y: 0, w: W, h: H };
+    // Words wider than their card are written smaller until they fit across it, down to six tenths of their size.
+    const room = frame.w - 2 * CARD_EDGE;
+    if (from.w > room && room > 0) {
+      const size = labelAttributes(m)['font-size'];
+      m.size = Math.max(Math.floor(size * 0.6), Math.floor(size * room / from.w));
+      log(`label "${m.text}" written at size ${m.size}, not ${size}, to fit across its card`);
+      from = measure(labelAttributes(m), m.text);
+      centre = [from.x + from.w / 2, from.y + from.h / 2];
+    }
     const fits = box => inside(box, frame) && !labels.some(other => overlaps(box, other.box));
     let dx = 0, dy = 0;
     if (!fits(from)) {
@@ -510,10 +526,18 @@
           best = cost; dx = i * step; dy = j * step;
         }
       }
+      // No free spot near it: words that stick out of their card are still brought onto it, by the shortest way,
+      // even over another label. Words off the paper are worse than words that touch.
+      if (best === Infinity && !inside(from, frame)) {
+        const into = (low, size, frameLow, frameSize) => (size > frameSize ? frameLow + (frameSize - size) / 2 - low
+          : Math.max(frameLow - low, Math.min(0, frameLow + frameSize - size - low)));
+        dx = into(from.x, from.w, frame.x + CARD_EDGE, frame.w - 2 * CARD_EDGE);
+        dy = into(from.y, from.h, frame.y, frame.h);
+      }
     }
     labels.push({ from, box: { x: from.x + dx, y: from.y + dy, w: from.w, h: from.h }, dx, dy });
     if (!dx && !dy) return;
-    log(`label "${m.text}" moved by ${Math.round(dx)}, ${Math.round(dy)} to keep off another`);
+    log(`label "${m.text}" moved by ${Math.round(dx)}, ${Math.round(dy)} to keep off another${inside(from, frame) ? '' : ' and on its card'}`);
     m.at = [m.at[0] + dx, m.at[1] + dy];
     // Arrows not drawn yet that end at it go with it.
     for (let k = released; k < items.length; k++) followLabels(items[k].mark);
