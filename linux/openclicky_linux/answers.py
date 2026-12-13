@@ -211,6 +211,26 @@ def gemini_schema(schema):
     return accepted
 
 
+def gemini_takes_thinking_level(model: str) -> bool:
+    """gemini-3 and every later generation, and the moving gemini-…-latest names that point at them.
+
+    These think before answering and pay for it out of maxOutputTokens; without "low", Gemini 4
+    spent a 400-token limit on thought and said nothing (measured 2026-12-13). 2.5 takes
+    thinkingBudget instead, so it and anything else under the key is left alone.
+    """
+    prefix = "gemini-"
+    if not model.startswith(prefix):
+        return False
+    if model.endswith("-latest"):
+        return True
+    digits = ""
+    for character in model[len(prefix):]:
+        if not ("0" <= character <= "9"):
+            break
+        digits += character
+    return bool(digits) and int(digits) >= 3
+
+
 def gemini_body(request: AnswerRequest, model: str) -> dict:
     contents = []
     for earlier_question, earlier_answer in request.history:
@@ -223,7 +243,7 @@ def gemini_body(request: AnswerRequest, model: str) -> dict:
     parts.append({"text": request.user_prompt})
     contents.append({"role": "user", "parts": parts})
     generation_config: dict = {"maxOutputTokens": request.max_tokens}
-    if model.startswith("gemini-3"):
+    if gemini_takes_thinking_level(model):
         generation_config["thinkingConfig"] = {"thinkingLevel": "low"}
     body: dict = {"contents": contents, "generationConfig": generation_config}
     if request.system_prompt:

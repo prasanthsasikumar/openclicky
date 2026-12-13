@@ -246,3 +246,11 @@ def test_settings_say_which_keys_do_what_for_the_key_picked():
     assert right_alt[0][1] == ("Right Alt",) and right_alt[1][0] == "Tap, then tap again"
     assert ("Hold", ("Right Alt", "Left Alt"), "Ask out loud: the pointer answers, shows you where, and guides you step by step.") in right_alt
     assert ("Shake", ("the mouse",), "Bring the pointer back beside the mouse.") in right_alt
+
+
+def test_every_gemini_from_three_on_is_asked_to_think_little():
+    # Issue #125: a Gemini 4 model got no thinking level and spent the answer's tokens thinking.
+    for model in ("gemini-3-flash-preview", "gemini-3.8-flash", "gemini-4-hydrogen", "gemini-5-flash", "gemini-10-pro", "gemini-flash-latest"):
+        assert answers.gemini_takes_thinking_level(model), model
+    for model in ("gemini-2.5-flash", "gemini-1.5-flash", "gemini-omni-1.2-flash", "gemma-4-31b-it", "latest", ""):
+        assert not answers.gemini_takes_thinking_level(model), model
