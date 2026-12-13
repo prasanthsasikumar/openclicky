@@ -33,9 +33,51 @@ testing and reviewing it.
   the file the Mac app and the CLI read, and every other key in it is left alone:
   - dictation: the **offline engine** (Parakeet, downloaded in Settings), an **OpenAI key**, or the account
   - answers: the source picked in Settings → Clicky, else the first that works: an **Anthropic**,
-    **OpenRouter**, **OpenAI**, **Gemini**, **xAI**, **Mistral** or **Groq** key, the **Claude Code** or
-    **Codex** plan (when switched on), else the account
+    **OpenRouter**, **OpenAI**, **Gemini**, **xAI**, **Mistral** or **Groq** key, then **another
+    provider or your own computer** (see "Local models" below), the **Claude Code** or **Codex** plan
+    (when switched on), else the account
 - Optional: `tesseract` (sharper pointing on fast voice), `spd-say` (this computer's voice).
+
+## Local models (Ollama, llama.cpp, LM Studio)
+
+OpenClicky can ask anything that speaks OpenAI's chat format (`/chat/completions`): Ollama, LM Studio,
+llama.cpp's `llama-server`, Requesty, a company gateway. With a model on this computer, a
+question and the picture of your screen that goes with it stay on it.
+
+Set it in **Settings → Keys & Plans → Another provider or your own computer**, or in
+`~/.openclicky/shell.json`:
+
+| Field | What it is |
+|---|---|
+| `customOpenAIUrl` | The address. `http://localhost:11434/v1` for Ollama, `http://localhost:1234/v1` for LM Studio, `http://localhost:8080/v1` for `llama-server`. |
+| `answerModels.customOpenAI` | Optional: the model's name, as the provider calls it. Left out, OpenClicky asks the address which models it has (`/models`) and takes the first whose name says it can see images (llava, vision, gemma3, moondream and the like), else the first. |
+| `customOpenAIKey` | A key, only if the provider asks for one. Ollama, LM Studio and llama.cpp do not. |
+
+For Ollama (`ollama pull llama3.2-vision` first), the address is enough:
+
+```json
+{
+  "customOpenAIUrl": "http://localhost:11434/v1"
+}
+```
+
+To name the model yourself, add `"answerModels": { "customOpenAI": "llama3.2-vision" }`.
+
+- **The model must be able to see images.** Every question comes with a picture of your screen; a
+  text-only model cannot answer about it.
+- The address may be short: `localhost:11434` means `http://localhost:11434/v1/chat/completions`.
+  Plain `http` works only for a computer on your network (localhost, a `.local` name, a private
+  address); anything else needs `https`.
+- With no model named, OpenClicky reads the list before each question. If the list is empty or cannot
+  be read, it says so and asks you to name a model.
+- "Automatic" tries this source after your own keys and before the Claude Code and Codex plans and
+  the account. To use it even when a key is set, pick **Your OpenAI-compatible server** in Settings →
+  Clicky → Answers come from (`"answerSource": "customOpenAI"`).
+- Many local models refuse tool definitions. When one does, the question is asked once more without
+  them: you get the answer, but not the quick actions (open an app, the volume) for that question.
+- If nothing answers at the address, OpenClicky says so: check that the app (for example Ollama) is
+  running. **Test** beside "Answers come from" asks the model about a red square.
+- Dictation, fast voice and the clean-up of dictated words do not use this source.
 
 ## Run
 
@@ -88,7 +130,7 @@ windows on the private display). With the offline models downloaded, the real-en
 | `screen.py` | The pictures: one per monitor, the one with the mouse (Wayland: the main monitor) first, each at most 1280 px and 1.15 MP, with its scale and place on the desktop. |
 | `companion.py` | Asking, one question at a time: the ask box, the pause before the screen is sent, the picture (on Wayland taken off the main thread), the answer as it streams (the pointer flies once the tag is in, the caption grows, the voice starts on the first sentence), [UNSURE], the mouse's place and close-up, the prompt guard, the agent's progress; guided steps and the wrong-click check. Reaches the desktop only through `AskHost` and `PointerSurface`. |
 | `ask_lane.py` | The Mac's `AskLaneControl`, `AskPointerContext`, `GuidedStepClickCheck` and `SystemPromptGuard`: the numbers and sentences, pure. |
-| `answers.py` | Every answer source (Anthropic, OpenRouter, OpenAI, Gemini, xAI, Mistral, Groq, the Claude Code and Codex plans, the account): the order, the requests, the streams (SSE), the plans' CLIs and `[ACTION:]` lines, the Test buttons' check. |
+| `answers.py` | Every answer source (Anthropic, OpenRouter, OpenAI, Gemini, xAI, Mistral, Groq, another provider or this computer at an address the person gives, the Claude Code and Codex plans, the account): the order, the requests, the address typed turned into the chat completions address, the streams (SSE), the plans' CLIs and `[ACTION:]` lines, the Test buttons' check. |
 | `writing.py`, `accessibility.py` | "Rephrase this" written in place (the Mac's `WriteInPlace`), and what AT-SPI says about the focused text box (when the desktop's accessibility is on): focus followed from its events, short timeouts. |
 | `skills.py` | App-teaching skills (`app-skills/`, shipped through the `app_skills` link) matched to the window in front, and the person's skill library; the prompt block with its budgets. |
 | `realtime.py`, `grounding.py`, `websocket.py` | Fast voice (OpenAI Realtime): push to talk, hands-free, typed turns, its tools; `point_at` snapped to the element's text (Tesseract) or found by Claude; a standard-library WebSocket client. |

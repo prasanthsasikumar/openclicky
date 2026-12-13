@@ -4,7 +4,8 @@
 //
 //  Answers through an OpenAI-compatible Chat Completions endpoint: OpenAI, OpenRouter, Groq,
 //  Mistral and xAI all accept the same streamed request, so one provider serves the five of them
-//  (`AnswerSource.chatCompletionsURL` says where). The request is built and the stream is read by
+//  (`AnswerSource.chatCompletionsURL` says where), and any other service at an address the person
+//  typed (the custom source: `endpoint`, a key only if it wants one). The request is built and the stream is read by
 //  pure static functions, so both are unit-tested without the network (AnswerProviderHTTPTests).
 //  The key goes straight to the vendor in an `Authorization: Bearer` header and is never logged.
 //
@@ -26,21 +27,33 @@ typealias AnswerHTTPTransport = @Sendable (URLRequest) async throws -> AnswerHTT
 nonisolated enum AnswerHTTPTransports {
     /// One long-lived session, like ClaudeAPI's: `.default` keeps TLS session tickets between
     /// questions (big screenshot bodies on a cold handshake fail with -1200), nothing cached on disk.
-    private static let sharedSession: URLSession = {
+    private static let sharedSession = session(waitsForConnectivity: true)
+
+    /// For an address the person typed (the custom source). It does not wait for connectivity: an
+    /// app that is not running on this Mac refuses the connection, and a waiting session sits on
+    /// that for minutes before saying anything (seen live on 2026-12-13).
+    private static let promptSession = session(waitsForConnectivity: false)
+
+    private static func session(waitsForConnectivity: Bool) -> URLSession {
         let configuration = URLSessionConfiguration.default
         configuration.timeoutIntervalForRequest = 120
         configuration.timeoutIntervalForResource = 300
-        configuration.waitsForConnectivity = true
+        configuration.waitsForConnectivity = waitsForConnectivity
         configuration.urlCache = nil
         configuration.httpCookieStorage = nil
         return URLSession(configuration: configuration)
-    }()
+    }
 
     /// The real network. The body is relayed line by line as it arrives so text can be shown and
     /// spoken while the answer is still being written; a consumer that stops early (`[DONE]`)
     /// cancels the download.
-    static let urlSession: AnswerHTTPTransport = { request in
-        let (byteStream, response) = try await sharedSession.bytes(for: request)
+    static let urlSession: AnswerHTTPTransport = { request in try await send(request, on: sharedSession) }
+
+    /// The same, failing at once when nothing is listening at the address.
+    static let urlSessionFailingAtOnce: AnswerHTTPTransport = { request in try await send(request, on: promptSession) }
+
+    private static func send(_ request: URLRequest, on session: URLSession) async throws -> AnswerHTTPResponseLines {
+        let (byteStream, response) = try await session.bytes(for: request)
         let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 0
         let bodyLines = AsyncThrowingStream<String, Error> { continuation in
             let readingTask = Task {
@@ -126,20 +139,62 @@ nonisolated enum AnswerProviderHTTPSupport {
 
 nonisolated struct OpenAIChatAnswerProvider: AnswerProvider {
     let source: AnswerSource
-    let apiKey: String
+    /// Nil for a custom endpoint that asks for none (Ollama): no Authorization header is sent.
+    let apiKey: String?
     let model: String
+    /// The custom source's address; nil for the vendors, whose address is `source.chatCompletionsURL`.
+    let endpoint: URL?
     let transport: AnswerHTTPTransport
 
-    init(source: AnswerSource, apiKey: String, model: String, transport: @escaping AnswerHTTPTransport = AnswerHTTPTransports.urlSession) {
+    init(source: AnswerSource, apiKey: String?, model: String, endpoint: URL? = nil,
+         transport: @escaping AnswerHTTPTransport = AnswerHTTPTransports.urlSession) {
         self.source = source
         self.apiKey = apiKey
         self.model = model
+        self.endpoint = endpoint
         self.transport = transport
     }
 
+    /// Whether a refusal is about the tool definitions: many models run on one's own computer take
+    /// none ("does not support tools"). The question is then asked again without them.
+    static func refusalIsAboutTools(status: Int, vendorMessage: String) -> Bool {
+        (status == 400 || status == 422) && vendorMessage.localizedCaseInsensitiveContains("tool")
+    }
+
+    /// Sends the request. A custom endpoint that cannot be reached at all says so in plain words:
+    /// the usual cause is that the app serving it (Ollama, LM Studio) is not running.
+    private func send(_ urlRequest: URLRequest) async throws -> AnswerHTTPResponseLines {
+        do {
+            return try await transport(urlRequest)
+        } catch let urlError as URLError where source == .customOpenAI && Self.meansNothingAnswered(urlError.code) {
+            let address = urlRequest.url.map(CustomEndpoint.hostAndPort(of:)) ?? "that address"
+            AppLog.append("answer: custom \(model): nothing answered at \(address) (\(urlError.code.rawValue))")
+            throw AnswerProviderError(source: source, status: 0,
+                                      message: "nothing answered at \(address). check that the app serving it (ollama, for example) is running.")
+        }
+    }
+
+    static func meansNothingAnswered(_ code: URLError.Code) -> Bool {
+        [.cannotConnectToHost, .cannotFindHost, .dnsLookupFailed, .timedOut, .networkConnectionLost, .notConnectedToInternet].contains(code)
+    }
+
     func answer(_ request: AnswerRequest, onTextChunk: @escaping @Sendable (String) -> Void) async throws -> AnswerResult {
-        let urlRequest = try Self.makeURLRequest(source: source, apiKey: apiKey, model: model, answerRequest: request)
-        let response = try await transport(urlRequest)
+        var urlRequest = try Self.makeURLRequest(source: source, apiKey: apiKey, model: model, answerRequest: request, endpoint: endpoint)
+        var response = try await send(urlRequest)
+
+        if source == .customOpenAI, !request.tools.isEmpty, !(200...299).contains(response.statusCode) {
+            let errorBody = await AnswerProviderHTTPSupport.readWholeBody(response.bodyLines)
+            let vendorMessage = AnswerProviderHTTPSupport.vendorErrorMessage(fromErrorBody: errorBody)
+            guard Self.refusalIsAboutTools(status: response.statusCode, vendorMessage: vendorMessage) else {
+                AppLog.append("answer: \(source.rawValue) \(model) refused with \(response.statusCode): \(vendorMessage)")
+                throw AnswerProviderError(source: source, status: response.statusCode, message: vendorMessage)
+            }
+            AppLog.append("answer: custom \(model) takes no tools (\(response.statusCode)); asking again without them")
+            var withoutTools = request
+            withoutTools.tools = []
+            urlRequest = try Self.makeURLRequest(source: source, apiKey: apiKey, model: model, answerRequest: withoutTools, endpoint: endpoint)
+            response = try await send(urlRequest)
+        }
 
         guard (200...299).contains(response.statusCode) else {
             let errorBody = await AnswerProviderHTTPSupport.readWholeBody(response.bodyLines)
@@ -229,8 +284,9 @@ nonisolated struct OpenAIChatAnswerProvider: AnswerProvider {
         return body
     }
 
-    static func makeURLRequest(source: AnswerSource, apiKey: String, model: String, answerRequest: AnswerRequest) throws -> URLRequest {
-        guard let chatCompletionsURL = source.chatCompletionsURL else {
+    static func makeURLRequest(source: AnswerSource, apiKey: String?, model: String, answerRequest: AnswerRequest,
+                               endpoint: URL? = nil) throws -> URLRequest {
+        guard let chatCompletionsURL = endpoint ?? source.chatCompletionsURL else {
             throw AnswerProviderError(source: source, status: 0, message: "\(source.displayName) does not offer an OpenAI-compatible chat endpoint")
         }
         var urlRequest = URLRequest(url: chatCompletionsURL)
@@ -238,7 +294,9 @@ nonisolated struct OpenAIChatAnswerProvider: AnswerProvider {
         urlRequest.timeoutInterval = 120
         urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
         urlRequest.setValue("text/event-stream", forHTTPHeaderField: "Accept")
-        urlRequest.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        if let apiKey, !apiKey.isEmpty {
+            urlRequest.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        }
         if source == .openRouter {
             // OpenRouter's app attribution: optional, but it is how the requests show up as
             // OpenClicky's on their side instead of as an unnamed client.

@@ -23,6 +23,7 @@ downloads table. Under a platform heading, don't start bullets with "Windows:" a
 
 ### Mac
 
+- **Models on your own computer, or any provider that speaks OpenAI's chat format, can answer.** Settings → Keys & Account has a new group, "Another provider or your own computer": type the address (for Ollama, `http://localhost:11434/v1`) and, if the service asks for one, a key. It works with Ollama, LM Studio, llama.cpp, Requesty and similar services; with a model on your own Mac, nothing about your question leaves it. Name a model, or leave it empty for the first one the service has that can see images (one that cannot see images cannot answer about your screen). Plain `http` is accepted only for a computer on your own network. The Windows app has had this since 0.11.0, under Settings → Clicky → Models; the names in `shell.json` are the same (`customOpenAIUrl`, `customOpenAIKey`, `answerModels.customOpenAI`).
 - **Research jobs can reach the web, safely.** The agent's commands had no network, so research jobs from the day's offers came back saying they could not reach their sources. A job now gets one of two things, never both: the web with only its work folder (it cannot read your documents, projects or settings), or your folders with no internet. A web page can no longer talk the agent into reading your files and sending them somewhere.
 - **Keys and browser data are closed to every job.** SSH keys, cloud credentials, `.env` files, browser profiles and OpenClicky's own keys cannot be read by anything the agent runs.
 - **Finished Jobs in the menu bar.** The menu bar icon lists the jobs the agent has finished; choose one to see its result again, or open the folder its files are in.
@@ -35,6 +36,10 @@ downloads table. Under a platform heading, don't start bullets with "Windows:" a
 - **Answers in Italian and Portuguese.** Settings → Clicky → Language offers Italiano and Português.
 - **Dictation goes into web comment boxes.** YouTube's comment box, and other boxes a web page builds itself, were answered with "no text box. copied, press Ctrl+V". They are now recognised as text boxes.
 - **A dictation that fails on this PC leaves its reason in the log.** "The helper failed" now comes with what went wrong and where in `app.log`, so a report can be acted on.
+
+### Linux
+
+- **Models on your own computer, or any provider that speaks OpenAI's chat format, can answer**, the same as on the Mac: an address, an optional key and an optional model under Settings → Keys & Plans, or `customOpenAIUrl`, `customOpenAIKey` and `answerModels.customOpenAI` in `shell.json`. With Ollama or llama.cpp this gives answers with nothing leaving the computer.
 
 ## 0.15.2
 
