@@ -381,11 +381,11 @@ nonisolated final class GeminiLiveDialect: RealtimeWireDialect {
                       (inline["mimeType"] as? String ?? "").hasPrefix("audio/"),
                       let data = inline["data"] as? String else { continue }
                 events += openResponseIfNeeded()
-                events.append(["type": "response.output_audio.delta", "delta": data])
+                events.append(["type": "response.output_audio.delta", "delta": data, "response_id": currentResponseId])
             }
             if let text = (content["outputTranscription"] as? [String: Any])?["text"] as? String, !text.isEmpty {
                 events += openResponseIfNeeded()
-                events.append(["type": "response.output_audio_transcript.delta", "delta": text])
+                events.append(["type": "response.output_audio_transcript.delta", "delta": text, "response_id": currentResponseId])
             }
         }
         let generationDone = content["generationComplete"] as? Bool == true
@@ -409,7 +409,11 @@ nonisolated final class GeminiLiveDialect: RealtimeWireDialect {
         guard !responseOpen else { return [] }
         responseOpen = true
         responseCount += 1
-        return userTranscriptEvent() + [["type": "response.created", "response": ["id": currentResponseId]]]
+        // The person's words arrive with the reply to them, one event ahead of it. They are marked
+        // so the client knows a reply follows: whoever hears the words and wants that reply cut
+        // (a drawing taking the question over, issue #124) has something to cancel.
+        let heard = userTranscriptEvent().map { $0.merging(["reply_follows": true]) { _, new in new } }
+        return heard + [["type": "response.created", "response": ["id": currentResponseId]]]
     }
 
     /// What the person said, once per turn, before the reply to it.
