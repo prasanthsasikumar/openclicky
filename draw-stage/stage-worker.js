@@ -631,8 +631,11 @@ function parseSmiles(text) {
   hydrogens.forEach((h, k) => {
     if (h !== null) return;
     const used = bonds.reduce((sum, [a, b, o]) => sum + (a === k || b === k ? (o === 1.5 ? 1 : o) : 0), 0) + (aromatic[k] ? 1 : 0);
-    const valence = (SMILES_VALENCES[atoms[k]] || [0]).find(v => v >= used);
-    hydrogens[k] = valence === undefined ? 0 : valence - used;
+    // An aromatic atom keeps to its lowest valence: the nitrogen in n(C) (caffeine's, with a methyl on it) and the
+    // sulfur in a thiophene ring carry no hydrogen, where the next valence up would have given them one.
+    const usual = SMILES_VALENCES[atoms[k]] || [0];
+    const valence = aromatic[k] ? usual[0] : usual.find(v => v >= used);
+    hydrogens[k] = valence === undefined ? 0 : Math.max(0, valence - used);
   });
   return { atoms, bonds, hydrogens };
 }
@@ -865,10 +868,171 @@ function moleculeShape(atoms, bonds) {
 // What molecule() hands back when it couldn't build one: calls on it do nothing.
 const noMolecule = () => new Proxy({}, { get: (_, key) => key === 'figure' ? nothing() : key === 'part' || key === 'atom' ? () => nothing() : () => null });
 
+// A molecule's structural formula, flat on the paper in pen (style: 'flat'): the way a chemistry book writes a
+// structure. A corner or a line's end with no letter is a carbon with its hydrogens; an end carbon is written out
+// (CH₃), every other element is written with its hydrogens (OH, NH₂, Cl); double and triple bonds are two and three
+// lines; an aromatic ring has a circle in it. The places come from the 3D shape seen from its flat side, then pulled
+// flat: every bond the same length, 120° at a corner, a straight line through a triple bond, a ring a regular polygon.
+const SUBSCRIPTS = ['', '', '₂', '₃', '₄'];
+function moleculeFlat(x, y, w, h, opts, made) {
+  const all = made.atoms, heavy = all.map((a, i) => i).filter(i => all[i] !== 'H');
+  if (!heavy.length) return null;
+  const place = new Map(heavy.map((i, k) => [i, k])), n = heavy.length;
+  const hydrogens = heavy.map(() => 0), bonds = [];
+  for (const [a, b, order] of made.bonds) {
+    if (place.has(a) && place.has(b)) bonds.push([place.get(a), place.get(b), order]);
+    else if (place.has(a)) hydrogens[place.get(a)]++;
+    else if (place.has(b)) hydrogens[place.get(b)]++;
+  }
+  const shape = moleculeShape(all, made.bonds);
+  let pos = heavy.map(i => [shape.pos[i][0], -shape.pos[i][1]]);
+  const near = heavy.map(() => []);
+  for (const [a, b, order] of bonds) { near[a].push({ j: b, order }); near[b].push({ j: a, order }); }
+  const rings = moleculeRings(n, bonds, near);
+  const inRing = heavy.map((_, i) => rings.some(r => r.includes(i)));
+  // What each pair of atoms should be apart, in bond lengths: bonded 1; two atoms on one atom by its angle.
+  const want = [], key = (a, b) => Math.min(a, b) + ':' + Math.max(a, b), set = new Set();
+  const add = (a, b, d, k) => { if (a === b || set.has(key(a, b))) return; set.add(key(a, b)); want.push([a, b, d, k]); };
+  for (const [a, b] of bonds) add(a, b, 1, 0.5);
+  for (const ring of rings) {
+    const corner = Math.PI * (ring.length - 2) / ring.length, radius = 0.5 / Math.sin(Math.PI / ring.length);
+    ring.forEach((a, k) => {
+      add(a, ring[(k + 2) % ring.length], 2 * Math.sin(corner / 2), 0.4);
+      for (let step = 3; step <= ring.length / 2; step++) add(a, ring[(k + step) % ring.length], 2 * radius * Math.sin(Math.PI * step / ring.length), 0.3);
+    });
+  }
+  for (let i = 0; i < n; i++) {
+    const straight = near[i].length === 2 && (near[i].some(b => b.order === 3) || near[i].every(b => b.order === 2));
+    const apart = straight ? 2 : near[i].length <= 3 ? Math.sqrt(3) : 0;
+    if (!apart) continue;
+    for (let p = 0; p < near[i].length; p++) for (let q = p + 1; q < near[i].length; q++) add(near[i][p].j, near[i][q].j, apart, 0.25);
+  }
+  // Bond lengths to one, then relaxed: the pairs above pulled to their lengths, any other two atoms pushed apart.
+  const mean = bonds.reduce((sum, [a, b]) => sum + Math.hypot(pos[a][0] - pos[b][0], pos[a][1] - pos[b][1]), 0) / (bonds.length || 1) || 1;
+  pos = pos.map(p => [p[0] / mean, p[1] / mean]);
+  // Two atoms the 3D shape puts one behind the other start a little apart, always the same way.
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) if (Math.hypot(pos[i][0] - pos[j][0], pos[i][1] - pos[j][1]) < 0.05) pos[j] = [pos[j][0] + 0.2 + 0.01 * j, pos[j][1] + 0.13];
+  for (let round = 0; round < 900; round++) {
+    // What hangs off a ring points out of it, never into it.
+    if (round % 150 === 0 && round < 750) {
+      for (const ring of rings) {
+        const cx = ring.reduce((sum, a) => sum + pos[a][0], 0) / ring.length, cy = ring.reduce((sum, a) => sum + pos[a][1], 0) / ring.length;
+        for (const a of ring) for (const b of near[a]) {
+          if (inRing[b.j]) continue;
+          const out = Math.hypot(pos[a][0] - cx, pos[a][1] - cy) || 1e-6;
+          if (Math.hypot(pos[b.j][0] - cx, pos[b.j][1] - cy) < out + 0.5) pos[b.j] = [pos[a][0] + (pos[a][0] - cx) / out + 0.01 * b.j, pos[a][1] + (pos[a][1] - cy) / out];
+        }
+      }
+    }
+    for (const [a, b, d, k] of want) {
+      const dx = pos[b][0] - pos[a][0], dy = pos[b][1] - pos[a][1], l = Math.hypot(dx, dy) || 1e-6, f = k * (l - d) / l / 2;
+      pos[a] = [pos[a][0] + dx * f, pos[a][1] + dy * f]; pos[b] = [pos[b][0] - dx * f, pos[b][1] - dy * f];
+    }
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+      if (set.has(key(i, j))) continue;
+      const dx = pos[j][0] - pos[i][0], dy = pos[j][1] - pos[i][1], l = Math.hypot(dx, dy) || 1e-6;
+      if (l >= 1.5) continue;
+      const f = 0.15 * (l - 1.5) / l / 2;
+      pos[i] = [pos[i][0] + dx * f, pos[i][1] + dy * f]; pos[j] = [pos[j][0] - dx * f, pos[j][1] - dy * f];
+    }
+  }
+  // Laid along its longer side, then fitted to the box with room round it for the letters.
+  const spread = axis => Math.max(...pos.map(p => p[axis])) - Math.min(...pos.map(p => p[axis]));
+  if (spread(1) > spread(0) * 1.15 && w >= h) pos = pos.map(p => [p[1], -p[0]]);
+  const letters = n === 1 ? 0 : 1.1;
+  const scale = Math.min(w / (spread(0) + 2 * letters), h / (spread(1) + 2 * letters * 0.7), Math.min(w, h) / 2.2, 110);
+  const left = Math.min(...pos.map(p => p[0])), top = Math.min(...pos.map(p => p[1]));
+  const at = pos.map(p => [x + w / 2 + (p[0] - left - spread(0) / 2) * scale, y + h / 2 + (p[1] - top - spread(1) / 2) * scale]);
+  const size = Math.max(15, Math.min(34, scale * 0.42)), color = opts.color || 'ink', width = Math.max(2, Math.min(3.5, scale / 22));
+
+  // What is written at each atom: nothing at a carbon that joins two or more others.
+  const written = heavy.map((atom, i) => {
+    const symbol = all[atom], count = hydrogens[i];
+    if (symbol === 'C' && near[i].length >= 2) return null;
+    const hs = !count ? '' : count === 1 ? 'H' : 'H' + (SUBSCRIPTS[count] || count);
+    // The hydrogens go on the side away from the bond: H₃C– on the left of one, –CH₃ on the right.
+    // An atom by itself is written the way its formula is: H₂O and HCl, but CH₄ and NH₃.
+    const other = near[i].length === 1 ? at[near[i][0].j] : null;
+    const first = !!hs && (other ? other[0] > at[i][0] + scale * 0.3 : !near[i].length && !['C', 'N', 'P', 'Si', 'B'].includes(symbol));
+    const wide = textWidth(symbol, size);
+    return first ? { words: hs + symbol, at: [at[i][0] + wide / 2, at[i][1]], align: 'end' }
+      : hs ? { words: symbol + hs, at: [at[i][0] - wide / 2, at[i][1]], align: 'start' } : { words: symbol, at: at[i], align: 'middle' };
+  });
+  const marks = [];
+  // A bond stops short of an atom's letters.
+  const ends = (a, b) => {
+    const dx = at[b][0] - at[a][0], dy = at[b][1] - at[a][1], l = Math.hypot(dx, dy) || 1, gap = i => (written[i] ? Math.min(l * 0.38, size * 0.62 + Math.abs(dy / l) * size * 0.1) : 0);
+    return [[at[a][0] + dx / l * gap(a), at[a][1] + dy / l * gap(a)], [at[b][0] - dx / l * gap(b), at[b][1] - dy / l * gap(b)]];
+  };
+  const shifted = (pts, nx, ny, d, shorten) => {
+    const [p, q] = pts, t = shorten || 0;
+    return [[p[0] + nx * d + (q[0] - p[0]) * t, p[1] + ny * d + (q[1] - p[1]) * t], [q[0] + nx * d - (q[0] - p[0]) * t, q[1] + ny * d - (q[1] - p[1]) * t]];
+  };
+  const stroke = pts => marks.push(api.line(pts, { color, width }));
+  const circled = new Set();
+  for (const ring of rings) {
+    const sides = ring.map((a, k) => bonds.find(b => (b[0] === a && b[1] === ring[(k + 1) % ring.length]) || (b[1] === a && b[0] === ring[(k + 1) % ring.length])));
+    if (sides.every(b => b && b[2] === 1.5)) circled.add(ring);
+  }
+  for (const [a, b, order] of bonds) {
+    const pts = ends(a, b), dx = pts[1][0] - pts[0][0], dy = pts[1][1] - pts[0][1], l = Math.hypot(dx, dy) || 1, nx = -dy / l, ny = dx / l, gap = Math.max(4, scale * 0.085);
+    const ring = rings.find(r => r.includes(a) && r.includes(b));
+    if (order === 3) { stroke(pts); stroke(shifted(pts, nx, ny, gap * 1.15)); stroke(shifted(pts, nx, ny, -gap * 1.15)); }
+    else if (order === 2 && ring) {
+      // In a ring the second line goes inside it, a little shorter.
+      const cx = ring.reduce((sum, i) => sum + at[i][0], 0) / ring.length, cy = ring.reduce((sum, i) => sum + at[i][1], 0) / ring.length;
+      const inside = (cx - pts[0][0]) * nx + (cy - pts[0][1]) * ny > 0 ? 1 : -1;
+      stroke(pts); stroke(shifted(pts, nx, ny, inside * gap * 1.6, 0.14));
+    }
+    else if (order === 2) { stroke(shifted(pts, nx, ny, gap * 0.8)); stroke(shifted(pts, nx, ny, -gap * 0.8)); }
+    else stroke(pts);
+  }
+  for (const ring of circled) {
+    const cx = ring.reduce((sum, i) => sum + at[i][0], 0) / ring.length, cy = ring.reduce((sum, i) => sum + at[i][1], 0) / ring.length;
+    marks.push(api.circle(cx, cy, scale * 0.5 / Math.sin(Math.PI / ring.length) * 0.58, { color, width: Math.max(1.5, width * 0.8) }));
+  }
+  written.forEach(label => { if (label) marks.push(api.text(label.at[0], label.at[1], label.words, { size, color: opts.color || 'ink', align: label.align, bold: true })); });
+
+  const pick = which => {
+    if (Number.isInteger(which)) return place.has(which) ? place.get(which) : -1;
+    const text = String(which).trim();
+    if (/^ring$/i.test(text)) return rings.length ? rings[0][0] : -1;
+    const m = /^([A-Z][a-z]?)(?:#(\d+))?$/.exec(text);
+    if (!m) return -1;
+    const found = heavy.map((atom, i) => (all[atom] === m[1] ? i : -1)).filter(i => i >= 0);
+    return found[(m[2] ? +m[2] : 1) - 1] ?? -1;
+  };
+  const middle = [at.reduce((sum, p) => sum + p[0], 0) / n, at.reduce((sum, p) => sum + p[1], 0) / n];
+  // Words about an atom (or 'ring'): out from the middle of the molecule, with a thin line back to the atom.
+  const label = (which, words, o2) => {
+    const i = pick(which);
+    if (i < 0) { warn('molecule label: no atom ' + JSON.stringify(which)); return null; }
+    const ringOf = /^ring$/i.test(String(which)) ? rings[0] : null;
+    const from = ringOf ? [ringOf.reduce((s2, a) => s2 + at[a][0], 0) / ringOf.length, ringOf.reduce((s2, a) => s2 + at[a][1], 0) / ringOf.length] : at[i];
+    // Away from the atom's own bonds first, else away from the middle.
+    let dx = 0, dy = 0;
+    for (const b of near[i]) { dx += at[i][0] - at[b.j][0]; dy += at[i][1] - at[b.j][1]; }
+    if (ringOf || Math.hypot(dx, dy) < scale * 0.2) { dx = from[0] - middle[0]; dy = from[1] - middle[1]; }
+    if (Math.hypot(dx, dy) < 1) { dx = 0; dy = -1; }
+    const l = Math.hypot(dx, dy), ux = dx / l, uy = dy / l, o3 = Object.assign({ size: Math.max(16, size * 0.8), color: 'blue' }, options(o2));
+    const reach = ringOf ? scale * 1.45 : scale * 0.95, tip = [from[0] + ux * reach, from[1] + uy * reach];
+    const start = ringOf ? scale * 0.95 : (written[i] ? size * 0.75 : 6);
+    api.line([[from[0] + ux * start, from[1] + uy * start], [from[0] + ux * (reach - 6), from[1] + uy * (reach - 6)]], { color: o3.color, width: 1.5 });
+    return api.text(tip[0] + ux * 6, tip[1] + uy * o3.size * 0.55, String(words), Object.assign({}, o3, { align: ux > 0.35 ? 'start' : ux < -0.35 ? 'end' : 'middle' }));
+  };
+  const spot = which => { const i = pick(which); return i < 0 ? null : { x: at[i][0], y: at[i][1], id: null }; };
+  return { figure: nothing(), atoms: all.length, flat: true, marks, atom: spot, part: which => spot(which) || noPart('molecule', which), label, view: () => null,
+    box: { x: Math.min(...at.map(p => p[0])), y: Math.min(...at.map(p => p[1])), w: spread(0) * scale, h: spread(1) * scale } };
+}
+
 function molecule(x, y, w, h, o) {
   if (![x, y, w, h].every(finite) || w < 40 || h < 40) { warn('molecule() needs x, y, width and height (at least 40 each); skipped'); return noMolecule(); }
   const opts = options(o), made = moleculeFrom(opts);
   if (!made) return noMolecule();
+  if (opts.style === 'flat' || opts.style === 'formula' || opts.style === '2d') {
+    const flat = moleculeFlat(x, y, w, h, opts, made);
+    if (flat) return flat;
+  }
   const { atoms, bonds } = made, { pos, neighbours, rings } = moleculeShape(atoms, bonds);
   const space = opts.style === 'space';
   const f = api.figure(x, y, w, h, { tilt: finite(opts.tilt) ? opts.tilt : 12, turn: finite(opts.turn) ? opts.turn : -20,
