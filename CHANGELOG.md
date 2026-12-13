@@ -19,6 +19,7 @@ downloads table. Under a platform heading, don't start bullets with "Windows:" a
 
 ### All platforms
 
+- **A drawing on your ChatGPT plan starts while Codex is still writing it (Mac and Windows).** With Codex (your ChatGPT plan) answering, a drawing showed nothing until Codex had finished the whole thing, often twenty seconds or more. The first strokes now appear after about four seconds and the rest follows as it is written. Your own Codex tool servers and notify command are switched off for these answers.
 - **Gemini 4 models answer.** A Gemini 4 model named in `shell.json` (`answerModels.gemini`, for example `gemini-4-hydrogen`) spent its whole answer thinking and often said nothing. Every Gemini model from 3 on is now asked to think briefly, as Gemini 3 already was.
 
 ### Mac

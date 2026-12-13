@@ -397,6 +397,16 @@ public class ClaudeApiRequestTests : IDisposable
     }
 
     [Fact]
+    public async Task ADrawingTellsAnotherSourcesProviderThatItIsOne()
+    {
+        var fake = new FakeAnswerProvider(["card()"], []);
+        var api = Api(new ProviderCredentials("sk-openai", null, null), maker: (_, _, _) => Task.FromResult<IAnswerProvider>(fake));
+        await api.AnalyzeImageStreamingAsync(OneImage, "s", null, "draw it", null, _ => { }, default, 8192, forDrawing: true);
+        await api.AnalyzeImageStreamingAsync(OneImage, "s", null, "say it", null, _ => { });
+        Assert.Equal([AnswerPurpose.Drawing, AnswerPurpose.Answer], fake.Requests.Select(request => request.Purpose));
+    }
+
+    [Fact]
     public async Task TheWarmUpIsAHeadToTheHostsRoot()
     {
         ClaudeAPI.ResetTlsWarmup();
