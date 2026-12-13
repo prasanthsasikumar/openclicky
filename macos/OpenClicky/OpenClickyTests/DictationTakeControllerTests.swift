@@ -388,6 +388,32 @@ struct DictationTakeControllerTests {
         #expect(h.phases.saw(.failed("didn't catch that. check the microphone")))
     }
 
+    /// A quick, wordless tap of the key: a few buffers of room noise, which a recogniser can write
+    /// down as "you" or "thank you". Nothing is pasted, and the microphone is not blamed for a
+    /// take too short to judge it by. A short word really said in a tap that brief is pasted.
+    @Test @MainActor func aNearSilentTapPastesNothing() async throws {
+        let h = try Harness()
+        h.controller.handle(.dictationPressed)
+        await h.waitUntil { h.controller.state == .listening }
+        for level in [0.0, 0.004, 0.006, 0.003] { h.capture.level.send(level) }
+        try await Task.sleep(nanoseconds: 100_000_000)
+        h.controller.handle(.dictationReleased(wasTap: false))
+        h.capture.deliverFinal("you")
+        await h.waitUntil { h.controller.state == .idle }
+        #expect(h.pasted.texts.isEmpty)
+        #expect(h.phases.saw(.failed("didn't catch that")))
+        #expect(!h.phases.saw(.failed("didn't catch that. check the microphone")))
+
+        h.controller.handle(.dictationPressed)
+        await h.waitUntil { h.controller.state == .listening }
+        for level in [0.0, 0.3, 0.4, 0.1] { h.capture.level.send(level) }
+        try await Task.sleep(nanoseconds: 100_000_000)
+        h.controller.handle(.dictationReleased(wasTap: false))
+        h.capture.deliverFinal("yes")
+        await h.waitUntil { !h.pasted.texts.isEmpty }
+        #expect(h.pasted.texts.first?.lowercased().hasPrefix("yes") == true)
+    }
+
     /// Speakers in the headphone jack: its input hears nothing, and the offline recogniser wrote
     /// the silence down as "no", which was pasted. A take whose microphone never heard a voice
     /// pastes nothing; the same words from a microphone that did are pasted.
