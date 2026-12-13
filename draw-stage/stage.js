@@ -41,6 +41,18 @@
     pink: '#E85D9C', yellow: '#F2C200', teal: '#14A3A3', brown: '#9A6235', grey: '#7A808C', white: '#FFFFFF'
   };
   const tone = (name, fallback) => TONES[name] || (typeof name === 'string' && /^#[0-9a-f]{3,8}$/i.test(name) ? name : fallback);
+  // Whether a colour is light enough that a white edge would swallow it (white, yellow, pale tints): its relative
+  // luminance, from #rgb or #rrggbb (an alpha after them is ignored).
+  const light = colour => {
+    const hex = /^#([0-9a-f]{3,8})$/i.exec(colour || '');
+    if (!hex) return false;
+    const digits = hex[1].length < 6 ? hex[1].slice(0, 3).replace(/./g, d => d + d) : hex[1].slice(0, 6);
+    const [r, g, b] = [0, 2, 4].map(i => {
+      const v = parseInt(digits.slice(i, i + 2), 16) / 255;
+      return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.5;
+  };
 
   // ------------------------------------------------------------------ talking to the app
   // WebView2 on Windows posts through window.chrome.webview; WKWebView on the Mac through a "stage" message
@@ -426,6 +438,7 @@
     'text-anchor': m.align === 'start' || m.align === 'end' ? m.align : 'middle', 'font-weight': m.bold ? 700 : 400
   });
   const titleAttributes = (x, y) => ({ x: x + 22, y: y + 34, 'font-size': 26, 'font-weight': 700 });
+  const TITLE_PAD = 8;    // the paper patch round a card's title, past its letters
   const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
   const inside = (a, frame) => a.x >= frame.x && a.y >= frame.y && a.x + a.w <= frame.x + frame.w && a.y + a.h <= frame.y + frame.h;
   const distanceTo = (p, b) => Math.hypot(Math.max(b.x - p[0], 0, p[0] - b.x - b.w), Math.max(b.y - p[1], 0, p[1] - b.y - b.h));
@@ -804,14 +817,20 @@
     const group = drawn.get(m.target);
     if (!group) { log('change: no mark ' + m.target + ' on the stage'); return; }
     const ms = Math.max(150, seconds * 1000);
-    if (m.hidden === true) group.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, fill: 'forwards' });
-    if (m.hidden === false) group.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ms, fill: 'forwards' });
+    // A card's title sits in the label layer, apart from the card's group: it goes with it.
+    const groups = [group, ...(group.companions || [])];
+    for (const g of groups) {
+      if (m.hidden === true) g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, fill: 'forwards' });
+      if (m.hidden === false) g.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ms, fill: 'forwards' });
+    }
     const color = m.color ? tone(m.color, null) : null;
     if (color) {
-      for (const node of group.querySelectorAll('.pen')) node.setAttribute('stroke', color);
-      for (const node of group.querySelectorAll('path.ink')) node.setAttribute('fill', color);
-      for (const node of group.querySelectorAll('text')) node.setAttribute('fill', color);
-      for (const node of group.querySelectorAll('path.fade')) node.setAttribute('fill', color);
+      for (const g of groups) {
+        for (const node of g.querySelectorAll('.pen')) node.setAttribute('stroke', color);
+        for (const node of g.querySelectorAll('path.ink')) node.setAttribute('fill', color);
+        for (const node of g.querySelectorAll('text')) node.setAttribute('fill', color);
+        for (const node of g.querySelectorAll('path.fade')) node.setAttribute('fill', color);
+      }
     }
   }
 
@@ -878,8 +897,11 @@
       }
       case 'text': {
         const attributes = labelAttributes(m);
+        const fill = tone(m.color, TONES.ink);
+        // Words have a white edge so they read over strokes; light words (white, yellow) get a dark one instead, or
+        // the edge swallows them on the light card.
         const text = el('text', Object.assign(attributes, {
-          fill: tone(m.color, TONES.ink), stroke: '#fff', 'stroke-width': Math.max(3, attributes['font-size'] * 0.2)
+          fill, stroke: light(fill) ? TONES.ink : '#fff', 'stroke-width': Math.max(3, attributes['font-size'] * 0.2)
         }));
         text.textContent = m.text;
         group.appendChild(text);
@@ -940,17 +962,33 @@
       case 'card': {
         const [x, y] = m.at;
         group.setAttribute('data-kind', 'card');
+        const sheet = tone(m.fill, '#FFF8E7');
         const card = el('g', { filter: 'url(#card-shadow)' });
-        card.appendChild(el('rect', { x, y, width: m.w, height: m.h, rx: 14, fill: tone(m.fill, '#FFF8E7'), stroke: '#00000014' }));
-        if (m.title) {
-          const title = el('text', Object.assign(titleAttributes(x, y), { fill: TONES.ink, stroke: 'none' }));
-          title.textContent = m.title;
-          card.appendChild(title);
-        }
+        card.appendChild(el('rect', { x, y, width: m.w, height: m.h, rx: 14, fill: sheet, stroke: '#00000014' }));
         group.appendChild(card);
-        if (still) appear(card, 0);
-        else card.animate([{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'translateY(0)' }],
-          { duration: seconds * 1000, easing: 'ease-out', fill: 'both' });
+        const parts = [card];
+        // The title is written over everything drawn on the card, on a patch of the card's paper, so a shape the
+        // model puts across the title row (a sun in the corner) can't cover it. The prompt keeps that row free; this
+        // is for when a model doesn't. It goes with its card when a change hides or recolours it (change2d).
+        if (m.title) {
+          const title = el('g', { class: 'title' });
+          const words = el('text', Object.assign(titleAttributes(x, y), { fill: TONES.ink, stroke: 'none' }));
+          words.textContent = m.title;
+          title.appendChild(words);
+          labelLayer.insertBefore(title, labelLayer.firstChild);
+          const box = words.getBBox();
+          title.insertBefore(el('rect', {
+            x: box.x - TITLE_PAD, y: box.y - TITLE_PAD / 2, width: box.width + 2 * TITLE_PAD, height: box.height + TITLE_PAD,
+            rx: 8, fill: sheet
+          }), words);
+          group.companions = [title];
+          parts.push(title);
+        }
+        for (const part of parts) {
+          if (still) appear(part, 0);
+          else part.animate([{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'translateY(0)' }],
+            { duration: seconds * 1000, easing: 'ease-out', fill: 'both' });
+        }
         soundTick(still ? 0 : seconds * 0.7, 0.6);
         break;
       }
