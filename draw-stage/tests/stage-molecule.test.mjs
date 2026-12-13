@@ -22,7 +22,6 @@ function run(code) {
 }
 const words = ran => ran.marks.filter(m => m.do === 'text').map(m => m.text);
 const lines = ran => ran.marks.filter(m => m.do === 'line');
-const spheres = ran => ran.marks.filter(m => m.do === 'part3d' && m.kind === 'sphere');
 const BOX = { x: 200, y: 100, w: 600, h: 400 };
 const flat = smiles => run(`molecule(${BOX.x}, ${BOX.y}, ${BOX.w}, ${BOX.h}, {smiles: '${smiles}', style: 'flat'})`);
 
