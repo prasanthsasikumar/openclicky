@@ -34,6 +34,22 @@ struct AppRegionTests {
         #expect(ReplyLanguage.choices(region: .india, currentCode: "en").count == ReplyLanguage.choices.count)
     }
 
+    /// Issue #110: Italian and Portuguese were heard and had voices, but could not be picked as
+    /// the language Clicky answers in.
+    @Test func italianAndPortugueseCanBeTheReplyLanguage() {
+        for code in ["it", "pt"] {
+            #expect(ReplyLanguage.choices(region: .world, currentCode: "en").contains { $0.code == code })
+            #expect(ReplyLanguage.choices(region: .india, currentCode: "en").contains { $0.code == code })
+            // What follows the language: the on-device voice, the Polly voice, and both transcribers.
+            #expect(KokoroVoice.speaker(forLanguage: code, picked: nil) != nil)
+            #expect(CloudVoiceRequests.pollyVoice(forLanguage: code) != nil)
+            #expect(ParakeetDictation.hears(bareLanguageCode: code))
+            #expect(AssemblyAIStreamingTranscriptionProvider.streamingLanguageCodes.contains(code))
+        }
+        #expect(ReplyLanguage.instruction(for: "it").hasPrefix("Always speak and write in Italian."))
+        #expect(ReplyLanguage.instruction(for: "pt").hasPrefix("Always speak and write in Portuguese."))
+    }
+
     @Test func pinningStartsOnTheRegionsEnglish() {
         #expect(DictationLanguage.defaultPinned(region: .india).code == "en-IN")
         #expect(DictationLanguage.defaultPinned(region: .world).code == "en-US")
