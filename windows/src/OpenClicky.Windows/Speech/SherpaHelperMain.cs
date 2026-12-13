@@ -35,7 +35,7 @@ public static class SherpaHelperMain
         if (args.Contains(KokoroFlag))
         {
             using var engine = new KokoroHelperEngine();
-            SherpaHelperProtocol.Run<KokoroEngineRequest, KokoroHelperReply>(idleInput, output, request => new KokoroHelperReply(Convert.ToBase64String(engine.Generate(request))));
+            SherpaHelperProtocol.Run<KokoroEngineRequest, KokoroHelperReply>(idleInput, output, request => new KokoroHelperReply(Convert.ToBase64String(engine.Generate(request))), Console.Error);
             return 0;
         }
         var model = args.Contains(ParakeetFlag) ? OfflineRecognizerModel.Parakeet
@@ -44,7 +44,7 @@ public static class SherpaHelperMain
         if (model is not null)
         {
             using var engine = new OfflineRecognizerHelperEngine(model);
-            SherpaHelperProtocol.Run<ParakeetEngineRequest, ParakeetEngineReply>(idleInput, output, engine.Transcribe);
+            SherpaHelperProtocol.Run<ParakeetEngineRequest, ParakeetEngineReply>(idleInput, output, engine.Transcribe, Console.Error);
             return 0;
         }
         return 2;

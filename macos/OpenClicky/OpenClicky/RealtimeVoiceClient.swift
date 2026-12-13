@@ -609,8 +609,11 @@ final class RealtimeVoiceClient: NSObject, ObservableObject {
         model: String,
         mode: TurnMode,
         instructions connectInstructions: String,
+        dialect sessionDialect: RealtimeWireDialect? = nil,
         whileWaitingForHandshake: () async throws -> Void
     ) async throws {
+        // Tests hand in the vendor's translation; the app sets it before it opens the socket.
+        if let sessionDialect { dialect = sessionDialect }
         webSocketTask = socket
         isSocketOpen = false
         socket.resume()
@@ -1246,6 +1249,11 @@ final class RealtimeVoiceClient: NSObject, ObservableObject {
                 let trimmed = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !trimmed.isEmpty {
                     lastUserTranscript = trimmed
+                    // A vendor that replies on its own (Gemini Live) hands the words over one event
+                    // ahead of the reply to them. That reply counts as on its way while the words
+                    // are handled, so a listener that cuts it (the drawing gate, issue #124) cancels
+                    // it; before this nothing was known to cancel and the reply played over the drawing.
+                    if event["reply_follows"] as? Bool == true { replyIsOnItsWay = true }
                     onTranscript?(.user, trimmed)
                 }
             }
@@ -1275,6 +1283,7 @@ final class RealtimeVoiceClient: NSObject, ObservableObject {
             if let responseId = event["response_id"] as? String, cancelledResponseIds.contains(responseId) { break }
             if let delta = event["delta"] as? String { enqueuePlayback(base64: delta) }
         case "response.output_audio_transcript.delta", "response.audio_transcript.delta":
+            if let responseId = event["response_id"] as? String, cancelledResponseIds.contains(responseId) { break }
             assistantTranscriptBuffer += event["delta"] as? String ?? ""
         case "response.output_audio_transcript.done", "response.audio_transcript.done":
             let transcript = (event["transcript"] as? String ?? assistantTranscriptBuffer).trimmingCharacters(in: .whitespacesAndNewlines)
