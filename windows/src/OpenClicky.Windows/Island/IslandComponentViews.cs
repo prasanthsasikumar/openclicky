@@ -36,6 +36,7 @@ internal static class IslandComponentViews
         IslandComponentRegistry.HomeId => model.HomeLayout.IsEmpty || model.Placement.IsSideDrawer() ? null : new IslandHomeView(model.HomeLayout),
         IslandComponentRegistry.TranscriptId => new TranscriptIslandView(hub),
         IslandComponentRegistry.AgentId => new AgentIslandView(hub, model),
+        IslandComponentRegistry.AnswerId => new AnswerIslandView(hub, model),
         IslandPluginRegistry.SystemId => new SystemIslandView(),
         IslandPluginRegistry.ShelfId => new ShelfIslandView(model),
         IslandPluginRegistry.AgentsId => new AgentsIslandView(),
@@ -97,6 +98,46 @@ internal static class IslandComponentViews
     }
 }
 
+/// <summary>The Island's answer card: the spoken exchange, its suggested next steps above, and a direct follow-up action.</summary>
+internal sealed class AnswerIslandView : StackPanel, IIslandContent
+{
+    private readonly IslandCompanionModel hub;
+    private readonly TextBlock question;
+    private readonly TextBlock answer;
+
+    public AnswerIslandView(IslandCompanionModel hub, IslandModel model)
+    {
+        this.hub = hub;
+        Orientation = Orientation.Vertical;
+        var header = new DockPanel();
+        var followUp = Clickable(Text("ask a follow-up", 11, DS.HUD.TextBrush, FontWeights.SemiBold), () =>
+        {
+            model.Close();
+            hub.OpenTextComposer();
+        }, "Ask a follow-up", DS.HUD.BandControlBrush, new CornerRadius(DS.HUD.PillHeight / 2));
+        followUp.Padding = new Thickness(11, 5, 11, 5);
+        DockPanel.SetDock(followUp, Dock.Right);
+        header.Children.Add(followUp);
+        header.Children.Add(Text("ANSWER", 10, DS.HUD.Text3Brush, FontWeights.SemiBold));
+        Children.Add(header);
+        question = Text("", 12, DS.HUD.Text2Brush, trimming: TextTrimming.CharacterEllipsis);
+        question.Margin = new Thickness(0, 7, 0, 3);
+        Children.Add(question);
+        answer = Text("", 13, DS.HUD.TextBrush, wrapping: TextWrapping.Wrap, trimming: TextTrimming.CharacterEllipsis);
+        answer.MaxHeight = 68;
+        Children.Add(answer);
+        Refresh();
+    }
+
+    public void Refresh()
+    {
+        question.Text = hub.IslandContext.RecentQuestion;
+        answer.Text = hub.IslandContext.RecentAnswer;
+    }
+
+    public void Tick() { }
+}
+
 /// <summary>The take's words so far: the engine's name on the left, the words on the right, dim while the take is
 /// still live and white once it has landed.</summary>
 internal sealed class TranscriptIslandView : Grid, IIslandContent
@@ -148,6 +189,7 @@ internal sealed class AgentIslandView : Grid, IIslandContent
     private readonly IslandModel model;
     private readonly TextBlock line;
     private readonly TextBlock status;
+    private readonly TextBlock summary;
     private readonly Canvas bar = new() { Height = 2, ClipToBounds = true, Margin = new Thickness(0, 6, 0, 0) };
     private readonly Border barHighlight = new() { Height = 2, CornerRadius = new CornerRadius(1), Background = DS.HUD.PointerBrush };
     private readonly Border followUp;
@@ -167,6 +209,9 @@ internal sealed class AgentIslandView : Grid, IIslandContent
         stack.Children.Add(bar);
         status = Text("", 11, DS.HUD.Text3Brush, trimming: TextTrimming.CharacterEllipsis);
         stack.Children.Add(status);
+        summary = Text("", 11, DS.HUD.Text2Brush, wrapping: TextWrapping.Wrap, trimming: TextTrimming.CharacterEllipsis);
+        summary.MaxHeight = 42;
+        stack.Children.Add(summary);
         Children.Add(stack);
         var followUpLabel = Text("follow up", 12, DS.HUD.TextBrush, FontWeights.SemiBold);
         followUpLabel.VerticalAlignment = VerticalAlignment.Center;
@@ -198,6 +243,8 @@ internal sealed class AgentIslandView : Grid, IIslandContent
         bar.Visibility = isRunning ? Visibility.Visible : Visibility.Collapsed;
         status.Text = hub.AgentCardStatus;
         status.Visibility = !isRunning && hub.AgentCardStatus.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        summary.Text = hub.AgentCardSummary;
+        summary.Visibility = !isRunning && hub.IslandContext.IsResultCardUp && hub.AgentCardSummary.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         followUp.Visibility = ShowsFollowUp(isRunning, hub.IslandContext.IsResultCardUp) && hub.AgentCardThreadId.Length > 0
             ? Visibility.Visible
             : Visibility.Collapsed;

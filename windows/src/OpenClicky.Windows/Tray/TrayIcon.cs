@@ -5,6 +5,7 @@
 // showDictationWindow(section: .words), notchHUDManager.openPanel, showSettings, firstRunTour.replay,
 // quitWithFarewell). The icon is Assets\OpenClicky.ico when the app ships one, else the mark drawn here.
 
+using OpenClicky.Core.Agent;
 using OpenClicky.Core.Localization;
 using System.IO;
 using System.Drawing;
@@ -18,7 +19,14 @@ namespace OpenClicky.Windows.Tray;
 public sealed record TrayMenuState(
     string StatusText,
     bool IsAgentModeEnabled,
-    string DictationKeyLabel)
+    bool AreTeacherLessonsEnabled,
+    bool IsDrawingStageEnabled,
+    bool AreQuietAnswersEnabled,
+    OpenClicky.Core.Plugins.DrawStage.DrawingDetail DrawingDetail,
+    bool AreNextStepsEnabled,
+    bool IsRealtimeVoiceEnabled,
+    string DictationKeyLabel,
+    IReadOnlyList<OpenClickyThreadSummary> RecentAgentJobs)
 {
     /// <summary>"Ready", or what OpenClicky is busy with (MenuBarPanelManager.statusText).</summary>
     public static string StatusTextFor(string voiceState, bool agentIsWorking) => voiceState switch
@@ -37,6 +45,17 @@ public sealed class TrayIcon : IDisposable
     private Icon icon;
 
     public event Action? AgentModeToggled;
+    public event Action? TeacherLessonsToggled;
+    public event Action? DrawingStageToggled;
+    public event Action? QuietAnswersToggled;
+    public event Action<OpenClicky.Core.Plugins.DrawStage.DrawingDetail>? DrawingDetailSelected;
+    public event Action? NextStepsToggled;
+    public event Action? RealtimeVoiceToggled;
+    public event Action? GeminiApiSettingsRequested;
+    public event Action? MenuOpened;
+    public event Action? NewAgentTaskRequested;
+    public event Action<string>? AgentJobRequested;
+    public event Action? ShowWorkFolderRequested;
     public event Action? OpenWindowRequested;
     public event Action? OpenIslandRequested;
     public event Action? SettingsRequested;
@@ -86,13 +105,65 @@ public sealed class TrayIcon : IDisposable
         menu.Items.Add(new ToolStripLabel(L.F("Hold Ctrl + Win to talk · hold {0} to dictate", state.DictationKeyLabel)) { ForeColor = SystemColors.GrayText });
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(Item(L.T("Agent Mode"), () => AgentModeToggled?.Invoke(), state.IsAgentModeEnabled));
+        menu.Items.Add(Item(L.T("New agent task…"), () => NewAgentTaskRequested?.Invoke()));
+        var quickSettings = new ToolStripMenuItem(L.T("Quick Settings"));
+        quickSettings.DropDownItems.Add(Item(L.T("Teacher lessons"), () => TeacherLessonsToggled?.Invoke(), state.AreTeacherLessonsEnabled));
+        quickSettings.DropDownItems.Add(Item(L.T("Drawing stage"), () => DrawingStageToggled?.Invoke(), state.IsDrawingStageEnabled));
+        quickSettings.DropDownItems.Add(Item(L.T("Write answers at low volume"), () => QuietAnswersToggled?.Invoke(), state.AreQuietAnswersEnabled));
+        quickSettings.DropDownItems.Add(BuildDrawingDetailMenu(state.DrawingDetail));
+        quickSettings.DropDownItems.Add(Item(L.T("Next steps"), () => NextStepsToggled?.Invoke(), state.AreNextStepsEnabled));
+        quickSettings.DropDownItems.Add(Item(L.T("Realtime voice"), () => RealtimeVoiceToggled?.Invoke(), state.IsRealtimeVoiceEnabled));
+        quickSettings.DropDownItems.Add(new ToolStripSeparator());
+        quickSettings.DropDownItems.Add(Item(L.T("Gemini API key…"), () => GeminiApiSettingsRequested?.Invoke()));
+        menu.Items.Add(quickSettings);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(Item(L.T("Open OpenClicky"), () => OpenWindowRequested?.Invoke()));
         menu.Items.Add(Item(L.T("Open the Island"), () => OpenIslandRequested?.Invoke()));
         menu.Items.Add(Item(L.T("Settings…"), () => SettingsRequested?.Invoke(), shortcut: "Ctrl+,"));
+        menu.Items.Add(BuildFinishedJobsMenu(state.RecentAgentJobs));
         menu.Items.Add(Item(L.T("Replay Welcome…"), () => ReplayWelcomeRequested?.Invoke()));
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(Item(L.T("Quit OpenClicky"), () => QuitRequested?.Invoke()));
+        MenuOpened?.Invoke();
+    }
+
+    private ToolStripMenuItem BuildDrawingDetailMenu(OpenClicky.Core.Plugins.DrawStage.DrawingDetail current)
+    {
+        var parent = new ToolStripMenuItem(L.T("Drawing detail"));
+        foreach (var detail in Enum.GetValues<OpenClicky.Core.Plugins.DrawStage.DrawingDetail>())
+        {
+            var value = detail;
+            var title = detail switch
+            {
+                OpenClicky.Core.Plugins.DrawStage.DrawingDetail.Simple => L.T("Simple"),
+                OpenClicky.Core.Plugins.DrawStage.DrawingDetail.VeryDetailed => L.T("Very detailed"),
+                _ => L.T("Detailed"),
+            };
+            parent.DropDownItems.Add(Item(title, () => DrawingDetailSelected?.Invoke(value), detail == current));
+        }
+        return parent;
+    }
+
+    private ToolStripMenuItem BuildFinishedJobsMenu(IReadOnlyList<OpenClickyThreadSummary> jobs)
+    {
+        var parent = new ToolStripMenuItem(L.T("Finished Jobs"));
+        if (jobs.Count == 0)
+        {
+            parent.DropDownItems.Add(new ToolStripMenuItem(L.T("No jobs yet")) { Enabled = false });
+        }
+        else
+        {
+            foreach (var job in jobs)
+            {
+                var item = new ToolStripMenuItem(AgentJobTitle.Row(job));
+                item.ToolTipText = job.Preview.Length > 400 ? job.Preview[..400] : job.Preview;
+                item.Click += (_, _) => AgentJobRequested?.Invoke(job.Id);
+                parent.DropDownItems.Add(item);
+            }
+        }
+        parent.DropDownItems.Add(new ToolStripSeparator());
+        parent.DropDownItems.Add(new ToolStripMenuItem(L.T("Show the Work Folder"), null, (_, _) => ShowWorkFolderRequested?.Invoke()));
+        return parent;
     }
 
     private static ToolStripMenuItem Item(string title, Action onClick, bool? isOn = null, string? shortcut = null)

@@ -58,6 +58,7 @@ public sealed class AppComposition : ICompanionHost, IDisposable
     private readonly bool restartedAfterUpdate;
     private readonly NextQuestionsWindow nextQuestionsWindow;
     private readonly TrayIcon trayIcon;
+    private readonly TrayAgentJobsStore trayAgentJobs;
     private readonly DispatcherTimer memoryWatch;
     private readonly nint lowMemoryNotification;
     private DictationWindow? dictationWindow;
@@ -165,10 +166,18 @@ public sealed class AppComposition : ICompanionHost, IDisposable
         OpenClickyConfiguration.SettingsChanged += refreshMarkerKeys;
         Companion = new CompanionManager(services,
             new CompanionModels(companionUi.Overlay, companionUi.Island, companionUi.Orb, companionUi.AgentCard), this);
-        // Questions to ask next after an answer, as buttons under the island; a tap asks it.
+        // Questions to ask next are top-of-screen cards and are also mirrored in the Island panel.
         nextQuestionsWindow = new NextQuestionsWindow(dispatcher);
-        Companion.NextQuestionsOffered += questions => nextQuestionsWindow.Show(questions, Companion.AskNextQuestion);
-        Companion.NextQuestionsWithdrawn += nextQuestionsWindow.Hide;
+        Companion.NextQuestionsOffered += questions =>
+        {
+            companionUi.Island.SetNextSteps(questions);
+            nextQuestionsWindow.Show(questions, Companion.AskNextQuestion, Companion.WithdrawNextQuestions);
+        };
+        Companion.NextQuestionsWithdrawn += () =>
+        {
+            companionUi.Island.SetNextSteps([]);
+            nextQuestionsWindow.Hide();
+        };
 
         updateWindows = new UpdateWindows(dispatcher);
         updater = new VelopackAppUpdater(preferences, new UpdatePromptSheets(dispatcher, dictationSettings), updateWindows);
@@ -186,6 +195,7 @@ public sealed class AppComposition : ICompanionHost, IDisposable
                 preferences.Set(Core.Updates.UpdateFlow.LaterAtKey, DateTimeOffset.UtcNow.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
             }, () => AppWindow.Ui.OpenExternal(Core.Updates.UpdateFlow.ReleaseNotesUrl(VelopackAppUpdater.RepositoryUrl, version)));
         });
+        trayAgentJobs = new TrayAgentJobsStore(Companion, platform.Processes, dispatcher);
         trayIcon = new TrayIcon(ReadTrayState);
         WireTray();
 
@@ -260,11 +270,45 @@ public sealed class AppComposition : ICompanionHost, IDisposable
     private TrayMenuState ReadTrayState() => new(
         TrayMenuState.StatusTextFor(Companion.VoiceState.ToString().ToLowerInvariant(), Companion.AgentActivityText is not null),
         Companion.IsAgentModeEnabled,
-        dictationSettings.DictationKey.KeycapLabel());
+        TeacherPlugin.IsEnabled,
+        preferences.GetBool(DrawStageLesson.PreferenceKey, defaultValue: true),
+        preferences.GetBool(TeacherPlugin.WriteQuietAnswersKey, defaultValue: false),
+        DrawStageLesson.DetailFrom(OpenClickyConfiguration.Settings.DrawingDetail),
+        Core.Answers.NextQuestions.IsOn(preferences),
+        Companion.IsRealtimeVoiceEnabled,
+        dictationSettings.DictationKey.KeycapLabel(),
+        trayAgentJobs.Jobs);
 
     private void WireTray()
     {
+        trayIcon.MenuOpened += trayAgentJobs.Refresh;
         trayIcon.AgentModeToggled += () => Companion.SetAgentModeEnabled(!Companion.IsAgentModeEnabled);
+        trayIcon.TeacherLessonsToggled += () => TeacherPlugin.SetLessonsOn(!TeacherPlugin.IsEnabled, preferences);
+        trayIcon.DrawingStageToggled += () => preferences.Set(DrawStageLesson.PreferenceKey, !preferences.GetBool(DrawStageLesson.PreferenceKey, defaultValue: true));
+        trayIcon.QuietAnswersToggled += () => preferences.Set(TeacherPlugin.WriteQuietAnswersKey, !preferences.GetBool(TeacherPlugin.WriteQuietAnswersKey, defaultValue: false));
+        trayIcon.DrawingDetailSelected += detail => OpenClickyConfiguration.Update(settings => settings.DrawingDetail = DrawStageLesson.RawValue(detail));
+        trayIcon.NextStepsToggled += () => Core.Answers.NextQuestions.SetOn(preferences, !Core.Answers.NextQuestions.IsOn(preferences));
+        trayIcon.RealtimeVoiceToggled += () => Companion.SetRealtimeVoiceEnabled(!Companion.IsRealtimeVoiceEnabled);
+        trayIcon.GeminiApiSettingsRequested += () => Companion.ShowSettings(DictationSettingsPage.Account);
+        trayIcon.NewAgentTaskRequested += () =>
+        {
+            Companion.SetAgentModeEnabled(true);
+            companionUi.Island.OpenTextComposer();
+        };
+        trayIcon.AgentJobRequested += Companion.OpenAgentResultCard;
+        trayIcon.ShowWorkFolderRequested += () =>
+        {
+            try
+            {
+                var folder = OpenClickyConfiguration.WorkspacePath;
+                Directory.CreateDirectory(folder);
+                AppWindow.Ui.OpenExternal(folder);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                AppLog.Write($"tray: couldn't open the work folder ({error.GetType().Name})");
+            }
+        };
         trayIcon.OpenWindowRequested += () => Companion.ShowDictationWindow(DictationSection.Words);
         trayIcon.OpenIslandRequested += companionUi.IslandWindows.OpenPanel;
         trayIcon.SettingsRequested += () => Companion.ShowSettings();
@@ -413,6 +457,7 @@ public sealed class AppComposition : ICompanionHost, IDisposable
         captionGlowObservation.Dispose();
         mouseTalk.Dispose();
         screenMarker.Dispose();
+        trayAgentJobs.Dispose();
         try
         {
             Companion.Dispose();

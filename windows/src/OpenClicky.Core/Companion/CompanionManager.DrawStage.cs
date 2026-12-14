@@ -122,6 +122,12 @@ public sealed partial class CompanionManager
         {
             if (ReferenceEquals(realtimeDrawing, cancellation)) realtimeDrawing = null;
             cancellation.Dispose();
+            if (UsesRealtimeVoice && VoiceState == CompanionVoiceState.Responding)
+                services.MainThread.Post(() =>
+                {
+                    if (VoiceState == CompanionVoiceState.Responding) VoiceState = CompanionVoiceState.Idle;
+                    Overlay.ScheduleTransientHideIfNeeded();
+                });
         }
         // Nothing was drawn or said: the fast voice answers the same question in words.
         if (!drew) await RealtimeVoiceClient.SendTextTurnAsync(transcript);
@@ -157,7 +163,14 @@ public sealed partial class CompanionManager
         var voiceSession = answerVoicePlayer.MakeAnswerSession(streamsFreeVoice: false);
         var audioByLine = new ConcurrentDictionary<string, byte[]>();
         var speech = new SpeechQueue(async (text, token) => audioByLine[text] = await voiceSession.WholeAudioAsync(text, token),
-            (audio, token) => answerVoicePlayer.PlayToCompletionAsync(audio, token));
+            async (audio, token) =>
+            {
+                var line = audioByLine.FirstOrDefault(pair => ReferenceEquals(pair.Value, audio)).Key;
+                if (UsesRealtimeVoice && RealtimeVoiceClient.IsConnected && !string.IsNullOrWhiteSpace(line))
+                    await RealtimeVoiceClient.SpeakRequestedTextAsync(line, token);
+                else
+                    await answerVoicePlayer.PlayToCompletionAsync(audio, token);
+            });
         // The stop button and a new question stop this answer's voice like any other (StopActiveAnswer).
         using var answerCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         activeAnswerSpeaker = null;
@@ -173,7 +186,8 @@ public sealed partial class CompanionManager
                 capture,
                 async (onReplySoFar, token) => (await writer.AnalyzeImageStreamingAsync(
                     markCloseUp is { } closeUp ? [ImageLabeledWithItsPixelSize(capture), closeUp] : [ImageLabeledWithItsPixelSize(capture)],
-                    DrawStageLesson.SystemPrompt(capture.ScreenshotWidthInPixels, capture.ScreenshotHeightInPixels, detail, settings.DrawingInstructions,
+                    DrawStageLesson.SystemPrompt(capture.ScreenshotWidthInPixels, capture.ScreenshotHeightInPixels, detail,
+                        string.Join("\n\n", new[] { settings.AssistantInstructions, settings.DrawingInstructions }.Where(line => !string.IsNullOrWhiteSpace(line))),
                         DrawStageLesson.OffersPieces(settings), ReplyLanguage.CurrentCode, Answers.AnswerStyle.Current),
                     history,
                     drawingUp is null ? DrawStageLesson.UserPrompt(transcript, markedAreaLine) : DrawStageLesson.FollowUpPrompt(transcript, drawingUp, markedAreaLine),
@@ -203,7 +217,17 @@ public sealed partial class CompanionManager
             if (result.UnspokenAfterVoiceFailure is { Count: > 0 } unspoken && !cancellationToken.IsCancellationRequested)
             {
                 Overlay.DismissCursorCaption();
-                SpeakWithSystemVoice(string.Join(" ", unspoken));
+                var remainder = string.Join(" ", unspoken);
+                if (UsesRealtimeVoice && RealtimeVoiceClient.IsConnected)
+                {
+                    try { await RealtimeVoiceClient.SpeakRequestedTextAsync(remainder, cancellationToken); }
+                    catch (Exception error) when (error is not OperationCanceledException)
+                    {
+                        AppLog.Write($"draw: same-voice narration failed ({error.GetType().Name}); showing the remaining text silently");
+                        Overlay.StreamCursorCaption(remainder, holdSeconds: 10);
+                    }
+                }
+                else SpeakWithSystemVoice(remainder);
             }
             if (result.SpokenLines.Count > 0) RememberExchange(transcript, string.Join(" ", result.SpokenLines));
             if (!cancellationToken.IsCancellationRequested)
@@ -289,8 +313,13 @@ public sealed partial class CompanionManager
     {
         try
         {
-            var audio = await answerVoicePlayer.MakeAnswerSession().AudioAsync(text, cancellation.Token);
-            await answerVoicePlayer.PlayToCompletionAsync(audio, cancellation.Token);
+            if (UsesRealtimeVoice && RealtimeVoiceClient.IsConnected)
+                await RealtimeVoiceClient.SpeakRequestedTextAsync(text, cancellation.Token);
+            else
+            {
+                var audio = await answerVoicePlayer.MakeAnswerSession().AudioAsync(text, cancellation.Token);
+                await answerVoicePlayer.PlayToCompletionAsync(audio, cancellation.Token);
+            }
         }
         catch (Exception error) when (error is OperationCanceledException || cancellation.IsCancellationRequested)
         {
@@ -298,7 +327,9 @@ public sealed partial class CompanionManager
         catch (Exception error)
         {
             AppLog.Write($"draw: the quiz line couldn't be said in the answer voice ({error.GetType().Name}); this PC's voice says it");
-            services.MainThread.Post(() => SpeakWithSystemVoice(text));
+            if (UsesRealtimeVoice && RealtimeVoiceClient.IsConnected)
+                services.MainThread.Post(() => Overlay.StreamCursorCaption(text, holdSeconds: 8));
+            else services.MainThread.Post(() => SpeakWithSystemVoice(text));
         }
         finally
         {

@@ -121,6 +121,10 @@ public sealed class DrawStageController
     /// <summary>The drawing on the stage, once it has finished (null while one is being drawn, and after a clear).</summary>
     public DrawnAnswer? Current { get; private set; }
 
+    /// <summary>The current on-screen multiple-choice quiz, if it accepts spoken answers.</summary>
+    public bool IsQuizActive { get; private set; }
+    private IReadOnlyList<string> currentQuizChoices = [];
+
     /// <summary>The drawing on the stage has finished: it is kept for a follow-up question or for saving.</summary>
     public void Remember(DrawnAnswer drawing)
     {
@@ -128,6 +132,33 @@ public sealed class DrawStageController
         Current = drawing;
         if (IsReady) Surface?.Post(DrawStageMessages.Remembered(OffersQuiz?.Invoke() ?? false));
     }
+
+    /// <summary>Answers the active quiz from the microphone; choice words or a spoken number both work.</summary>
+    public bool TryAnswerQuizByVoice(string transcript)
+    {
+        if (!IsQuizActive || currentQuizChoices.Count == 0) return false;
+        var normalized = NormalizeQuizAnswer(transcript);
+        var numberWords = new[] { "one", "two", "three", "four", "first", "second", "third", "fourth" };
+        var spokenNumber = Array.IndexOf(numberWords, normalized);
+        if (spokenNumber >= 4) spokenNumber -= 4;
+        if (int.TryParse(normalized, out var number) && number >= 1 && number <= currentQuizChoices.Count) spokenNumber = number - 1;
+        if (spokenNumber >= 0 && spokenNumber < currentQuizChoices.Count)
+        {
+            Send(DrawStageMessages.QuizAnswer(spokenNumber));
+            return true;
+        }
+
+        var matches = currentQuizChoices
+            .Select((choice, index) => (Index: index, Text: NormalizeQuizAnswer(choice)))
+            .Where(choice => choice.Text.Length > 0 && (normalized == choice.Text || normalized.Contains(choice.Text, StringComparison.Ordinal)
+                || choice.Text.Contains(normalized, StringComparison.Ordinal)))
+            .Select(choice => choice.Index).Distinct().ToArray();
+        if (normalized.Length == 0 || matches.Length != 1) return false;
+        Send(DrawStageMessages.QuizAnswer(matches[0]));
+        return true;
+    }
+
+    private static string NormalizeQuizAnswer(string value) => new(value.ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());
 
     /// <summary>The page has loaded and takes messages straight away.</summary>
     public bool IsReady { get; private set; }
@@ -235,6 +266,8 @@ public sealed class DrawStageController
         Logged?.Invoke($"stage cleared ({reason})");
         IsShowing = false;
         Current = null;
+        IsQuizActive = false;
+        currentQuizChoices = [];
         waiting.Clear();
         if (IsReady) Surface?.Post(DrawStageMessages.Simple("clear"));
         Surface?.Hide();
@@ -334,6 +367,10 @@ public sealed class DrawStageController
                 break;
             case "quiz":
                 QuizRequested?.Invoke();
+                break;
+            case "quizState":
+                IsQuizActive = message.Active == true;
+                currentQuizChoices = IsQuizActive ? message.Choices ?? [] : [];
                 break;
             case "say" when message.Text is { Length: > 0 } said:
                 SayRequested?.Invoke(said);

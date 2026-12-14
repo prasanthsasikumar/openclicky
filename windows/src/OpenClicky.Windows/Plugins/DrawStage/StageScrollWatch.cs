@@ -25,7 +25,8 @@ namespace OpenClicky.Windows.Plugins.DrawStage;
 
 internal sealed class StageScrollWatch(Action<string> post)
 {
-    private static readonly TimeSpan Every = TimeSpan.FromMilliseconds(100);
+    // A faster probe makes page-anchored marks catch up sooner during a real scroll; idle strips still sample sparsely.
+    private static readonly TimeSpan Every = TimeSpan.FromMilliseconds(60);
 
     private ScreenMarkFollower? follower;
     private (PixelRect Frame, double Scale) placement;

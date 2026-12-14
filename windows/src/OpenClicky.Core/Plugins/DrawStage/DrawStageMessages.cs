@@ -25,7 +25,7 @@ public enum DrawStagePace
 /// with "bounds";
 /// <c>Size</c> and <c>Of</c> come with a 3D piece it wants made (pieceWanted: Text is what to make).</summary>
 public sealed record DrawStageEvent(string Type, int? K, string? Text, string? Id = null, string? Query = null, DrawStageBounds? Bounds = null,
-    double[]? Size = null, string? Of = null);
+    double[]? Size = null, string? Of = null, IReadOnlyList<string>? Choices = null, bool? Active = null);
 
 /// <summary>What the page has drawn, as a box in page pixels (x, y, width, height) on a page of <c>PageWidth</c> ×
 /// <c>PageHeight</c> pixels; empty when nothing is drawn.</summary>
@@ -83,6 +83,8 @@ public static class DrawStageMessages
     }.ToJsonString();
 
     public static string Line(string type, int k) => new JsonObject { ["type"] = type, ["k"] = k }.ToJsonString();
+
+    public static string QuizAnswer(int choice) => new JsonObject { ["type"] = "quizAnswer", ["choice"] = choice }.ToJsonString();
 
     public static string Simple(string type) => new JsonObject { ["type"] = type }.ToJsonString();
 
@@ -181,7 +183,11 @@ public static class DrawStageMessages
             double[]? size = message["size"] is JsonArray sizes && sizes.Count == 3
                 ? [.. sizes.Select(value => value is JsonValue number && number.TryGetValue<double>(out var d) && double.IsFinite(d) ? Math.Abs(d) : 1)]
                 : null;
-            return new DrawStageEvent(type, k, Str("text"), Str("id"), Str("query"), bounds, size, Str("of"));
+            var choices = type == "quizState" && message["choices"] is JsonArray choiceArray
+                ? choiceArray.Select(value => value is JsonValue choice && choice.TryGetValue<string>(out var text) ? text : "").ToList()
+                : null;
+            bool? active = message["active"] is JsonValue activeValue && activeValue.TryGetValue<bool>(out var isActive) ? isActive : null;
+            return new DrawStageEvent(type, k, Str("text"), Str("id"), Str("query"), bounds, size, Str("of"), choices, active);
         }
         catch (JsonException)
         {

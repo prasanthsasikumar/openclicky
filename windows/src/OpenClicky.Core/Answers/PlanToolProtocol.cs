@@ -11,7 +11,7 @@
 // same tool calls an API returns. Models are not exact about the format, so the parser tolerates a
 // missing colon or space, a code fence around the line, a missing closing bracket and punctuation
 // after it; an unknown tool name or arguments that are not a JSON object drop that action, never
-// the answer. At most two actions are kept, as the ask lane runs at most two.
+// the answer. At most five actions are kept, in the order written.
 //
 // `PlanActionLineFilter` does the same for streamed text before it reaches the voice.
 
@@ -33,7 +33,7 @@ public enum ActionTagEnding
 
 public static class PlanToolProtocol
 {
-    public const int MaximumActionCount = 2;
+    public const int MaximumActionCount = 12;
     public const string ActionTagOpening = "[ACTION";
 
     /// <summary>The block appended to the system prompt when the request offers tools; empty for none.</summary>

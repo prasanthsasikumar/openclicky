@@ -73,6 +73,13 @@ public sealed partial class CompanionManager
             {
                 LastTranscript = text;
                 AppLog.Write($"talk: you said ({text.Length} chars)");
+                if (Plugins.DrawStage.DrawStageController.Shared.IsQuizActive)
+                {
+                    client.StopSpeaking();
+                    if (!Plugins.DrawStage.DrawStageController.Shared.TryAnswerQuizByVoice(text))
+                        Overlay.StreamCursorCaption("Say one of the choices, or its number.", holdSeconds: 4);
+                    return;
+                }
                 // A new question: the last answer's next questions go.
                 WithdrawNextQuestions();
                 // "Play it again" draws the drawing up again with its own voice; the fast voice keeps quiet meanwhile.
@@ -97,6 +104,7 @@ public sealed partial class CompanionManager
             {
                 AppLog.Write($"talk: openclicky said ({text.Length} chars)");
                 ShowFastVoiceCaption(text);
+                if (client.IsSpeakingRequestedText) return;
                 TeacherPlugin.WriteAnswerIfTheyCannotHear(text, lastQuestionWasTyped, client.LastScreenCapture);
                 RememberExchange(LastTranscript ?? "", text);
             }
@@ -106,6 +114,12 @@ public sealed partial class CompanionManager
             EndFastVoiceCaptions();
             if (!UsesRealtimeVoice) return;
             // The drawing's own voice is explaining: the fast voice's reply to the same question is cut.
+            if (client.IsSpeakingRequestedText)
+            {
+                StartFastVoiceCaptions();
+                if (VoiceState != CompanionVoiceState.Listening) VoiceState = CompanionVoiceState.Responding;
+                return;
+            }
             if (realtimeDrawing is not null || DateTimeOffset.UtcNow < fastVoiceQuietUntil) { client.StopSpeaking(); return; }
             StartFastVoiceCaptions();
             if (VoiceState != CompanionVoiceState.Listening) VoiceState = CompanionVoiceState.Responding;
@@ -114,6 +128,7 @@ public sealed partial class CompanionManager
         client.OnResponseFinished = () =>
         {
             FadeFastVoiceCaptionOnceSaid(responseIsOver: true);
+            if (client.IsSpeakingRequestedText) return;
             if (!UsesRealtimeVoice || VoiceState == CompanionVoiceState.Listening) return;
             VoiceState = CompanionVoiceState.Idle;
             Overlay.ScheduleTransientHideIfNeeded();
@@ -175,9 +190,24 @@ public sealed partial class CompanionManager
             }
         };
         // set_answer_style rides with the quick actions: their dispatch is the one that takes any other tool name.
-        client.DesktopActionToolDefinitions = () => [.. DesktopAction.RealtimeToolDefinitions(), AnswerStyle.RealtimeToolDefinition()];
+        client.DesktopActionToolDefinitions = () => [.. DesktopAction.RealtimeToolDefinitions(), AnswerStyle.RealtimeToolDefinition(), Agent.OpenBotLocalScriptsClient.RealtimeToolDefinition()];
         client.OnDesktopAction = async (toolName, arguments) =>
         {
+            if (toolName == Agent.OpenBotLocalScriptsClient.ToolName)
+            {
+                var values = arguments.Where(argument => argument.Value is not null)
+                    .ToDictionary(argument => argument.Key, argument => argument.Value!.ToString());
+                try
+                {
+                    var result = await new Agent.OpenBotLocalScriptsClient().SendAsync(
+                        values.GetValueOrDefault("agents") ?? "", values.GetValueOrDefault("task") ?? "");
+                    return new RealtimeToolResult(result);
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or HttpRequestException or System.Text.Json.JsonException)
+                {
+                    return new RealtimeToolResult($"OpenBot isn't connected. In OpenBot, enable Local scripts for the agent you want to use. ({error.Message})", WasRejected: true);
+                }
+            }
             if (toolName == AnswerStyle.ToolName)
             {
                 var styleArguments = arguments.Where(argument => argument.Value is not null)

@@ -40,6 +40,9 @@ public static class TeacherPlugin
     /// <summary>One switch, in two places: the Teacher's island row and its Settings row.</summary>
     public const string LessonsKey = "openclicky.teacher.lessonsOn";
 
+    /// <summary>Show spoken answers as notes when the output volume is low (off by default).</summary>
+    public const string WriteQuietAnswersKey = "openclicky.teacher.writeQuietAnswers";
+
     public static bool IsEnabled => LessonsAreOn(Preferences());
 
     /// <summary>On unless switched off. The old plugin switch no longer counts, so drawings reach people who never found it.</summary>
@@ -247,11 +250,22 @@ public static class TeacherPlugin
         var board = TeacherBoard.Shared;
         if (!IsEnabled || board.QuestionHasLesson) return;
         var output = board.CurrentOutput();
-        if (!TeacherListening.AnswersShouldBeWritten(questionWasTyped, output) || TeacherNote.Sketch(answer.Trim()) is not { } note) return;
+        var writeWhenQuiet = Preferences().GetBool(WriteQuietAnswersKey, defaultValue: false);
+        if (!TeacherListening.AnswersShouldBeWritten(questionWasTyped, output, writeWhenQuiet) || TeacherNote.Sketch(answer.Trim()) is not { } note) return;
         board.QuestionHasLesson = true;
         var volume = output.Volume is { } level ? $"{level * 100:0}%" : "unknown";
         AppLog.Write($"teacher: writing the answer down (typed {questionWasTyped}, volume {volume}, muted {output.IsMuted})");
-        board.Show(note, "the answer", capture);
+        if (board.Show(note, "the answer", capture) && board.Lesson is { } shown)
+            _ = ClearAnswerNoteAfterDelayAsync(board, shown);
+    }
+
+    private static async Task ClearAnswerNoteAfterDelayAsync(TeacherBoard board, TeacherLesson shown)
+    {
+        await Task.Delay(TimeSpan.FromSeconds(20)).ConfigureAwait(false);
+        board.Post(() =>
+        {
+            if (ReferenceEquals(board.Lesson, shown)) board.Clear("answer note timed out");
+        });
     }
 
     /// <summary>Takes the lesson off the screen: the board, and a drawing on the drawing stage (DrawStageLesson).</summary>

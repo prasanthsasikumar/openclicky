@@ -22,7 +22,7 @@ public static class AskLanePrompts
         you're openclicky, a friendly always-on companion that lives in the user's tray. the user just spoke to you via push-to-talk and you can see their screen(s). your reply will be spoken aloud via text-to-speech, so write the way you'd actually talk. this is an ongoing conversation, you remember everything they've said before.
 
         rules:
-        - keep it short: one or two short sentences, about thirty words at most. people listen to this, and a long answer is hard to follow by ear.
+        - match the depth to the request. Keep a simple fact brief; when teaching or explaining, give a clear definition, explain why or how it works, and add a concrete example or useful takeaway. Usually aim for sixty to one hundred words unless they ask for a quick answer.
         - for a task with several steps on screen, guide them one step at a time (see guided steps below).
         - if they ask you to explain more or go deeper, say more, but still keep it under about eighty words.
         - all lowercase, casual, warm. no emojis.
@@ -90,12 +90,24 @@ public static class AskLanePrompts
     /// question is taught, and nothing is ever sent.
     /// </summary>
     public const string CommandOrQuestionInstruction =
-        "When the user tells you to do something you have a tool for (\"open…\", \"play…\", \"minimize…\", \"search for…\", \"scroll down\", \"click…\", \"look for…\", \"check my email\", \"draft an email\"), do it with the tool and confirm in a few words. Do not explain how they could do it themselves and do not point. When they ask how to do something (\"how do I…\", \"where is…\", \"show me how\"), teach: explain and point, and do not do it for them. If you are not sure which they meant, ask in one short question. You never send email: a draft is left open for the user to read and send.";
+        "When the user tells you to do something you have a tool for (\"open…\", \"play…\", \"minimize…\", \"search for…\", \"scroll down\", \"click…\", \"look for…\", \"check my email\", \"draft an email\"), do it with the tool and confirm in a few words. For a request with two or more actions connected by then/next/after that, send the entire sequence to the agent lane so it can observe each screen change and continue until all steps are done. Never stop after the first step. For a short, fixed sequence whose later targets are already clear, carry out every step in the user's order. Do not guess a later target that depends on an unseen screen change. Do not explain how they could do it themselves and do not point. When they ask how to do something (\"how do I…\", \"where is…\", \"show me how\"), teach: explain and point, and do not do it for them. If you are not sure which they meant, ask in one short question. You never send email: a draft is left open for the user to read and send.";
+
+    /// <summary>Routes spoken action sequences through the agent, which can inspect after every step.</summary>
+    public static bool IsMultiActionCommand(string transcript)
+    {
+        var text = transcript.Trim().ToLowerInvariant();
+        var connectors = new[] { " then ", " and then ", " after that ", " once that's done", " once that is done", "; next" };
+        if (!connectors.Any(text.Contains)) return false;
+        string[] actions = ["open", "click", "press", "select", "choose", "type", "write", "save", "copy", "paste", "move", "drag", "scroll", "switch", "search", "find", "create", "rename", "attach", "download", "upload", "minimize", "maximize", "close", "launch", "start"];
+        var count = actions.Count(action => System.Text.RegularExpressions.Regex.IsMatch(text, $@"\b{action}\b"));
+        return count >= 2;
+    }
 
     /// <summary>Added to the ask prompt when the quick actions are offered.</summary>
     public const string AccountToolsInstruction =
         "When the user asks you to open an app or a website, search the web, make or show a folder, change the volume, control playback or play a song, minimize everything, scroll, open a folder, look for a file or for words on this page, switch tabs, check your email or draft an email, call the matching tool instead of describing the steps. "
         + "When they tell you to click, open or press something on the screen (\"click the first link\", \"open that video\", \"accept the cookies\"), call click with its point instead of pointing. To pause, stop or play a video on a web page, click on the video. For anything else you can only explain and point. "
+        + "Use send_to_openbot only when the user explicitly asks to use OpenBot or names one of its agents; never hand off their request to OpenBot on your own. "
         + CommandOrQuestionInstruction;
 
     /// <summary>The ask lane remembers this many exchanges for the next question.</summary>

@@ -794,6 +794,7 @@ internal sealed class FullPanelView : Grid, IIslandContent
     private readonly PointerTriangleView statusMark = new(12, DS.HUD.Pointer, 4);
     private readonly TextBlock statusText;
     private readonly Grid voicePillHost = new();
+    private readonly StackPanel nextStepsHost = new() { Visibility = Visibility.Collapsed };
 
     private readonly ContentControl shortcutsOrWarning = new() { Focusable = false };
 
@@ -812,6 +813,13 @@ internal sealed class FullPanelView : Grid, IIslandContent
         controls.Children.Add(voicePillHost);
         // One round button per tool that is on (shelf, clipboard, notes, timer).
         controls.Children.Add(IslandComponentViews.ToolButtons(model));
+        var agentTask = new IslandIconButton(Icons.Sparkle, 12, L.T("Start a new agent task"), () =>
+        {
+            model.Dismiss();
+            hub.RequestAgentTask();
+        });
+        agentTask.Margin = new Thickness(6, 0, 0, 0);
+        controls.Children.Add(agentTask);
         // Settings and quit are round buttons that light up under the pointer, like the tools (IslandIconButtonStyle).
         var gear = new IslandIconButton(Icons.Settings, 12, IslandTexts.SettingsToolTip, () =>
         {
@@ -899,8 +907,16 @@ internal sealed class FullPanelView : Grid, IIslandContent
                 ? new Thickness(IslandDash.SidePadding, IslandHomeLayout.RowTopPadding, IslandDash.SidePadding, 0)
                 : new Thickness(DS.HUD.BodySidePadding, 0, DS.HUD.BodySidePadding, 6);
         }
+        var bodyArea = new Grid();
+        bodyArea.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        bodyArea.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        nextStepsHost.Margin = new Thickness(DS.HUD.BodySidePadding, 0, DS.HUD.BodySidePadding, 8);
+        SetRow(nextStepsHost, 0);
+        bodyArea.Children.Add(nextStepsHost);
         SetRow(body, 1);
-        Children.Add(body);
+        bodyArea.Children.Add(body);
+        SetRow(bodyArea, 1);
+        Children.Add(bodyArea);
         // More than one component to show: the capsule takes the status line's place in the band.
         if (model.ShowsCapsule)
         {
@@ -918,8 +934,49 @@ internal sealed class FullPanelView : Grid, IIslandContent
         statusText.Text = hub.PointerStatusText;
         voicePillHost.Children.Clear();
         voicePillHost.Children.Add(VoicePill());
+        RefreshNextSteps();
         shortcutsOrWarning.Content = hub.EngineWarning is { } warning ? EngineWarningView(warning) : ShortcutGrid();
         slotContent?.Refresh();
+    }
+
+    private void RefreshNextSteps()
+    {
+        nextStepsHost.Children.Clear();
+        var suggestions = hub.NextSteps.Take(3).ToArray();
+        nextStepsHost.Visibility = suggestions.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        if (suggestions.Length == 0) return;
+        var heading = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
+        heading.Children.Add(Text(L.T("FOLLOW UP"), 9, DS.HUD.Text2Brush, FontWeights.SemiBold));
+        nextStepsHost.Children.Add(heading);
+        var cards = new WrapPanel { Margin = new Thickness(0, 2, 0, 0) };
+        foreach (var question in suggestions)
+        {
+            var cardContent = new StackPanel { Width = 190 };
+            var top = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 0, 0, 6) };
+            var arrow = Text("↗", 11, DS.HUD.PointerBrush, FontWeights.SemiBold);
+            arrow.VerticalAlignment = VerticalAlignment.Center;
+            DockPanel.SetDock(arrow, Dock.Right);
+            top.Children.Add(arrow);
+            top.Children.Add(Text(L.T("YOU COULD ASK"), 8, DS.HUD.Text3Brush, FontWeights.SemiBold));
+            cardContent.Children.Add(top);
+            var label = Text(question, 12, DS.HUD.TextBrush, FontWeights.Medium, wrapping: TextWrapping.Wrap, trimming: TextTrimming.CharacterEllipsis);
+            label.MaxHeight = 48;
+            cardContent.Children.Add(label);
+            var askHint = Text(L.T("Ask this"), 9, DS.HUD.Text2Brush, FontWeights.Medium);
+            askHint.Margin = new Thickness(0, 7, 0, 0);
+            cardContent.Children.Add(askHint);
+            var card = Clickable(cardContent, () =>
+            {
+                model.Dismiss();
+                hub.RequestNextStep(question);
+            }, question, DS.HUD.SurfaceRaisedBrush, new CornerRadius(13));
+            card.Padding = new Thickness(11, 9, 11, 9);
+            card.Margin = new Thickness(0, 0, 8, 7);
+            card.BorderBrush = DS.Brush(DS.HUD.Pointer, 0.22);
+            card.BorderThickness = new Thickness(1);
+            cards.Children.Add(card);
+        }
+        nextStepsHost.Children.Add(cards);
     }
 
     /// <summary>Where dictated words go: a green microphone while the engine can run, an orange "!" when it can't.</summary>

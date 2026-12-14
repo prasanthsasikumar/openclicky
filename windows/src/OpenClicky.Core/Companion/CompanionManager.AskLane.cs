@@ -197,7 +197,15 @@ public sealed partial class CompanionManager
             markedCapture = marked.Capture;
             markedAreaLine = MarkedArea.PromptLine(marked.Area, marked.Capture.Label);
             var closeUpArea = MarkedArea.CloseUpRect(marked.Area, marked.Capture.ScreenshotWidthInPixels, marked.Capture.ScreenshotHeightInPixels);
-            if (services.ScreenCapture.CropJpeg(marked.Capture.ImageData, closeUpArea) is { } closeUp) markCloseUp = (closeUp, MarkedArea.CloseUpLabel);
+            var trace = (markInQuestion?.StrokePoints ?? []).Select(point =>
+            {
+                var (x, y) = marked.Capture.ScreenshotPoint(point);
+                return new PixelPoint((int)Math.Round(x), (int)Math.Round(y));
+            }).ToArray();
+            var closeUp = trace.Length > 1
+                ? services.ScreenCapture.CropJpegWithPath(marked.Capture.ImageData, closeUpArea, trace)
+                : services.ScreenCapture.CropJpeg(marked.Capture.ImageData, closeUpArea);
+            if (closeUp is not null) markCloseUp = (closeUp, MarkedArea.CloseUpLabel);
             AppLog.Write($"ask: the question is about a marked area ({marked.Area.Width}×{marked.Area.Height} px)");
         }
 
@@ -210,7 +218,9 @@ public sealed partial class CompanionManager
         {
             AgentActivityText = "deciding…";
             DrawStageController.Shared.ClearIfShowing("a question for the agent");
-            var lane = await openClickyAgentClient.ClassifyLaneAsync(transcript, cancellationToken);
+            var lane = AskLanePrompts.IsMultiActionCommand(transcript)
+                ? "agent"
+                : await openClickyAgentClient.ClassifyLaneAsync(transcript, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             AppLog.Write($"agent: gate says {lane}");
             if (lane == "agent")
@@ -271,6 +281,7 @@ public sealed partial class CompanionManager
             .. AskLanePrompts.AskTools(offersQuickActions, writingTarget is not null, DesktopAction.AnthropicToolDefinitions()),
             // Windows only: with no fast voice (a free account), "click the first link" is answered here.
             .. offersQuickActions ? [AskLaneClick.AnthropicToolDefinition()] : Array.Empty<System.Text.Json.Nodes.JsonObject>(),
+            Agent.OpenBotLocalScriptsClient.AnthropicToolDefinition(),
             .. teacherIsOn ? TeacherPlugin.AnthropicToolDefinitions() : [],
         ];
         var systemPrompt = AskLanePrompts.AskSystemPrompt(offersQuickActions, writingTarget is not null, TalkSkillsBlock(),
@@ -335,7 +346,7 @@ public sealed partial class CompanionManager
         }
 
         var toolOutcomes = new List<string>();
-        foreach (var call in toolCalls.Take(2))
+        foreach (var call in toolCalls.Take(PlanToolProtocol.MaximumActionCount))
         {
             if (cancellationToken.IsCancellationRequested) break;
             // The drawing is the answer's picture, not something to say: nothing is added to the spoken reply.
@@ -361,6 +372,19 @@ public sealed partial class CompanionManager
             if (call.Name == AskLaneClick.ToolName)
             {
                 toolOutcomes.Add(await ClickForAskLaneAsync(call.Arguments, screenCaptures, cancellationToken));
+                continue;
+            }
+            if (call.Name == Agent.OpenBotLocalScriptsClient.ToolName)
+            {
+                try
+                {
+                    toolOutcomes.Add(await new Agent.OpenBotLocalScriptsClient().SendAsync(
+                        call.Arguments.GetValueOrDefault("agents") ?? "", call.Arguments.GetValueOrDefault("task") ?? "", cancellationToken));
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or HttpRequestException or System.Text.Json.JsonException)
+                {
+                    toolOutcomes.Add($"OpenBot isn't connected. In OpenBot, enable Local scripts for the agent you want to use. ({error.Message})");
+                }
                 continue;
             }
             switch (DesktopAction.Parse(call.Name, call.Arguments))
@@ -823,6 +847,7 @@ public sealed partial class CompanionManager
             conversationHistory.RemoveRange(0, conversationHistory.Count - AskLanePrompts.MaximumRememberedExchanges);
         }
         // Every finished exchange (the ask lane, the fast voice, a drawing, an agent) may have questions to ask next.
+        UpdateIslandAnswer(userTranscript, assistantResponse);
         OfferNextQuestions(userTranscript, assistantResponse);
     }
 
