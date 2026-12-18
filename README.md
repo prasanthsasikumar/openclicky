@@ -161,27 +161,28 @@ dictation and settings is modelled on it. And to Farza, for open-sourcing Clicky
 ## Compared
 
 Facts as of 18 Dec 2026. The OpenClicky column is checked against this repository. The Freefall column
-is what [its README](https://github.com/walidboulanouar/freefall) says. The Skydive column comes from
-public descriptions of its launch on 14 Dec 2026 and has not been checked line by line against OpenAI's
-own pages. Corrections are welcome: open an issue.
+is what [its README](https://github.com/walidboulanouar/freefall) says. The Skydive column was checked on
+18 Dec 2026 against OpenAI's [announcement](https://openai.com/index/meet-skydive/) and its help centre
+article [Using Skydive on your Mac](https://help.openai.com/en/articles/20001745-using-skydive-on-your-mac);
+"Not stated" means those pages do not say. Corrections are welcome: open an issue.
 
 | | OpenClicky | OpenAI Skydive | Freefall |
 |---|---|---|---|
-| Open source | Yes, MIT | No | Yes, MIT |
-| Models | Your choice: Claude, OpenAI, Gemini, OpenRouter, Groq, Mistral, Grok, DeepSeek, OpenCode Zen, a Claude or ChatGPT plan, or a free account ([Models](#models)) | OpenAI only | Your choice: OpenAI, Anthropic, Gemini, OpenRouter, DeepSeek, a ChatGPT plan, or a model on your own computer |
-| Platforms | macOS 14.2 or later; Windows 10 (2004 or later) and 11, x64 and ARM64; Linux on Wayland and X11 | macOS, in the ChatGPT desktop app | macOS 14 or later; Windows and Linux in preview |
+| Open source | Yes, MIT | Not published | Yes, MIT |
+| Models | Your choice: Claude, OpenAI, Gemini, OpenRouter, Groq, Mistral, Grok, DeepSeek, OpenCode Zen, a Claude or ChatGPT plan, or a free account ([Models](#models)) | OpenAI's | Your choice: OpenAI, Anthropic, Gemini, OpenRouter, DeepSeek, a ChatGPT plan, or a model on your own computer |
+| Platforms | macOS 14.2 or later; Windows 10 (2004 or later) and 11, x64 and ARM64; Linux on Wayland and X11 | macOS 26 or later, in the ChatGPT desktop app; Windows not yet | macOS 14 or later; Windows and Linux in preview |
 | Signed downloads | Mac: signed and notarized. Windows: not code-signed yet | Ships inside the ChatGPT app | Not signed yet on Mac or Windows |
-| Intel Macs | Yes | No, Apple silicon only | No, Apple silicon only |
+| Intel Macs | Yes | Not stated | No, Apple silicon only |
 | Install | dmg that updates itself, Homebrew, Windows Setup.exe, Linux `install.sh` or `.whl` | Inside the ChatGPT desktop app | dmg, a one-line installer, Windows MSI, Linux AppImage |
-| Price | Free. Your own keys, or a free account while the grant lasts | ChatGPT Pro (from $100 a month) or Business Premium | Free. You pay your model usage |
+| Price | Free. Your own keys, or a free account while the grant lasts | Included with ChatGPT Pro and Business Premium; not with Plus. Pro outside the EEA, the UK and Switzerland | Free. You pay your model usage |
 | Without the network | Dictation is offline by default; spoken answers with Kokoro; simple requests stay on Macs with Apple Intelligence | Not stated | Speech-to-text and spoken replies on your computer; local models |
-| A model on your own computer | Windows since 0.11.0; on the Mac in the next release | No | Yes (Ollama, LM Studio, vLLM) |
+| A model on your own computer | Windows since 0.11.0; on the Mac in the next release | Not stated | Yes (Ollama, LM Studio, vLLM) |
 | Works in an app while your pointer stays put | No | Not stated | Yes, Background mode |
 | Other agents can drive it (MCP server) | No | Not stated | Yes |
 | Short commands with no model call | Simple requests, on Macs with Apple Intelligence only | Not stated | Yes |
 | Published speed benchmarks | No | Not stated | Yes |
 | Dictation into any app, with a style per app | Yes | Not stated | No dictation mode in its README |
-| Draws to explain | Yes, diagrams and 3D models | Not stated | Circles, arrows and highlights in Guide mode |
+| Draws to explain | Yes, diagrams and 3D models | Text, drawings and annotations over the screen | Circles, arrows and highlights in Guide mode |
 
 ## Models
 
