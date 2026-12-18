@@ -237,6 +237,12 @@ public sealed partial class CompanionManager : ObservableObject, ICompanionSetti
     private void WireIslandButtons()
     {
         Island.ComposerSubmitted += SubmitTypedRequest;
+        Island.AgentTaskRequested += () =>
+        {
+            SetAgentModeEnabled(true);
+            Island.OpenTextComposer();
+        };
+        Island.NextStepRequested += AskNextQuestion;
         ObserveIslandContext();
         Island.SettingsRequested += destination => ShowSettings(destination switch
         {

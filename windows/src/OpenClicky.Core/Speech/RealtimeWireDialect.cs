@@ -100,7 +100,8 @@ public sealed class OpenAIWireDialect : IRealtimeWireDialect
 }
 
 /// <summary>
-/// Gemini Live (BidiGenerateContent). Checked against gemini-3.8-live on 2026-10-28 (on the Mac):
+/// Gemini Live (BidiGenerateContent). Checked against gemini-3.8-live on 2026-10-28; the default now uses
+/// Gemini 4 Live, whose default fast mode preserves this turn lifecycle and function-call behavior:
 /// every server message arrives as a binary frame of JSON; `setupComplete` answers the setup;
 /// `voiceActivity` reports ACTIVITY_START / ACTIVITY_END in both turn modes; a tool call is followed
 /// by `generationComplete` + `turnComplete`, and the `toolResponse` alone makes the model go on
@@ -108,7 +109,8 @@ public sealed class OpenAIWireDialect : IRealtimeWireDialect
 /// </summary>
 public sealed class GeminiLiveDialect(int sampleRate, string? resumptionHandle, string model = GeminiLiveDialect.DefaultModel) : IRealtimeWireDialect
 {
-    public const string DefaultModel = "gemini-3.8-live";
+    public const string DefaultModel = "gemini-4-live";
+    public const int InputSampleRate = 16_000;
     public static readonly Uri SocketUrl = new("wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent");
 
     public string ProviderName => "Gemini";
@@ -288,17 +290,14 @@ public sealed class GeminiLiveDialect(int sampleRate, string? resumptionHandle, 
             ["sessionResumption"] = ResumptionHandle is { } handle ? new JsonObject { ["handle"] = handle } : new JsonObject(),
         };
         if (declarations.Count > 0) setup["tools"] = new JsonArray(new JsonObject { ["functionDeclarations"] = declarations });
-        // The Gemini voice picked in Settings speaks here too, so answers and the fast voice sound the same.
-        if (Configuration.OpenClickyConfiguration.Settings.GeminiVoice is { Length: > 0 })
+        // Always choose the same voice as spoken answers, including Kore when the setting is automatic.
+        ((JsonObject)setup["generationConfig"]!)["speechConfig"] = new JsonObject
         {
-            ((JsonObject)setup["generationConfig"]!)["speechConfig"] = new JsonObject
+            ["voiceConfig"] = new JsonObject
             {
-                ["voiceConfig"] = new JsonObject
-                {
-                    ["prebuiltVoiceConfig"] = new JsonObject { ["voiceName"] = CloudVoiceRequests.GeminiVoiceFor(Configuration.OpenClickyConfiguration.Settings) },
-                },
-            };
-        }
+                ["prebuiltVoiceConfig"] = new JsonObject { ["voiceName"] = CloudVoiceRequests.GeminiVoiceFor(Configuration.OpenClickyConfiguration.Settings) },
+            },
+        };
         return [new JsonObject { ["setup"] = setup }];
     }
 

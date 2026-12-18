@@ -281,6 +281,8 @@ public sealed class SettingsCatalog
                 ["3d", "generator", "pieces", "model", "mesh", "hunyuan", "llama-mesh", "ollama", "lm studio", "gpu", "graphics card", "realistic"]),
             Item("clicky.drawingInstructions", L.T("Your drawing instructions"), L.T("Added to every drawing's instructions: a style, a level, what to show more of."),
                 ["drawing", "prompt", "instructions", "style", "custom", "realistic", "kids", "colours", "language", "3d", "2d"]),
+            Item("clicky.responseInstructions", "How I should respond", "Your preferences for explanations, teaching style, examples, tone and level of detail. Used in voice answers and drawings.",
+                ["personalize", "personalise", "train", "custom instructions", "style", "teaching", "examples", "detail", "tone", "preferences"]),
             Item("clicky.drawingScriptFont", L.T("Urdu in drawings"), L.T("The font Urdu words are drawn in. Noto Nastaliq Urdu comes with OpenClicky; a Nastaliq font you installed (IndoPak Nastaleeq, Jameel Noori Nastaleeq) can be used by its name."),
                 ["urdu", "font", "nastaliq", "nastaleeq", "arabic", "script", "indopak", "jameel", "noori", "drawing", "language"]),
             Item("clicky.markerShortcut", L.T("Mark the screen with"), L.T("Keys that let you circle part of the screen to ask about it, while drawn answers are on. Word uses Ctrl+Alt+M for comments."),

@@ -26,7 +26,7 @@ using OpenClicky.Core.Platform;
 
 namespace OpenClicky.Windows.Overlay;
 
-public sealed class ScreenMarkerWindow : IScreenMarkerSurface, IDisposable
+public sealed class ScreenMarkerWindow : IScreenMarkerSurface, IScreenMarkerTraceSurface, IDisposable
 {
     private const double MarkerWidth = 16;
     /// <summary>A mark thinner than this (an underline) is widened to it, so its close-up shows the lines round it.</summary>
@@ -44,6 +44,7 @@ public sealed class ScreenMarkerWindow : IScreenMarkerSurface, IDisposable
     private readonly Func<MarkerShortcut?> wantedShortcut;
     private bool hotkeyApplied, hotkeyRegistered;
     private MarkerShortcut? appliedShortcut;
+    public IReadOnlyList<PixelPoint> LastStroke { get; private set; } = [];
 
     /// <param name="wantedShortcut">The shortcut to hold now, or null for none (MarkerShortcuts.Wanted); asked again by
     /// <see cref="RefreshHotkey"/>. Without it there is none.</param>
@@ -59,6 +60,7 @@ public sealed class ScreenMarkerWindow : IScreenMarkerSurface, IDisposable
     public void BeginMarking(Action<PixelRect?> whenDone)
     {
         Close(reportGiveUp: true);
+        LastStroke = [];
         done = whenDone;
         var screen = screens.CursorScreen();
         if (screen is null)
@@ -155,6 +157,11 @@ public sealed class ScreenMarkerWindow : IScreenMarkerSurface, IDisposable
         Widen(ref top, ref bottom);
         var topLeft = canvas.PointToScreen(new Point(left, top));
         var bottomRight = canvas.PointToScreen(new Point(right, bottom));
+        LastStroke = [.. stroke.Points.Select(point =>
+        {
+            var global = canvas.PointToScreen(point);
+            return new PixelPoint((int)Math.Round(global.X), (int)Math.Round(global.Y));
+        })];
         return new PixelRect((int)topLeft.X, (int)topLeft.Y, (int)(bottomRight.X - topLeft.X), (int)(bottomRight.Y - topLeft.Y));
     }
 

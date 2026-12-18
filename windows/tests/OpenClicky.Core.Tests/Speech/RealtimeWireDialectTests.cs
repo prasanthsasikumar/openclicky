@@ -17,7 +17,7 @@ public class RealtimeWireDialectTests
 
     private static GeminiLiveDialect Gemini(JsonNode? turnDetection = null)
     {
-        var dialect = new GeminiLiveDialect(24_000, resumptionHandle: null);
+        var dialect = new GeminiLiveDialect(GeminiLiveDialect.InputSampleRate, resumptionHandle: null);
         dialect.Outgoing(new JsonObject
         {
             ["type"] = "session.update",
@@ -100,14 +100,14 @@ public class RealtimeWireDialectTests
     [Fact]
     public void SetupCarriesInstructionsToolsAndManualTurns()
     {
-        var dialect = new GeminiLiveDialect(24_000, resumptionHandle: "h1");
+        var dialect = new GeminiLiveDialect(GeminiLiveDialect.InputSampleRate, resumptionHandle: "h1");
         var messages = dialect.Outgoing(Json("""
             {"type":"session.update","session":{"instructions":"be brief",
               "tools":[{"type":"function","name":"stop_listening","parameters":{"type":"object","properties":{}}}],
               "audio":{"input":{"turn_detection":null}}}}
             """));
         var setup = Assert.IsType<JsonObject>(messages[0]["setup"]);
-        Assert.Equal("models/gemini-3.8-live", setup["model"]!.GetValue<string>());
+        Assert.Equal("models/gemini-4-live", setup["model"]!.GetValue<string>());
         Assert.True(setup["realtimeInputConfig"]!["automaticActivityDetection"]!["disabled"]!.GetValue<bool>());
         Assert.Equal("h1", setup["sessionResumption"]!["handle"]!.GetValue<string>());
         var declarations = Assert.IsType<JsonArray>(setup["tools"]![0]!["functionDeclarations"]);
@@ -139,7 +139,7 @@ public class RealtimeWireDialectTests
         // Audio streams straight through, with no activity markers.
         var sent = dialect.Outgoing(Audio(960));
         Assert.Single(sent);
-        Assert.Equal("audio/pcm;rate=24000", sent[0]["realtimeInput"]!["audio"]!["mimeType"]!.GetValue<string>());
+        Assert.Equal("audio/pcm;rate=16000", sent[0]["realtimeInput"]!["audio"]!["mimeType"]!.GetValue<string>());
         Assert.Equal(["input_audio_buffer.speech_started"], Types(dialect.Incoming(Json("""{"voiceActivity":{"type":"ACTIVITY_START"}}"""))));
         // While the person talks, the screen streams in with the audio.
         var screen = dialect.Outgoing(Json("""
@@ -270,7 +270,7 @@ public class RealtimeWireDialectTests
     public void EachVendorHasItsOwnConnectionAge()
     {
         var start = DateTimeOffset.UnixEpoch;
-        var gemini = new GeminiLiveDialect(24_000, null);
+        var gemini = new GeminiLiveDialect(GeminiLiveDialect.InputSampleRate, null);
         Assert.True(RealtimeVoiceClient.IsTooOld(start, start + TimeSpan.FromMinutes(9), gemini.MaximumConnectionAge));
         Assert.False(RealtimeVoiceClient.IsTooOld(start, start + TimeSpan.FromMinutes(9), new OpenAIWireDialect().MaximumConnectionAge));
     }

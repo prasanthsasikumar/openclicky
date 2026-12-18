@@ -25,11 +25,11 @@ public static class TeacherListening
     /// <summary>Below this, laptop speakers are lost in any noise.</summary>
     public const float QuietVolume = 0.4f;
 
-    public static bool AnswersShouldBeWritten(bool questionWasTyped, Output output)
+    public static bool AnswersShouldBeWritten(bool questionWasTyped, Output output, bool writeWhenVolumeIsLow = true)
     {
         // Typing instead of speaking is the clearest sign they cannot talk, or listen, right now.
         if (questionWasTyped || output.IsMuted) return true;
-        return output.Volume is { } volume && volume < QuietVolume;
+        return writeWhenVolumeIsLow && output.Volume is { } volume && volume < QuietVolume;
     }
 }
 

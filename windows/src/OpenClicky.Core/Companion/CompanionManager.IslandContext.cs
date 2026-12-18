@@ -15,6 +15,15 @@ public sealed partial class CompanionManager
     private bool isTakeLiveForIsland;
     private DateTimeOffset? islandTakeLandedAt;
     private string islandLandedTranscript = "";
+    private string islandAnswerQuestion = "";
+    private string islandAnswerText = "";
+
+    private void UpdateIslandAnswer(string question, string answer)
+    {
+        islandAnswerQuestion = question.Trim();
+        islandAnswerText = answer.Trim();
+        UpdateIslandContext();
+    }
 
     /// <summary>Follows the take, the orb, the agent and its card into <see cref="IslandCompanionModel.IslandContext"/>.</summary>
     private void ObserveIslandContext()
@@ -38,13 +47,15 @@ public sealed partial class CompanionManager
         AgentCard.PropertyChanged += (_, eventArgs) =>
         {
             if (eventArgs.PropertyName is nameof(AgentResultCardModel.IsVisible) or nameof(AgentResultCardModel.Title)
-                or nameof(AgentResultCardModel.Status) or nameof(AgentResultCardModel.ThreadId))
+                or nameof(AgentResultCardModel.Status) or nameof(AgentResultCardModel.ThreadId)
+                or nameof(AgentResultCardModel.Summary) or nameof(AgentResultCardModel.LiveResultText))
             {
                 services.MainThread.Post(() =>
                 {
                     Island.AgentCardTitle = AgentCard.Title;
                     Island.AgentCardStatus = AgentCard.Status;
                     Island.AgentCardThreadId = AgentCard.ThreadId;
+                    Island.AgentCardSummary = AgentCard.LiveSummary;
                     UpdateIslandContext();
                 });
             }
@@ -63,6 +74,9 @@ public sealed partial class CompanionManager
             LandedTranscript = islandLandedTranscript,
             AgentActivityText = AgentActivityText,
             IsResultCardUp = AgentCard.IsVisible,
+            RecentQuestion = islandAnswerQuestion,
+            RecentAnswer = islandAnswerText,
+            AgentCardSummary = AgentCard.LiveSummary,
             Now = DateTimeOffset.Now,
         };
     }

@@ -104,16 +104,32 @@ public static class ScrollFollow
     internal static ulong?[] RowHashes(ReadOnlySpan<byte> pixels, int width, int height, int stride)
     {
         var hashes = new ulong?[height];
+        // Pool each row into short horizontal bands before hashing. A raw pixel hash misses the
+        // same page row when ClearType/animation changes a few edge pixels between captures.
+        const int bands = 32;
         for (var y = 0; y < height; y++)
         {
             var row = pixels.Slice(y * stride, width * 4);
-            var plain = true;
             var hash = Offset;
-            var first = Colour(row, 0);
-            for (var x = 0; x < width; x++)
+            uint? first = null;
+            var plain = true;
+            for (var band = 0; band < bands; band++)
             {
-                var colour = Colour(row, x);
-                if (colour != first) plain = false;
+                var start = band * width / bands;
+                var end = Math.Max(start + 1, (band + 1) * width / bands);
+                uint red = 0, green = 0, blue = 0;
+                var count = 0;
+                for (var x = start; x < end; x++)
+                {
+                    var offset = x * 4;
+                    blue += row[offset];
+                    green += row[offset + 1];
+                    red += row[offset + 2];
+                    count++;
+                }
+                var colour = QuantizedAverage(red / (uint)count, green / (uint)count, blue / (uint)count);
+                if (first is { } original && colour != original) plain = false;
+                else first ??= colour;
                 hash = (hash ^ colour) * Prime;
             }
             hashes[y] = plain ? null : hash;
@@ -134,10 +150,10 @@ public static class ScrollFollow
             var row = pixels.Slice(y * stride, width * 4);
             for (var x = 0; x < width; x++)
             {
-                var colour = Colour(row, x);
+                var colour = QuantizedColour(row, x);
                 if (y == 0) first[x] = colour;
                 else if (colour != first[x]) plain[x] = false;
-                hashes[x] = (hashes[x] ^ colour) * Prime;
+                if ((y & 1) == 0) hashes[x] = (hashes[x] ^ colour) * Prime;
             }
         }
         var result = new ulong?[width];
@@ -145,8 +161,15 @@ public static class ScrollFollow
         return result;
     }
 
-    /// <summary>A pixel's colour without its alpha (a screen grab's alpha says nothing).</summary>
-    private static uint Colour(ReadOnlySpan<byte> row, int x) => (uint)(row[x * 4] | row[x * 4 + 1] << 8 | row[x * 4 + 2] << 16);
+    /// <summary>A sampled colour without alpha, rounded to 4 bits per channel to absorb render noise.</summary>
+    private static uint QuantizedColour(ReadOnlySpan<byte> row, int x)
+    {
+        var colour = (uint)(row[x * 4] | row[x * 4 + 1] << 8 | row[x * 4 + 2] << 16);
+        return ((colour & 0x0000C0) >> 6) | ((colour & 0x00C000) >> 10) | ((colour & 0xC00000) >> 14);
+    }
+
+    private static uint QuantizedAverage(uint red, uint green, uint blue) =>
+        ((red & 0xC0) >> 6) | ((green & 0xC0) >> 4) | ((blue & 0xC0) >> 2);
 
     // FNV-1a, 64-bit.
     private const ulong Offset = 14695981039346656037UL;

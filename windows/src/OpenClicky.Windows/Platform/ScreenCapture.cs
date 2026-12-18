@@ -80,6 +80,40 @@ public sealed class ScreenCapture(IScreens screens) : IScreenCapture
         }
     }
 
+    /// <summary>The marked close-up, with the exact path the person drew shown over the content.</summary>
+    public byte[]? CropJpegWithPath(byte[] imageData, PixelRect area, IReadOnlyList<PixelPoint> path, int jpegQuality = 85)
+    {
+        try
+        {
+            using var stream = new MemoryStream(imageData);
+            using var image = new Bitmap(stream);
+            var cropArea = Rectangle.Intersect(new Rectangle(area.Left, area.Top, area.Width, area.Height), new Rectangle(0, 0, image.Width, image.Height));
+            if (cropArea.Width <= 0 || cropArea.Height <= 0) return null;
+            using var cropped = image.Clone(cropArea, PixelFormat.Format24bppRgb);
+            if (path.Count > 1)
+            {
+                using var graphics = Graphics.FromImage(cropped);
+                graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                var points = path.Select(point => new PointF(point.X - cropArea.Left, point.Y - cropArea.Top))
+                    .Where(point => point.X >= -24 && point.Y >= -24 && point.X <= cropArea.Width + 24 && point.Y <= cropArea.Height + 24)
+                    .ToArray();
+                if (points.Length > 1)
+                {
+                    var width = Math.Clamp(Math.Min(image.Width, image.Height) / 180.0, 3, 9);
+                    using var halo = new Pen(Color.FromArgb(205, 28, 30, 38), (float)width + 3) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round };
+                    using var marker = new Pen(Color.FromArgb(240, 255, 216, 59), (float)width) { LineJoin = LineJoin.Round, StartCap = LineCap.Round, EndCap = LineCap.Round };
+                    graphics.DrawLines(halo, points);
+                    graphics.DrawLines(marker, points);
+                }
+            }
+            return Encode(cropped, new ScreenCaptureOptions { Format = ScreenImageFormat.Jpeg, JpegQuality = jpegQuality });
+        }
+        catch (Exception error) when (error is ArgumentException or OutOfMemoryException or ExternalException)
+        {
+            return null;
+        }
+    }
+
     private static CompanionScreenCapture? Capture(ScreenInfo screen, ScreenCaptureOptions options, string label)
     {
         using var native = CaptureRegion(screen.Bounds);

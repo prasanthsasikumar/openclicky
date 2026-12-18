@@ -65,8 +65,14 @@ public interface IScreenMarkerSurface
     void HideMark();
 }
 
+/// <summary>The drawn trace of a marked area, in global physical screen pixels.</summary>
+public interface IScreenMarkerTraceSurface
+{
+    IReadOnlyList<PixelPoint> LastStroke { get; }
+}
+
 /// <summary>A marked part of the screen, in global physical pixels.</summary>
-public sealed record MarkedArea(PixelRect Bounds, DateTimeOffset MarkedAt)
+public sealed record MarkedArea(PixelRect Bounds, DateTimeOffset MarkedAt, IReadOnlyList<PixelPoint>? StrokePoints = null)
 {
     /// <summary>How long a mark waits for its question.</summary>
     public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(3);
@@ -114,7 +120,7 @@ public sealed record MarkedArea(PixelRect Bounds, DateTimeOffset MarkedAt)
         $"Before asking, the user marked a part of the screen with a marker: x {area.Left} to {area.Left + area.Width}, y {area.Top} to {area.Top + area.Height} in the screenshot labelled {screenLabel} (a close-up of it is attached). Their question is about what is inside that marked area (a few lines of code, part of a picture, a chart…): answer about exactly that, and when you point or draw, point at it there.";
 
     /// <summary>The close-up image's label.</summary>
-    public const string CloseUpLabel = "Close-up: the part of the screen the user marked, cut from the screenshot with a little space round it. For looking only: never use this image's coordinates in a [POINT:x,y] tag or a drawing.";
+    public const string CloseUpLabel = "Close-up: the part of the screen the user marked, cut from the screenshot with a little space round it. The yellow path is the user's actual marker stroke. Use it to identify the marked content; for drawing coordinates use only the full screenshot, never this close-up.";
 }
 
 /// <summary>The mark in progress or waiting for its question (one at a time).</summary>
@@ -136,18 +142,23 @@ public sealed class ScreenMarker
     {
         if (Surface is not { } surface) return;
         Current = null;
-        surface.BeginMarking(bounds => Accept(bounds, (now ?? (() => DateTimeOffset.Now))()));
+        surface.BeginMarking(bounds => Accept(bounds, (now ?? (() => DateTimeOffset.Now))(),
+            surface is IScreenMarkerTraceSurface trace ? trace.LastStroke : []));
     }
 
     /// <summary>A finished mark from the surface; a dot or nothing is no mark.</summary>
     public void Accept(PixelRect? bounds, DateTimeOffset at)
+        => Accept(bounds, at, []);
+
+    /// <summary>A finished mark and the actual path the person traced, not just its bounding rectangle.</summary>
+    public void Accept(PixelRect? bounds, DateTimeOffset at, IReadOnlyList<PixelPoint> strokePoints)
     {
         if (bounds is not { Width: >= 12, Height: >= 12 } area)
         {
             Clear();
             return;
         }
-        Current = new MarkedArea(area, at);
+        Current = new MarkedArea(area, at, [.. strokePoints]);
         Marked?.Invoke(Current);
     }
 

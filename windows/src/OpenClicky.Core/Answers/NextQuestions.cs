@@ -63,6 +63,23 @@ public static partial class NextQuestions
     public static string UserPrompt(string question, string answer) =>
         $"The question: {question.Trim()}\n\nThe answer they heard: {answer.Trim()}";
 
+    /// <summary>Useful follow-ups when the optional model request is unavailable (including the free route).</summary>
+    public static IReadOnlyList<string> Fallback(string question)
+    {
+        var topic = question.Trim().TrimEnd('?', '.', '!');
+        foreach (var prefix in new[] { "can you explain ", "could you explain ", "tell me about ", "what is ", "what are ", "how does ", "how do ", "why does ", "why do ", "show me " })
+        {
+            if (topic.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            {
+                topic = topic[prefix.Length..].Trim();
+                break;
+            }
+        }
+        if (topic.Length > 44) topic = topic[..41].TrimEnd() + "…";
+        if (topic.Length == 0) topic = "this";
+        return [$"How does {topic} work?", $"Why is {topic} important?", $"Can you show an example of {topic}?"];
+    }
+
     /// <summary>The questions in the model's reply: one per line, bullets, numbers and quotes taken off, long lines and
     /// repeats left out, at most <see cref="Most"/>; none for NONE.</summary>
     public static IReadOnlyList<string> Parse(string reply)

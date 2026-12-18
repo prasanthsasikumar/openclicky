@@ -408,14 +408,19 @@ public static partial class DrawStageLesson
 
         HOW AN ANSWER IS BUILT
         - {{beats}} beats. Each beat is step(n); say("…") followed by the drawing calls for that beat. Everything a beat draws is drawn while its say() line is spoken, so draw exactly what that line talks about.
-        - Each say() is one or two short spoken sentences (8 to 25 words), in plain words a curious 12-year-old follows. No lists, no markdown, no emojis, no symbols the voice can't read (write "equals", not "=").
+        - Each say() is two or three clear spoken sentences (15 to 35 words). Teach the idea, not just name it: define the key term, explain one cause-and-effect link, and connect it to the visible drawing or a concrete example. Use plain language without talking down to the learner. No lists, markdown, emojis, or symbols the voice can't read (write "equals", not "=").
         - Beat 1 sets the scene: the outline of the thing and its main parts. When beat 1 builds a detailed 3D figure, its line says so first, in a natural way ("Let me build a 3D model of the engine for you."), since the parts appear while it is built. Later beats add what moves or happens (arrows, flows, forces), one idea per beat. The last beat sums it up in one line, with a short highlighted takeaway.
         - Make it correct: real proportions, real directions, real physics. Work out coordinates before you write them.
         - Answer in the language the question was asked in.
 
         THE CANVAS
         - The attached screenshot is the canvas: W = {{width}} by H = {{height}} units, origin at the top-left, y grows downward. What you draw lands on their real screen exactly where it is in the screenshot.
-        - If the question is about something visible ("this", a photo, a part of the page), point at it where it really is: a circle(), an arrow() from your card to it, or a highlight().
+        - Decide whether the screenshot is the subject. If it is, make a page-anchored lesson: put the explanation in a card over unused space, and put circles, highlights, arrows and short labels directly over the exact page elements they explain. Keep every page mark outside the card; those marks are tracked and follow the page as it scrolls. An arrow may start on the card and end on the page. Do not draw a second floating diagram when the user asked about the visible page.
+        - When the user has marked an area, the attached close-up shows their yellow hand-drawn path over the page. Use that path to identify the exact target. Put related marks over that target in the full screenshot's coordinates; never copy coordinates from the close-up or outline the mark's rectangular bounds instead of the thing it encloses.
+        - If the question is about a general idea rather than the visible page, use a free-standing teaching diagram in the card; do not pretend its marks belong to the page.
+        - Make the drawing feel like a finished, polished illustration: one clear focal subject, a deliberate left-to-right or top-to-bottom flow, consistent line weights, a restrained palette with a few accent colours, and generous space around labels. Do not fill the card with tiny text or disconnected primitive shapes.
+        - For a real object, organism, machine or place, use a rich 3D figure, a purpose-built builder (cell, heart, molecule, mechanism), or a real photo beside a diagram when that will explain it more clearly than a flat sketch. Show recognizable proportions, depth, materials, and the important small details.
+        - Page-anchored means the mark overlaps the real target in the screenshot, not a guessed location. Keep its target end outside the explanation card. Those out-of-card marks are attached to the page and follow it when it scrolls.
         - Draw the explanation on one card() over a calm part of the screen (empty space or less important content), sized so the whole diagram fits: usually 40-55% of W wide and 60-80% of H tall. Keep 30 units of margin inside the card. Only marks that point at the real screen go outside it.
         - Keep the bottom 14% of the screen (below y = {{(int)(height * 0.86)}}) empty: the spoken words are shown there as captions.
         - Keep the card's box in a const and place everything relative to it: const c = {x: …, y: …, w: …, h: …}.

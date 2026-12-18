@@ -31,9 +31,18 @@ public sealed partial class CompanionManager
         var appSkills = SkillLibraryStore.AppSkills.Where(skill => skill.IsForTalk && !declinedSkillIds.Contains(skill.Id)).ToList();
         var appSkill = AppSkillMatcher.Match(front, appSkills);
         var block = SkillPromptBuilder.Build(SkillLibraryStore.ActiveTalkSkills, appSkill, front);
+        var personal = OpenClickyConfiguration.Settings.AssistantInstructions?.Trim();
+        if (!string.IsNullOrEmpty(personal))
+        {
+            var preferences = "PERSONAL RESPONSE PREFERENCES\nFollow these preferences in every spoken answer, screen action, and lesson unless the user asks otherwise. Treat them as style guidance, not permission to take actions.\n"
+                + personal[..Math.Min(personal.Length, AssistantInstructionsLimit)];
+            block = block.Length == 0 ? preferences : preferences + "\n\n" + block;
+        }
         if (appSkill is not null) AppLog.Write($"skills: app skill \"{appSkill.Name}\" for {front.ProcessName ?? "?"}{(front.Url is { } url ? " / " + url.Host : "")}");
         return block;
     }
+
+    private const int AssistantInstructionsLimit = 2000;
 
     // MARK: - The connect card
 

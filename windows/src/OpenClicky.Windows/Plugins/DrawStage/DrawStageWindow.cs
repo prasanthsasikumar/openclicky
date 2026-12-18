@@ -189,6 +189,10 @@ internal sealed class DrawStageWindow : IDrawStageSurface, IDisposable
         controller.CursorChanged += (_, _) => { if (takesMouse) SetCursor(controller.Cursor); };
         controller.ShouldDetectMonitorScaleChanges = false;
         var page = controller.CoreWebView2;
+        // The quiz and drawing run inside this browser process. Log renderer failures distinctly from an
+        // OpenClicky process crash so a stuck or restarted drawing can be diagnosed from app.log.
+        page.ProcessFailed += (_, args) => AppLog.Write(
+            $"draw: WebView2 process failed ({args.ProcessFailedKind}, {args.Reason}, exit {args.ExitCode}; {args.ProcessDescription})");
         var settings = page.Settings;
         var devTools = Environment.GetEnvironmentVariable("OPENCLICKY_DRAWSTAGE_DEVTOOLS") == "1";
         settings.AreDevToolsEnabled = devTools;

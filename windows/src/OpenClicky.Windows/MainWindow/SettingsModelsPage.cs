@@ -47,6 +47,8 @@ internal sealed partial class SettingsRowFactory
                 return Ui.Card(DrawingQuizRow(item, query));
             case "clicky.drawingInstructions":
                 return Ui.Card(DrawingInstructionsRow(item, query));
+            case "clicky.responseInstructions":
+                return Ui.Card(ResponseInstructionsRow(item, query));
             case "clicky.markerShortcut":
                 return Ui.Card(MarkerShortcutRow(item, query));
             case "clicky.drawingScriptFont":
@@ -395,6 +397,31 @@ internal sealed partial class SettingsRowFactory
             var typed = box.Text.Trim();
             if (typed == (OpenClickyConfiguration.Settings.DrawingInstructions ?? "")) return;
             OpenClickyConfiguration.Update(saved => saved.DrawingInstructions = typed.Length == 0 ? null : typed);
+            ShellSettingsRevision.NoteChanged();
+        };
+        var stack = new StackPanel();
+        stack.Children.Add(Ui.Row(item.Title, item.Detail, query, null));
+        stack.Children.Add(box);
+        return stack;
+    }
+
+    /// <summary>The person's reusable answer and lesson preferences, saved when the box loses focus.</summary>
+    private static UIElement ResponseInstructionsRow(SettingsItem item, string query)
+    {
+        var box = new WpfUi.TextBox
+        {
+            Text = OpenClickyConfiguration.Settings.AssistantInstructions ?? "",
+            PlaceholderText = "e.g. Explain the why, use real examples, assume I know the basics, and be direct.",
+            AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 88, MaxHeight = 180,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxLength = 2000,
+            Margin = new Thickness(0, 10, 0, 0),
+        };
+        Ui.AutomationProperties(box, "How OpenClicky should respond");
+        box.LostFocus += (_, _) =>
+        {
+            var typed = box.Text.Trim();
+            if (typed == (OpenClickyConfiguration.Settings.AssistantInstructions ?? "")) return;
+            OpenClickyConfiguration.Update(saved => saved.AssistantInstructions = typed.Length == 0 ? null : typed);
             ShellSettingsRevision.NoteChanged();
         };
         var stack = new StackPanel();

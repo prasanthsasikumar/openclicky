@@ -37,6 +37,8 @@ public sealed partial class IslandModel : ObservableObject
     [ObservableProperty] private bool hasCompactDetailLine;
     /// <summary>The goodbye on quit: its caption shows even over a busy strip, and nothing opens after it.</summary>
     [ObservableProperty] private bool isSayingGoodbye;
+    /// <summary>Suggested follow-ups mirrored from the next-questions card, shown inside the full Island.</summary>
+    [ObservableProperty] private IReadOnlyList<string> nextSteps = [];
 
     /// <summary>Called whenever the expansion or the island's size changes so the window can resize itself.</summary>
     public event Action? LayoutChanged;
@@ -533,6 +535,8 @@ public sealed partial class IslandCompanionModel : ObservableObject
     /// <summary>The caption typed into every island's compact strip; null = none.</summary>
     [ObservableProperty] private string? captionText;
     [ObservableProperty] private bool isSayingGoodbye;
+    /// <summary>Suggested follow-ups mirrored from the next-questions card, shown inside the full Island.</summary>
+    [ObservableProperty] private IReadOnlyList<string> nextSteps = [];
 
     // MARK: - The slot's moment (mirrored from the orchestrator)
 
@@ -542,6 +546,7 @@ public sealed partial class IslandCompanionModel : ObservableObject
     [ObservableProperty] private string agentCardTitle = "";
     [ObservableProperty] private string agentCardStatus = "";
     [ObservableProperty] private string agentCardThreadId = "";
+    [ObservableProperty] private string agentCardSummary = "";
     /// <summary>The thread a follow-up typed in the composer goes to; null: a new request.</summary>
     public string? ComposerThreadId { get; private set; }
 
@@ -609,6 +614,9 @@ public sealed partial class IslandCompanionModel : ObservableObject
 
     /// <summary>The (i): type out what OpenClicky does (the panel has closed).</summary>
     public event Action? ExplainRequested;
+    /// <summary>The Island's new-task shortcut: enable agent mode and open a fresh composer.</summary>
+    public event Action? AgentTaskRequested;
+    public event Action<string>? NextStepRequested;
     public event Action<IslandSettingsDestination>? SettingsRequested;
     public event Action? QuitRequested;
     /// <summary>The busy strip was clicked while Clicky speaks.</summary>
@@ -640,6 +648,9 @@ public sealed partial class IslandCompanionModel : ObservableObject
     }
 
     [RelayCommand] private void Explain() => ExplainRequested?.Invoke();
+    public void RequestAgentTask() => AgentTaskRequested?.Invoke();
+    public void SetNextSteps(IReadOnlyList<string> suggestions) => NextSteps = [.. suggestions.Take(3)];
+    public void RequestNextStep(string question) => NextStepRequested?.Invoke(question);
     [RelayCommand] private void OpenSettings(IslandSettingsDestination destination) => SettingsRequested?.Invoke(destination);
     [RelayCommand] private void Quit() => QuitRequested?.Invoke();
     /// <summary>The island's eye button: hides the pointer, or brings it back.</summary>

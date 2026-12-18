@@ -653,6 +653,7 @@
 
   function showQuestion(quiz) {
     const q = quiz.questions[quiz.i], n = quiz.questions.length;
+    send({ type: 'quizState', active: true, choices: q.choices });
     quiz.panel.textContent = '';
     const add = (tag, className, text) => { const node = document.createElement(tag); node.className = className; if (text != null) node.textContent = text; return node; };
     quiz.panel.appendChild(add('div', 'count', n > 1 ? 'Question ' + (quiz.i + 1) + ' of ' + n : 'Question'));
@@ -676,6 +677,7 @@
   function answer(quiz, j) {
     if (quiz.gone || quiz.answered) return;
     quiz.answered = true;
+    send({ type: 'quizState', active: false });
     const q = quiz.questions[quiz.i], right = j === q.answer;
     if (right) quiz.score++;
     quiz.panel.querySelectorAll('.choices button').forEach((button, b) => {
@@ -703,6 +705,7 @@
       if (quiz.i < quiz.questions.length) { showQuestion(quiz); speakQuestion(quiz); return; }
       const n = quiz.questions.length, all = quiz.score === n;
       const score = 'You got ' + quiz.score + ' out of ' + n + (all ? '. Brilliant!' : quiz.score >= n / 2 ? '. Well done!' : '. Good try!');
+      send({ type: 'quizState', active: false });
       quiz.panel.textContent = '';
       const done = document.createElement('div');
       done.className = 'question done';
@@ -714,6 +717,7 @@
   }
 
   function clearQuizzes() {
+    send({ type: 'quizState', active: false });
     for (const quiz of quizzes) { quiz.gone = true; quiz.timers.forEach(clearTimeout); quiz.panel.remove(); }
     quizzes.length = 0;
   }
@@ -915,7 +919,7 @@
   // (scrolled) and they glide along with it. One that goes out of the part that scrolled has scrolled out of sight: it
   // fades and is forgotten. An arrow from a card to the screen keeps its tail on the card; only its points outside move.
   const FOLLOWS = new Set(['line', 'arrow', 'poly', 'rect', 'ellipse', 'dot', 'text', 'highlight']);
-  const GLIDE = 0.22, FORGET = 0.3, PROBE_PAD = 6;
+  const GLIDE = 0.16, FORGET = 0.3, PROBE_PAD = 6;
   let screenMarks = new Map(), screenMarkCount = 0, lastScreenMarks = '[]', glideFrame = 0;
 
   const boxOf = pts => {
@@ -1316,6 +1320,11 @@
   function handle(message) {
     if (!message || typeof message !== 'object') return;
     switch (message.type) {
+      case 'quizAnswer': {
+        const quiz = [...quizzes].reverse().find(item => !item.gone && !item.answered && item.i < item.questions.length);
+        if (quiz && Number.isInteger(message.choice)) answer(quiz, message.choice);
+        break;
+      }
       case 'beginStream': begin(message); break;
       case 'continueStream': continueStream(message); break;
       case 'remembered': remembered = true; quizButton.hidden = !message.quiz; showTools(); break;

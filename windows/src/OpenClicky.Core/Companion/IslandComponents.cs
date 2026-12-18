@@ -31,6 +31,10 @@ public sealed record IslandContext
     public string LandedTranscript { get; init; } = "";
     public string? AgentActivityText { get; init; }
     public bool IsResultCardUp { get; init; }
+    public string RecentQuestion { get; init; } = "";
+    public string RecentAnswer { get; init; } = "";
+    public bool HasRecentAnswer => RecentAnswer.Length > 0;
+    public string AgentCardSummary { get; init; } = "";
     /// <summary>A drag from another app is over the island.</summary>
     public bool IsDragHovering { get; init; }
     /// <summary>Music is playing (the Now playing plugin is on and found a playing track).</summary>
@@ -53,7 +57,7 @@ public sealed record IslandContext
 
     /// <summary>The component the moment asks for: the shelf while a drag hovers (an explicit act that
     /// outranks everything), the transcript while a take is live or just landed, the agent while one
-    /// works or its result card is up, home (where the track is) while music plays, else nothing.</summary>
+    /// works or its result card is up, the latest spoken answer, home (where the track is) while music plays, else nothing.</summary>
     public string? ContextualKey
     {
         get
@@ -62,6 +66,7 @@ public sealed record IslandContext
             if (IsTakeLive) return IslandComponentRegistry.TranscriptId;
             if (TakeLandedAt is { } landedAt && Now - landedAt < LandedTranscriptWindow) return IslandComponentRegistry.TranscriptId;
             if (AgentActivityText is not null || IsResultCardUp) return IslandComponentRegistry.AgentId;
+            if (HasRecentAnswer) return IslandComponentRegistry.AnswerId;
             if (IsMediaPlaying) return IslandComponentRegistry.HomeId;
             return null;
         }
@@ -184,6 +189,7 @@ public static class IslandComponentRegistry
     public const string ShortcutsId = "shortcuts";
     public const string TranscriptId = "transcript";
     public const string AgentId = "agent";
+    public const string AnswerId = "answer";
 
     /// <summary>The dashboard (IslandHome.cs): its height and width follow the columns that are on, so the island
     /// model asks <see cref="IslandHomeLayout"/> rather than this record's fixed height.</summary>
@@ -205,8 +211,14 @@ public static class IslandComponentRegistry
         IsAvailable = context => context.AgentActivityText is not null || context.IsResultCardUp,
     };
 
+    /// <summary>The latest spoken reply, with one-tap follow-up.</summary>
+    public static IslandComponent Answer { get; } = new(AnswerId, "Answer", "", 88)
+    {
+        IsAvailable = context => context.HasRecentAnswer,
+    };
+
     /// <summary>The Teacher is always here, with the switch that turns lessons on and off.</summary>
-    public static IReadOnlyList<IslandComponent> BuiltIns { get; } = [Home, Shortcuts, Transcript, Agent, TeacherPlugin.Component];
+    public static IReadOnlyList<IslandComponent> BuiltIns { get; } = [Home, Shortcuts, Transcript, Agent, Answer, TeacherPlugin.Component];
 
     /// <summary>The built-ins first, then the plugins (off until turned on in Settings).</summary>
     public static IReadOnlyList<IslandComponent> All { get; } = [.. BuiltIns, .. IslandPluginRegistry.All];

@@ -34,7 +34,8 @@ public sealed partial class CompanionManager
         var route = ProviderRouter.Route(ProviderCapability.Claude, ProviderRouter.CurrentCredentials());
         if (!NextQuestions.RouteAllows(route.Kind))
         {
-            AppLog.Write($"next questions: not asked on {route.Kind} (only an own key or model asks them)");
+            AppLog.Write($"next questions: using local suggestions on {route.Kind}");
+            ShowNextQuestions(NextQuestions.Fallback(question), null);
             return;
         }
         var cancellation = new CancellationTokenSource();
@@ -47,26 +48,45 @@ public sealed partial class CompanionManager
         var startedAt = DateTimeOffset.UtcNow;
         try
         {
-            var (reply, _, _) = await claudeAPI.AnalyzeImageStreamingAsync([], NextQuestions.SystemPrompt, null,
-                NextQuestions.UserPrompt(question, answer), null, _ => { }, cancellation.Token, NextQuestions.OutputTokens).ConfigureAwait(false);
+            string reply;
+            for (var attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    (reply, _, _) = await claudeAPI.AnalyzeImageStreamingAsync([], NextQuestions.SystemPrompt, null,
+                        NextQuestions.UserPrompt(question, answer), null, _ => { }, cancellation.Token, NextQuestions.OutputTokens).ConfigureAwait(false);
+                    break;
+                }
+                catch (AnswerProviderException error) when (error.Status == 503 && attempt < 2 && !cancellation.IsCancellationRequested)
+                {
+                    AppLog.Write($"next questions: provider busy (503); retry {attempt + 1}/2");
+                    await Task.Delay(TimeSpan.FromMilliseconds(700 * (attempt + 1)), cancellation.Token).ConfigureAwait(false);
+                }
+            }
             var questions = NextQuestions.Parse(reply);
             AppLog.Write($"next questions: {questions.Count} in {(DateTimeOffset.UtcNow - startedAt).TotalSeconds:0.0} s");
-            if (questions.Count == 0 || cancellation.IsCancellationRequested) return;
-            services.MainThread.Post(() =>
-            {
-                if (!ReferenceEquals(nextQuestionsCancellation, cancellation) || cancellation.IsCancellationRequested) return;
-                nextQuestionsShown = true;
-                NextQuestionsOffered?.Invoke(questions);
-            });
+            if (cancellation.IsCancellationRequested) return;
+            ShowNextQuestions(questions.Count == 0 ? NextQuestions.Fallback(question) : questions, cancellation);
         }
         catch (Exception error) when (error is OperationCanceledException || cancellation.IsCancellationRequested)
         {
         }
         catch (Exception error)
         {
-            // Never in the way of the answer: nothing is offered.
             AppLog.Write($"next questions: failed ({error.GetType().Name})");
+            ShowNextQuestions(NextQuestions.Fallback(question), cancellation);
         }
+    }
+
+    private void ShowNextQuestions(IReadOnlyList<string> questions, CancellationTokenSource? cancellation)
+    {
+        services.MainThread.Post(() =>
+        {
+            if (cancellation is not null && (!ReferenceEquals(nextQuestionsCancellation, cancellation) || cancellation.IsCancellationRequested)) return;
+            if (!NextQuestions.IsOn(preferences) || questions.Count == 0) return;
+            nextQuestionsShown = true;
+            NextQuestionsOffered?.Invoke(questions);
+        });
     }
 
     /// <summary>Takes the questions away, and stops any still being made.</summary>

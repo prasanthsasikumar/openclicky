@@ -132,9 +132,13 @@ public sealed partial class RealtimeVoiceClient : ObservableObject, IDisposable
         + "You cannot know live facts (the weather, news, "
         + "scores, prices, opening hours): call web_search for them and answer from the results, never say you cannot check. "
         + Answers.AskLanePrompts.CommandOrQuestionInstruction + " "
-        + "For anything bigger (creating or editing files or code, running commands, using integrations, research, "
-        + "multi-step tasks), first say one short sentence acknowledging it, then call the send_to_agent "
+        + "Only use send_to_openbot if the user explicitly asks for OpenBot or names one of its agents. It can queue a task with up to five named agents in parallel. "
+        + "For any sequence of two or more requested actions, and tasks that require creating or editing files or code, running commands, using integrations, or research, "
+        + "first say one short sentence acknowledging it, then call the send_to_agent "
         + "tool with a clear, self-contained task, and afterwards tell the user in one sentence what happened. "
+        + "For a multi-action request, give the agent the whole sequence in one task so it can inspect the screen after each action, correct course, and finish every requested step. "
+        + "For a single simple action, use the fast tools. Keep going until all requested steps are done or a step is blocked; never say the task is finished after only the first action. Ask a short "
+        + "clarifying question if the next step depends on a choice the user has not made. "
         + "Never pretend work was done without the tool. Do not read file paths aloud character by character. "
         + "When the screen context quotes text they highlighted or the text box they are in, and they ask you to rephrase, "
         + "rewrite, shorten, fix, polish or translate it (\"rephrase this\", \"make this sound professional\", \"do that for me\"), "
@@ -297,6 +301,8 @@ public sealed partial class RealtimeVoiceClient : ObservableObject, IDisposable
     /// <summary>Whether Esc has anything to stop here: a reply being made or played, or a tool call still
     /// working (an action whose page is settling before the look, the agent).</summary>
     public bool IsBusy => responseInProgress || IsSpeaking || pendingToolCalls > 0;
+    /// <summary>True while narration was deliberately requested through the live voice session (for example, a drawing lesson).</summary>
+    public bool IsSpeakingRequestedText { get; private set; }
 
     /// <summary>The capture behind the most recently attached screen context; `point_at` maps onto it.</summary>
     public CompanionScreenCapture? LastScreenCapture { get; private set; }
@@ -320,6 +326,8 @@ public sealed partial class RealtimeVoiceClient : ObservableObject, IDisposable
     private OrderedSocketSender? socketSender;
     /// <summary>Translates the client's OpenAI-shaped events for the vendor of the current connection.</summary>
     private IRealtimeWireDialect dialect = new OpenAIWireDialect();
+    /// <summary>Gemini Live accepts microphone PCM at 16 kHz; capture runs at RealtimeAudio.SampleRate.</summary>
+    private BuddyPCM16AudioConverter? geminiInputAudioConverter;
     /// <summary>Gemini's handle for the conversation, kept across connections (Gemini replaces a socket
     /// about every ten minutes) so a new one carries on where the last stopped.</summary>
     private (string Handle, DateTimeOffset SavedAt)? geminiResumption;
@@ -385,6 +393,8 @@ public sealed partial class RealtimeVoiceClient : ObservableObject, IDisposable
     /// <summary>`point_at` calls resolve one after another so a walkthrough's steps fly in the order the model gave.</summary>
     private Task? pointingChain;
     private CancellationTokenSource pointingCancellation = new();
+    private readonly SemaphoreSlim requestedSpeechGate = new(1, 1);
+    private TaskCompletionSource<bool>? requestedSpeechCompletion;
     /// <summary>The last thing the user said, given to Claude when it has to locate an icon.</summary>
     private string? lastUserTranscript;
 
@@ -403,7 +413,9 @@ public sealed partial class RealtimeVoiceClient : ObservableObject, IDisposable
         this.screenTextRecognizer = screenTextRecognizer;
         this.microphonePermission = microphonePermission;
         this.makeSocket = makeSocket ?? (() => new ClientSpeechWebSocket());
-        this.voice = voice;
+        // Match OpenAI's spoken-answer voice (marin) when live voice is used; otherwise it flips
+        // timbre as soon as a drawn lesson or quiz switches to the answer TTS pipeline.
+        this.voice = voice ?? DirectProviderRequests.SpeechVoice;
         this.instructions = instructions;
         this.now = now ?? (() => DateTimeOffset.UtcNow);
     }
@@ -664,6 +676,7 @@ public sealed partial class RealtimeVoiceClient : ObservableObject, IDisposable
     private async Task OpenGeminiConnectionAsync(string key, RealtimeTurnMode mode, string connectInstructions)
     {
         AppLog.Write("route: realtime → gemini, own key");
+        geminiInputAudioConverter = new BuddyPCM16AudioConverter(GeminiLiveDialect.InputSampleRate);
         var handle = geminiResumption is { } saved && now() - saved.SavedAt < GeminiResumptionLifetime ? saved.Handle : null;
         try
         {
@@ -679,7 +692,7 @@ public sealed partial class RealtimeVoiceClient : ObservableObject, IDisposable
 
     private Task StartGeminiSessionAsync(string key, RealtimeTurnMode mode, string connectInstructions, string? resumptionHandle)
     {
-        var gemini = new GeminiLiveDialect(RealtimeAudio.SampleRate, resumptionHandle);
+        var gemini = new GeminiLiveDialect(GeminiLiveDialect.InputSampleRate, resumptionHandle);
         var headers = new Dictionary<string, string> { ["x-goog-api-key"] = key };
         return StartSessionAsync(makeSocket(), GeminiLiveDialect.SocketUrl, headers, gemini.Model, mode, connectInstructions, () => WarmUpAudioAsync(mode), gemini);
     }
@@ -900,7 +913,7 @@ public sealed partial class RealtimeVoiceClient : ObservableObject, IDisposable
             {
                 ["type"] = "function",
                 ["name"] = "send_to_agent",
-                ["description"] = "Hand a task that requires doing work (files, code, commands, apps, research) to the OpenClicky agent. Returns a short result summary.",
+                ["description"] = "Hand work that needs files, code, terminal commands, integrations or research to the OpenClicky agent. Do not use only because a screen task has several ordinary actions. Returns a short result summary.",
                 ["parameters"] = new JsonObject
                 {
                     ["type"] = "object",
@@ -1289,6 +1302,45 @@ public sealed partial class RealtimeVoiceClient : ObservableObject, IDisposable
         TrySendResponseCreate(body);
     }
 
+    /// <summary>Speaks narration through this exact live voice session so lessons and ordinary replies share one voice.</summary>
+    public async Task SpeakRequestedTextAsync(string text, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return;
+        if (!IsConnected) throw new InvalidOperationException("The live voice session is not connected.");
+        await requestedSpeechGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            // A just-cancelled user-turn may still be winding down on the socket. Wait for its done event
+            // before requesting narration, otherwise the provider rejects the new response as overlapping.
+            var deadline = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(8);
+            while ((responseInProgress || replyIsOnItsWay) && DateTimeOffset.UtcNow < deadline)
+                await Task.Delay(40, cancellationToken).ConfigureAwait(false);
+            if (responseInProgress || replyIsOnItsWay)
+                throw new TimeoutException("The live voice session did not become ready for narration.");
+
+            var finished = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            requestedSpeechCompletion = finished;
+            IsSpeakingRequestedText = true;
+            using var registration = cancellationToken.Register(StopSpeaking);
+            try
+            {
+                RequestResponse($"Speak the following text verbatim, without adding an introduction or changing any words: {text}");
+                await finished.Task.WaitAsync(TimeSpan.FromSeconds(Math.Max(20, text.Length / 8)), cancellationToken).ConfigureAwait(false);
+                // response.done can precede the last buffered audio frame.
+                while (IsSpeaking) await Task.Delay(40, cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                IsSpeakingRequestedText = false;
+                if (ReferenceEquals(requestedSpeechCompletion, finished)) requestedSpeechCompletion = null;
+            }
+        }
+        finally
+        {
+            requestedSpeechGate.Release();
+        }
+    }
+
     // MARK: - Audio
 
     private async Task StartAudioQuietlyAsync()
@@ -1342,6 +1394,13 @@ public sealed partial class RealtimeVoiceClient : ObservableObject, IDisposable
     /// <summary>Counts a frame only once it was handed to an open socket, so "appends sent" means audio the server can have received.</summary>
     private void ForwardMicrophoneAudio(byte[] pcm16)
     {
+        if (dialect is GeminiLiveDialect)
+        {
+            var converter = geminiInputAudioConverter ??= new BuddyPCM16AudioConverter(GeminiLiveDialect.InputSampleRate);
+            var converted = converter.ConvertSamples(BuddyPCM16AudioConverter.Pcm16ToFloat(pcm16), RealtimeAudio.SampleRate);
+            pcm16 = BuddyPCM16AudioConverter.FloatToPcm16(converted);
+            if (pcm16.Length == 0) return;
+        }
         try
         {
             Send(new JsonObject { ["type"] = "input_audio_buffer.append", ["audio"] = Convert.ToBase64String(pcm16) });
@@ -1483,6 +1542,7 @@ public sealed partial class RealtimeVoiceClient : ObservableObject, IDisposable
                 responseInProgress = false;
                 activeResponseId = null;
                 var status = SpeechJson.String((serverEvent["response"] as JsonObject)?["status"]);
+                requestedSpeechCompletion?.TrySetResult(!string.Equals(status, "cancelled", StringComparison.OrdinalIgnoreCase));
                 var wantsContinuation = needsContinuationAfterResponse;
                 needsContinuationAfterResponse = false;
                 var continued = false;
@@ -2059,6 +2119,7 @@ public sealed partial class RealtimeVoiceClient : ObservableObject, IDisposable
     /// <summary>The person asked Clicky to stop talking: cancel the reply and drop what is queued to play.</summary>
     public void StopSpeaking()
     {
+        requestedSpeechCompletion?.TrySetCanceled();
         CancelActiveResponse();
         FlushPlayback();
     }

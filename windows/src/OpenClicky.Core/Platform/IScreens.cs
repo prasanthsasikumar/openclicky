@@ -130,4 +130,8 @@ public interface IScreenCapture
     /// encoded as JPEG: the ask lane's close-up around the pointer. Null when it cannot be cut.
     /// </summary>
     byte[]? CropJpeg(byte[] imageData, PixelRect area, int jpegQuality = 85) => null;
+
+    /// <summary>Crops a screenshot and overlays the user's marker trace, in screenshot pixel coordinates.</summary>
+    byte[]? CropJpegWithPath(byte[] imageData, PixelRect area, IReadOnlyList<PixelPoint> path, int jpegQuality = 85) =>
+        CropJpeg(imageData, area, jpegQuality);
 }
