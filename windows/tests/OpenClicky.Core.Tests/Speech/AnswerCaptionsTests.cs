@@ -35,6 +35,21 @@ public class AnswerCaptionsTests
         Assert.Equal(shown, AnswerCaptions.AreShown(choice, typed, new TeacherListening.Output(volume, muted)));
     }
 
+    /// <summary>Issue #78: with Captions off and Teacher on, a quiet room still got the whole reply written out as
+    /// a blue handwritten note. Off is off: no note either. Teacher's lessons are not affected.</summary>
+    [Theory]
+    [InlineData(AnswerCaptionsChoice.WhenItCannotBeHeard, true, 0.8f, false, true)]
+    [InlineData(AnswerCaptionsChoice.WhenItCannotBeHeard, false, 0.2f, false, true)]
+    [InlineData(AnswerCaptionsChoice.WhenItCannotBeHeard, false, 0.8f, false, false)]
+    [InlineData(AnswerCaptionsChoice.Always, false, 0.0f, true, true)]
+    [InlineData(AnswerCaptionsChoice.Always, false, 0.8f, false, false)]
+    [InlineData(AnswerCaptionsChoice.Off, true, 0.0f, true, false)]
+    [InlineData(AnswerCaptionsChoice.Off, false, 0.2f, false, false)]
+    public void TeacherWritesTheReplyOutOnlyWhenCaptionsAreNotOff(AnswerCaptionsChoice choice, bool typed, float volume, bool muted, bool written)
+    {
+        Assert.Equal(written, AnswerCaptions.TeacherWritesTheReply(choice, typed, new TeacherListening.Output(volume, muted)));
+    }
+
     [Fact]
     public void AnUnknownVolumeIsTakenAsHeard()
     {
