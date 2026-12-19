@@ -1960,12 +1960,14 @@ nonisolated final class RealtimeAudioEngine: @unchecked Sendable {
     /// voice-processing unit). Read by the client for every microphone frame, so behind a lock.
     private let echoCancelled = OSAllocatedUnfairLock(initialState: false)
     var hasEchoCancellation: Bool { echoCancelled.withLock { $0 } }
-    /// The microphone's own engine when it is not the Mac's default input (a chosen microphone, or
-    /// another one standing in for a closed lid); nil when `engine` records too. On macOS an engine's
-    /// input and output are one I/O unit, so selecting an input-only device on `engine` left its
-    /// output at 0 Hz × 0 and start() failed with -10875: hands-free never started with the lid
-    /// closed (2026-11-08, Wireless Mic Rx).
-    private var captureEngine: AVAudioEngine?
+    /// The microphone, recorded on its own when it is not the Mac's default input (a chosen
+    /// microphone, or another one standing in for a closed lid); nil when `engine` records too. On
+    /// macOS an engine's input and output are one I/O unit, so selecting an input-only device on
+    /// `engine` left its output at 0 Hz × 0 and start() failed with -10875: hands-free never started
+    /// with the lid closed (2026-11-08, Wireless Mic Rx). A second engine for the microphone was not
+    /// enough either: its output still follows the default, and with Bluetooth headphones as the
+    /// default a chosen Yeti could not start at all (2026-12-20). See `InputOnlyMicrophone`.
+    private var separateMicrophone: InputOnlyMicrophone?
     /// What `recoverFromConfigurationChange` needs: the format the tap was installed with, whether
     /// the graph has voice processing, and whether `pause()` stopped the engine (then it stays stopped).
     private var tapFormat: AVAudioFormat?
@@ -2073,7 +2075,7 @@ nonisolated final class RealtimeAudioEngine: @unchecked Sendable {
             self.playerNode.stop()
             self.queuedBuffers = 0
             self.engine.stop()
-            self.captureEngine?.stop()
+            self.separateMicrophone?.stop()
         }
     }
 
@@ -2145,15 +2147,19 @@ nonisolated final class RealtimeAudioEngine: @unchecked Sendable {
             // Settings → microphone, set before outputNode is first touched: from then on the input
             // unit refuses a device change (-10851) and, with voice processing on, the engine failed
             // to start at all (-10875) — realtime voice was down on the 2026-10-11 build.
-            // A device other than the default gets an engine of its own (`captureEngine`).
-            let recordsApart = MicrophoneDevices.choiceDiffersFromDefault(preferredUID: preferredMicrophoneUID)
-            let microphoneEngine = recordsApart ? AVAudioEngine() : engine
-            if recordsApart { captureEngine = microphoneEngine }
-            let selectedMicrophone = MicrophoneDevices.apply(preferredUID: preferredMicrophoneUID, to: microphoneEngine)
-            notes.append(selectedMicrophone ? "microphone \(preferredMicrophoneUID ?? "mac default")" : "microphone not selected, system input")
-            if recordsApart { notes.append("recording on its own engine") }
+            // A device other than the default is recorded on its own (`separateMicrophone`).
+            if MicrophoneDevices.choiceDiffersFromDefault(preferredUID: preferredMicrophoneUID),
+               let chosenDeviceID = MicrophoneDevices.deviceIDToSelect(preferredUID: preferredMicrophoneUID) {
+                separateMicrophone = try InputOnlyMicrophone(deviceID: chosenDeviceID) { [weak self] buffer in
+                    self?.handleMicrophoneBuffer(buffer)
+                }
+                notes.append("microphone \(preferredMicrophoneUID ?? "mac default"), recorded on its own")
+            } else {
+                let selectedMicrophone = MicrophoneDevices.apply(preferredUID: preferredMicrophoneUID, to: engine)
+                notes.append(selectedMicrophone ? "microphone \(preferredMicrophoneUID ?? "mac default")" : "microphone not selected, system input")
+            }
         }
-        let inputNode = (captureEngine ?? engine).inputNode
+        let inputNode = engine.inputNode
         let outputNode = engine.outputNode
         if voiceProcessing {
             try inputNode.setVoiceProcessingEnabled(true)
@@ -2181,7 +2187,7 @@ nonisolated final class RealtimeAudioEngine: @unchecked Sendable {
         }
         engine.connect(playerNode, to: engine.mainMixerNode, format: Self.playbackFormat)
 
-        let hardwareFormat = MicrophoneDevices.tapFormat(of: inputNode)
+        let hardwareFormat = separateMicrophone?.format ?? MicrophoneDevices.tapFormat(of: inputNode)
         guard hardwareFormat.sampleRate > 0, hardwareFormat.channelCount > 0 else {
             throw RealtimeVoiceError.audio("no microphone input available")
         }
@@ -2199,10 +2205,11 @@ nonisolated final class RealtimeAudioEngine: @unchecked Sendable {
                 $0 = MicrophoneCapture(converter: converter, monoFormat: monoFormat, onFrame: onMicrophoneFrame)
             }
         }
-        inputNode.installTap(onBus: 0, bufferSize: 2400, format: hardwareFormat) { [weak self] buffer, _ in
-            self?.handleMicrophoneBuffer(buffer)
+        if separateMicrophone == nil {
+            inputNode.installTap(onBus: 0, bufferSize: 2400, format: hardwareFormat) { [weak self] buffer, _ in
+                self?.handleMicrophoneBuffer(buffer)
+            }
         }
-        captureEngine?.prepare()
         engine.prepare()
         try startEngines()
         tapFormat = hardwareFormat
@@ -2219,10 +2226,10 @@ nonisolated final class RealtimeAudioEngine: @unchecked Sendable {
         return "audio running: input \(Int(hardwareFormat.sampleRate)) Hz × \(hardwareFormat.channelCount) ch, \(notes.joined(separator: ", ")), voice processing \(voiceProcessing ? "on" : "off")"
     }
 
-    /// Starts whichever engines are stopped: the one that plays, and the microphone's own if it has one.
+    /// Starts whichever is stopped: the engine that plays, and the microphone recorded on its own.
     private func startEngines() throws {
         isPausedOnPurpose = false
-        if let captureEngine, !captureEngine.isRunning { try captureEngine.start() }
+        try separateMicrophone?.start()
         if !engine.isRunning { try engine.start() }
     }
 
@@ -2230,8 +2237,9 @@ nonisolated final class RealtimeAudioEngine: @unchecked Sendable {
     /// format changed under the tap, or when the restart fails.
     private func recoverFromConfigurationChange() {
         guard isRunning, !isPausedOnPurpose, !engine.isRunning else { return }
-        let inputNode = (captureEngine ?? engine).inputNode
-        if let tapFormat, inputNode.outputFormat(forBus: 0) == tapFormat, (try? startEngines()) != nil {
+        // A microphone recorded on its own has no tap on `engine` whose format could have changed.
+        let microphoneFormatUnchanged = separateMicrophone != nil || engine.inputNode.outputFormat(forBus: 0) == tapFormat
+        if tapFormat != nil, microphoneFormatUnchanged, (try? startEngines()) != nil {
             AppLog.append("realtime: audio restarted after a configuration change")
             return
         }
@@ -2252,9 +2260,9 @@ nonisolated final class RealtimeAudioEngine: @unchecked Sendable {
         configurationObserver = nil
         isPausedOnPurpose = false
         echoCancelled.withLock { $0 = false }
-        (captureEngine ?? engine).inputNode.removeTap(onBus: 0)
-        captureEngine?.stop()
-        captureEngine = nil
+        if separateMicrophone == nil { engine.inputNode.removeTap(onBus: 0) }
+        separateMicrophone?.stop()
+        separateMicrophone = nil
         engine.stop()
         engine = AVAudioEngine()
         playerNode = AVAudioPlayerNode()
