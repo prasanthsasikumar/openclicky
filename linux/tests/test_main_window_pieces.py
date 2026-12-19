@@ -68,3 +68,28 @@ def test_the_farewell_says_how_to_come_back_and_the_card_says_how_it_went():
     from openclicky_linux.result_card import card_title
     assert card_title(AgentRunResult(status="completed")) == "the agent finished"
     assert card_title(AgentRunResult(status="failed", error_message="codex is not signed in")) == "the agent stopped: codex is not signed in"
+
+
+def test_models_downloading_on_their_own_report_progress_and_install_the_engine_first(monkeypatch, tmp_path):
+    import threading
+
+    monkeypatch.setattr(offline, "models_directory", lambda: tmp_path)
+    monkeypatch.setattr(auto_download, "network_is_metered", lambda: False)
+    monkeypatch.setattr(auto_download, "declined", lambda: set())
+    engine = {"installed": False}
+    monkeypatch.setattr(offline, "is_engine_available", lambda: engine["installed"])
+    monkeypatch.setattr(offline, "is_installed", lambda asset=offline.PARAKEET: False)
+    seen: list = []
+    finished = threading.Event()
+
+    def download(asset, on_progress=lambda _done, _total: None, cancelled=None):
+        on_progress(5_000_000, 10_000_000)
+        seen.append(auto_download.progress_of(asset))
+
+    monkeypatch.setattr(offline, "download", download)
+    assert auto_download.progress_of(offline.PARAKEET) is None
+    auto_download.start([offline.PARAKEET], on_finished=lambda _asset: finished.set(), delay_seconds=0,
+                        install_engine=lambda: engine.update(installed=True))
+    assert finished.wait(5)
+    assert engine["installed"] and seen == [(5_000_000, 10_000_000)]
+    assert auto_download.progress_of(offline.PARAKEET) is None

@@ -56,6 +56,11 @@ downloads table. Under a platform heading, don't start bullets with "Windows:" a
 
 ### Linux
 
+- **One package to install.** A `.deb` brings everything OpenClicky needs, its launcher and icon, and Wayland's keyboard permission, so there is no dependency line to copy and no password prompt during setup. `install.sh` is one command: the `.deb` where apt is there, a virtualenv elsewhere.
+- **Setup is two steps.** Screen and microphone, with free credits and nothing to fill in. The screen dialog names OpenClicky.
+- **The Mac's look.** The island, pointer, captions, ask bar and setup card are drawn from the Mac's design, with see-through corners; Settings takes the dark theme.
+- **Clicky does more for you, as on the Mac.** "Search YouTube for…", "open downloads", "find the tax return file", "scroll down", "find refund on this page", "next tab", "hide everything" and "bring my windows back", "check my email", "draft an email to…" (opened, never sent) and "play blinding lights". A tab is picked by position, not by name.
+- **The island no longer folds a moment after a touchpad click.** A tap, a resting finger and the scroll wheel were taken for the mouse moving away.
 - **Models on your own computer, or any provider that speaks OpenAI's chat format, can answer**, the same as on the Mac: an address, an optional key and an optional model under Settings → Keys & Plans, or `customOpenAIUrl`, `customOpenAIKey` and `answerModels.customOpenAI` in `shell.json`. With Ollama or llama.cpp this gives answers with nothing leaving the computer.
 
 ## 0.15.2

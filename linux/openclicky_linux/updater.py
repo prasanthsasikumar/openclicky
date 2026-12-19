@@ -7,8 +7,11 @@ checked and installed into OpenClicky's own virtualenv, then OpenClicky starts a
   `linux-release` workflow attaches both).
 - The wheel is downloaded, its SHA-256 checked against the release's sums, and installed with the
   virtualenv's own pip. Nothing is installed that does not match.
-- Only an installed copy updates itself (`install.sh`'s `~/.local/openclicky`); a copy run from a
-  checkout says so, and `git pull` updates it.
+- A copy installed from the `.deb` updates the same way with the release's
+  `openclicky_<version>_all.deb`: checked, then installed with apt through the desktop's password
+  dialog (pkexec), since a system package needs root.
+- Only an installed copy updates itself (`install.sh`'s `~/.local/openclicky`, or the package); a
+  copy run from a checkout says so, and `git pull` updates it.
 """
 
 from __future__ import annotations
@@ -32,6 +35,8 @@ RELEASES_URL = "https://api.github.com/repos/prasanthsasikumar/openclicky/releas
 CHECK_EVERY_SECONDS = 24 * 3600
 LAST_CHECK_KEY = "lastUpdateCheck"
 WHEEL_PATTERN = re.compile(r"^openclicky_linux-(\d+(?:\.\d+)*)-py3-none-any\.whl$")
+DEB_PATTERN = re.compile(r"^openclicky_(\d+(?:\.\d+)*)_all\.deb$")
+PACKAGE_FOLDER = Path("/usr/lib/python3/dist-packages")
 SUMS_NAME = "SHA256SUMS-linux.txt"
 
 
@@ -48,8 +53,10 @@ def version_tuple(version: str) -> tuple[int, ...]:
     return tuple(int(part) for part in re.findall(r"\d+", version))
 
 
-def newest_update(releases: list, current: str = __version__) -> Update | None:
-    """The newest release with a Linux package newer than `current` (drafts and pre-releases skipped)."""
+def newest_update(releases: list, current: str = __version__, pattern: re.Pattern | None = None) -> Update | None:
+    """The newest release with a Linux package newer than `current` (drafts and pre-releases skipped):
+    the wheel, or the .deb for a copy installed from one."""
+    pattern = pattern or (DEB_PATTERN if is_packaged_copy() else WHEEL_PATTERN)
     best: Update | None = None
     for release in releases:
         if not isinstance(release, dict) or release.get("draft") or release.get("prerelease"):
@@ -57,7 +64,7 @@ def newest_update(releases: list, current: str = __version__) -> Update | None:
         assets = {asset.get("name"): asset.get("browser_download_url") for asset in release.get("assets") or [] if isinstance(asset, dict)}
         sums = assets.get(SUMS_NAME)
         for name, url in assets.items():
-            match = WHEEL_PATTERN.match(name or "")
+            match = pattern.match(name or "")
             if not match or not sums or not url:
                 continue
             version = match.group(1)
@@ -75,9 +82,20 @@ def expected_sha256(sums_text: str, file_name: str) -> str | None:
     return None
 
 
+def is_packaged_copy() -> bool:
+    """Running from the .deb's files."""
+    return PACKAGE_FOLDER in Path(__file__).resolve().parents
+
+
 def is_installed_copy() -> bool:
-    """Running from install.sh's virtualenv (never a checkout's)."""
-    return Path(sys.prefix).resolve() == (Path.home() / ".local" / "openclicky").resolve()
+    """Running from install.sh's virtualenv or from the .deb (never a checkout)."""
+    return is_packaged_copy() or Path(sys.prefix).resolve() == (Path.home() / ".local" / "openclicky").resolve()
+
+
+def install_command(package: Path) -> list[str]:
+    if is_packaged_copy():
+        return ["pkexec", "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "--yes", str(package)]
+    return [sys.executable, "-m", "pip", "install", "--quiet", "--upgrade", str(package)]
 
 
 def _get(url: str, timeout: float = 20) -> bytes:
@@ -116,7 +134,11 @@ def install(update: Update, fetch=_get, run=subprocess.run) -> None:
     with tempfile.TemporaryDirectory(prefix="openclicky-update-") as folder:
         path = Path(folder) / update.wheel_name
         path.write_bytes(wheel)
-        finished = run([sys.executable, "-m", "pip", "install", "--quiet", "--upgrade", str(path)], capture_output=True, text=True, timeout=600)
+        # apt reads the package as root (and as its own _apt user): the folder must let it in.
+        os.chmod(folder, 0o755)
+        finished = run(install_command(path), capture_output=True, text=True, timeout=600)
+    if finished.returncode in (126, 127) and is_packaged_copy():
+        raise OSError("the password dialog was closed, so the update was not installed")
     if finished.returncode != 0:
         raise OSError(f"the update could not be installed: {(finished.stderr or '').strip()[-200:]}")
     applog.append(f"updates: installed {update.version}")
