@@ -148,7 +148,7 @@ struct PlateIslandCardView: View {
             .frame(maxWidth: .infinity)
             .padding(.top, 8)
             // The question goes away by itself; the ring is also "not now".
-            PlateCountdownRing(seconds: 25, onDone: { controller.dismissFeedback() })
+            PlateCountdownRing(seconds: IslandCountdownRing.seconds, onDone: { controller.dismissFeedback() })
                 .padding(.trailing, 16)
                 .padding(.top, 6)
         }
