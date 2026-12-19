@@ -297,6 +297,54 @@ struct RealtimeSessionHandshakeOrderTests {
         client.disconnect(reason: nil)
     }
 
+    /// Issue #124: Gemini Live replies on its own, and hands the person's words over one event
+    /// ahead of its reply. A drawing that takes the question over cuts the fast voice as it hears
+    /// the words; that must drop the reply about to begin (its start, its audio, its transcript),
+    /// and the next turn's reply must still be heard.
+    @Test func aGeminiReplyCutAsItsWordsArriveIsNeverPlayed() async throws {
+        let client = RealtimeVoiceClient()
+        let socket = HandshakePendingSocket()
+        let dialect = GeminiLiveDialect(sampleRate: 24_000, resumptionHandle: nil)
+        let session = Task { @MainActor in
+            try await client.startSession(on: socket, model: GeminiLiveDialect.defaultModel, mode: .pushToTalk,
+                                          instructions: "be brief", dialect: dialect, whileWaitingForHandshake: {})
+        }
+        await Self.waitUntil { socket.isWaitingToReceive }
+        socket.open(firstEvent: #"{"setupComplete":{}}"#)
+        try await session.value
+
+        var repliesStarted = 0
+        var said: [String] = []
+        client.onResponseStarted = { repliesStarted += 1 }
+        client.onTranscript = { role, text in
+            switch role {
+            case .user: if text == "can you draw it" { client.stopSpeaking() }  // the drawing gate
+            case .assistant: said.append(text)
+            }
+        }
+
+        await Self.deliver(#"{"serverContent":{"inputTranscription":{"text":"can you draw it"}}}"#, on: socket)
+        await Self.deliver(#"{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"mimeType":"audio/pcm;rate=24000","data":"AAAAAAAA"}}]}}}"#, on: socket)
+        await Self.deliver(#"{"serverContent":{"outputTranscription":{"text":"I cannot draw."}}}"#, on: socket)
+        await Self.deliver(#"{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"mimeType":"audio/pcm;rate=24000","data":"AAAAAAAA"}}]}}}"#, on: socket)
+        await Self.deliver(#"{"serverContent":{"generationComplete":true}}"#, on: socket)
+        await Self.deliver(#"{"serverContent":{"turnComplete":true}}"#, on: socket)
+        await Self.waitUntil { socket.isWaitingToReceive }
+        #expect(repliesStarted == 0)
+        #expect(said.isEmpty)
+        #expect(!client.isSpeaking)
+        #expect(!client.isBusy)
+
+        // The next question is answered as usual.
+        await Self.deliver(#"{"serverContent":{"inputTranscription":{"text":"what time is it"}}}"#, on: socket)
+        await Self.deliver(#"{"serverContent":{"outputTranscription":{"text":"Noon."}}}"#, on: socket)
+        await Self.deliver(#"{"serverContent":{"generationComplete":true}}"#, on: socket)
+        await Self.waitUntil { !said.isEmpty }
+        #expect(repliesStarted == 1)
+        #expect(said == ["Noon."])
+        client.disconnect(reason: nil)
+    }
+
     /// A turn is committed while a reply is still being made (its `speech_started` was handled
     /// before that reply existed): the old reply is cancelled first, then the new one requested.
     @Test func aNewTurnCancelsTheReplyInProgressBeforeAskingForItsOwn() async throws {

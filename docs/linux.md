@@ -205,6 +205,7 @@ else in it alone; the file stays readable by you only.
 | an OpenRouter key | OpenRouter (Claude Sonnet 4.6, or `answerModels.openrouter`) | — |
 | an OpenAI key | OpenAI (GPT-4.1) | OpenAI (`gpt-4o-mini-transcribe`) |
 | a Gemini, xAI, Mistral or Groq key | that company's model | — |
+| an address under Settings → Keys & Plans → Another provider or your own computer | any service that speaks OpenAI's chat format: Ollama, LM Studio, llama.cpp, Requesty (`customOpenAIUrl`, and `answerModels.customOpenAI` to name a model) | — |
 | Claude Code or Codex signed in (Settings → Clicky) | your Claude or ChatGPT plan | — |
 | a free account | the OpenClicky backend (`/chat`) | the OpenClicky backend (`/agent/transcribe`) |
 

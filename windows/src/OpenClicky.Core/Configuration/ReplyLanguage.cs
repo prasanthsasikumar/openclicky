@@ -33,6 +33,8 @@ public static class ReplyLanguage
         new("es", "Español"),
         new("fr", "Français"),
         new("de", "Deutsch"),
+        new("it", "Italiano"),
+        new("pt", "Português"),
         new("ja", "日本語"),
         new("ko", "한국어"),
         new("zh", "中文"),

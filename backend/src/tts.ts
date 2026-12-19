@@ -44,7 +44,7 @@ export async function speakOnGrant(c: Context, ledger: SpendLedger): Promise<Res
   const env = getEnv(c);
   const canUseOpenAI = Boolean(env.OPENAI_API_KEY);
   if (!env.ELEVENLABS_API_KEY && !canUseOpenAI) return c.json({ error: "tts_budget" }, 402);
-  let req: { text?: string; voice_id?: unknown; language?: unknown } = {};
+  let req: { text?: string; voice_id?: unknown; language?: unknown; stream?: unknown } = {};
   try { req = JSON.parse((await c.req.text()) || "{}"); } catch { return c.json({ error: "body must be JSON" }, 400); }
   const text = typeof req.text === "string" ? req.text.trim() : "";
   if (!text) return c.json({ error: "body must be JSON with `text`" }, 400);
@@ -55,6 +55,8 @@ export async function speakOnGrant(c: Context, ledger: SpendLedger): Promise<Res
     return c.json({ error: "text_too_long" }, 413);
   }
   const account = c.get("account" as never) as AccountContext;
+  // Apps since 0.16 ask for raw PCM they can play as it arrives; released apps get a whole MP3.
+  const stream = req.stream === true;
   const elevenLabsRemaining = env.ELEVENLABS_API_KEY ? elevenLabsDailyRemaining(env) : 0;
   const useElevenLabs = elevenLabsRemaining >= text.length;
   if (!useElevenLabs && !canUseOpenAI) return c.json({ error: "tts_budget" }, 402); // the app falls back to the Mac's voice, silently
@@ -69,11 +71,11 @@ export async function speakOnGrant(c: Context, ledger: SpendLedger): Promise<Res
   if (!reserved.ok) return c.json({ error: "tts_budget" }, 402);
   if (useElevenLabs) {
     spendToday(text.length);
-    const spoken = await speakWithElevenLabs(env, text, accountVoiceId(req.voice_id), accountSpeechModel(req.language));
+    const spoken = await speakWithElevenLabs(env, text, accountVoiceId(req.voice_id), accountSpeechModel(req.language), stream);
     if (spoken) return spoken;
     if (!canUseOpenAI) return c.json({ error: "tts_budget" }, 402);
   }
-  return (await speakWithOpenAI(env, text)) ?? c.json({ error: "tts_budget" }, 402);
+  return (await speakWithOpenAI(env, text, stream)) ?? c.json({ error: "tts_budget" }, 402);
 }
 
 /** Reply languages ElevenLabs' multilingual model does not speak; Flash reads them, as it always has.
@@ -87,12 +89,18 @@ export function accountSpeechModel(language: unknown): "eleven_multilingual_v2" 
   return typeof language === "string" && FLASH_ONLY_LANGUAGES.has(language) ? "eleven_flash_v2_5" : "eleven_multilingual_v2";
 }
 
-async function speakWithElevenLabs(env: Env, text: string, voiceId: string, modelId: string): Promise<Response | undefined> {
+/** What a stream request answers with: signed 16-bit little-endian mono at 24 kHz, from either vendor. */
+const STREAMED_AUDIO_TYPE = "audio/pcm;rate=24000";
+
+async function speakWithElevenLabs(env: Env, text: string, voiceId: string, modelId: string, stream: boolean): Promise<Response | undefined> {
   let upstream: Response;
+  const url = stream
+    ? `${base(env)}/v1/text-to-speech/${voiceId}/stream?output_format=pcm_24000`
+    : `${base(env)}/v1/text-to-speech/${voiceId}`;
   try {
-    upstream = await fetch(`${base(env)}/v1/text-to-speech/${voiceId}`, {
+    upstream = await fetch(url, {
       method: "POST",
-      headers: { "xi-api-key": env.ELEVENLABS_API_KEY ?? "", "content-type": "application/json", accept: "audio/mpeg" },
+      headers: { "xi-api-key": env.ELEVENLABS_API_KEY ?? "", "content-type": "application/json", accept: stream ? "audio/pcm" : "audio/mpeg" },
       body: JSON.stringify({ text, model_id: modelId, voice_settings: { stability: 0.5, similarity_boost: 0.75 } }),
     });
   } catch {
@@ -103,17 +111,17 @@ async function speakWithElevenLabs(env: Env, text: string, voiceId: string, mode
     console.error(`tts: ElevenLabs ${upstream.status}`);
     return undefined;
   }
-  return new Response(upstream.body, { headers: { "content-type": "audio/mpeg" } });
+  return new Response(upstream.body, { headers: { "content-type": stream ? STREAMED_AUDIO_TYPE : "audio/mpeg" } });
 }
 
-async function speakWithOpenAI(env: Env, text: string): Promise<Response | undefined> {
+async function speakWithOpenAI(env: Env, text: string, stream = false): Promise<Response | undefined> {
   const openaiBase = (env.OPENAI_BASE_URL || "https://api.openai.com/v1").replace(/\/$/, "");
   let upstream: Response;
   try {
     upstream = await fetch(`${openaiBase}/audio/speech`, {
       method: "POST",
       headers: { authorization: `Bearer ${env.OPENAI_API_KEY ?? ""}`, "content-type": "application/json" },
-      body: JSON.stringify({ model: env.OPENAI_TTS_MODEL || "gpt-4o-mini-tts", voice: env.OPENAI_TTS_VOICE || "marin", input: text, response_format: "mp3" }),
+      body: JSON.stringify({ model: env.OPENAI_TTS_MODEL || "gpt-4o-mini-tts", voice: env.OPENAI_TTS_VOICE || "marin", input: text, response_format: stream ? "pcm" : "mp3" }),
     });
   } catch {
     console.error("tts: OpenAI speech request failed");
@@ -123,5 +131,5 @@ async function speakWithOpenAI(env: Env, text: string): Promise<Response | undef
     console.error(`tts: OpenAI speech ${upstream.status}`);
     return undefined;
   }
-  return new Response(upstream.body, { headers: { "content-type": "audio/mpeg" } });
+  return new Response(upstream.body, { headers: { "content-type": stream ? STREAMED_AUDIO_TYPE : "audio/mpeg" } });
 }

@@ -17,6 +17,25 @@ nonisolated enum AnswerProviderFactory {
         case .openAI, .openRouter, .groq, .mistral, .xai, .deepseek, .openCode:
             guard let key = credentials.key(for: source), let model else { throw missing(source, "add its key in settings, account.") }
             return OpenAIChatAnswerProvider(source: source, apiKey: key, model: model)
+        case .customOpenAI:
+            let endpoint: URL?
+            do {
+                endpoint = try CustomEndpoint.chatCompletionsURL(from: credentials.customEndpointAddress)
+            } catch {
+                throw missing(source, error.sentence)
+            }
+            guard let endpoint else { throw missing(source, "add its address in settings, keys and plans.") }
+            // No model named: the first one it serves, preferring one that sees images (a question
+            // carries a screenshot), as the Windows client does.
+            var named = model ?? credentials.customEndpointModel
+            if named == nil {
+                named = CustomEndpoint.defaultModel(among: await CustomEndpoint.listModels(address: credentials.customEndpointAddress, apiKey: credentials.customEndpointKey))
+            }
+            guard let model = named else {
+                throw missing(source, "couldn’t read which models it has. name one in settings, keys and plans, and check that the app serving it is running.")
+            }
+            return OpenAIChatAnswerProvider(source: source, apiKey: credentials.customEndpointKey, model: model, endpoint: endpoint,
+                                            transport: AnswerHTTPTransports.urlSessionFailingAtOnce)
         case .gemini:
             guard let key = credentials.geminiKey, let model else { throw missing(source, "add its key in settings, account.") }
             return GeminiAnswerProvider(apiKey: key, model: model)

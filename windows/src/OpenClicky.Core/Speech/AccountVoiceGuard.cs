@@ -94,8 +94,8 @@ public sealed class AnswerVoiceSession
     }
 
     private readonly bool speaksWithAccountVoice;
-    private readonly Func<string, CancellationToken, Task<byte[]>> fetchAccountAudio;
-    private readonly Func<string, CancellationToken, Task<byte[]>> fetchFallbackAudio;
+    private readonly Func<string, CancellationToken, Task<SpokenAudio>> fetchAccountAudio;
+    private readonly Func<string, CancellationToken, Task<SpokenAudio>> fetchFallbackAudio;
     private readonly Func<int, TimeSpan> deadline;
     private readonly Action<TimeSpan> onFirstAccountAudio;
     private readonly Action<AccountTrouble> onAccountTrouble;
@@ -110,9 +110,11 @@ public sealed class AnswerVoiceSession
 
     /// <param name="fetchAccountAudio">Only used when <paramref name="speaksWithAccountVoice"/>; otherwise every piece goes to
     /// <paramref name="fetchFallbackAudio"/>, which is then simply the voice that speaks.</param>
+    /// <remarks>The free voice's pieces may stream: <paramref name="fetchAccountAudio"/> returns once a piece's first audio is
+    /// in, so the deadline counts to the first sound.</remarks>
     public AnswerVoiceSession(bool speaksWithAccountVoice,
-                              Func<string, CancellationToken, Task<byte[]>> fetchAccountAudio,
-                              Func<string, CancellationToken, Task<byte[]>> fetchFallbackAudio,
+                              Func<string, CancellationToken, Task<SpokenAudio>> fetchAccountAudio,
+                              Func<string, CancellationToken, Task<SpokenAudio>> fetchFallbackAudio,
                               Func<int, TimeSpan>? deadline = null,
                               Action<TimeSpan>? onFirstAccountAudio = null,
                               Action<AccountTrouble>? onAccountTrouble = null,
@@ -129,9 +131,30 @@ public sealed class AnswerVoiceSession
         this.onTroubledAnswer = onTroubledAnswer ?? (() => { });
     }
 
+    /// <summary>For voices whose pieces always arrive whole (the tests, and callers with byte fetches).</summary>
+    public AnswerVoiceSession(bool speaksWithAccountVoice,
+                              Func<string, CancellationToken, Task<byte[]>> fetchAccountAudio,
+                              Func<string, CancellationToken, Task<byte[]>> fetchFallbackAudio,
+                              Func<int, TimeSpan>? deadline = null,
+                              Action<TimeSpan>? onFirstAccountAudio = null,
+                              Action<AccountTrouble>? onAccountTrouble = null,
+                              Action? onAnswerOnTime = null,
+                              Action? onTroubledAnswer = null)
+        : this(speaksWithAccountVoice, Whole(fetchAccountAudio), Whole(fetchFallbackAudio), deadline, onFirstAccountAudio, onAccountTrouble,
+               onAnswerOnTime, onTroubledAnswer)
+    {
+    }
+
+    private static Func<string, CancellationToken, Task<SpokenAudio>> Whole(Func<string, CancellationToken, Task<byte[]>> fetch) =>
+        async (pieceText, cancellationToken) => new SpokenAudio.Whole(await fetch(pieceText, cancellationToken).ConfigureAwait(false));
+
     public bool HasFallenBack => fellBack.Task.IsCompleted;
 
-    public async Task<byte[]> AudioAsync(string pieceText, CancellationToken cancellationToken = default)
+    /// <summary>The piece's audio, whole; a streamed piece is waited for to its end (a caller that keeps or hands on bytes).</summary>
+    public async Task<byte[]> WholeAudioAsync(string pieceText, CancellationToken cancellationToken = default) =>
+        await (await AudioAsync(pieceText, cancellationToken).ConfigureAwait(false)).WholeAsync(cancellationToken).ConfigureAwait(false);
+
+    public async Task<SpokenAudio> AudioAsync(string pieceText, CancellationToken cancellationToken = default)
     {
         int pieceNumber;
         lock (stateLock) pieceNumber = nextPieceNumber++;
@@ -146,14 +169,22 @@ public sealed class AnswerVoiceSession
         var first = await Task.WhenAny(accountTask, deadlineTask, fellBack.Task).ConfigureAwait(false);
         race.Cancel();
         // A stopped answer (Esc, a new question) is an interruption, never a reason to fall back.
-        cancellationToken.ThrowIfCancellationRequested();
+        if (cancellationToken.IsCancellationRequested)
+        {
+            DiscardWhenArrived(accountTask);
+            cancellationToken.ThrowIfCancellationRequested();
+        }
 
         if (first == accountTask)
         {
             if (accountTask.Status == TaskStatus.RanToCompletion)
             {
                 // Another piece fell back while this one was in flight: keep the answer in one voice.
-                if (HasFallenBack) return await fetchFallbackAudio(pieceText, cancellationToken).ConfigureAwait(false);
+                if (HasFallenBack)
+                {
+                    accountTask.Result.Discard();
+                    return await fetchFallbackAudio(pieceText, cancellationToken).ConfigureAwait(false);
+                }
                 if (pieceNumber == 0)
                 {
                     onFirstAccountAudio(DateTimeOffset.Now - startedAt);
@@ -169,7 +200,7 @@ public sealed class AnswerVoiceSession
             FallBack(new AccountTrouble.TooSlow(pieceNumber, waitFor));
         }
         // else: another piece fell back while this one waited, so there is no need to wait out its own deadline.
-        ObserveLater(accountTask);
+        DiscardWhenArrived(accountTask);
         return await fetchFallbackAudio(pieceText, cancellationToken).ConfigureAwait(false);
     }
 
@@ -180,7 +211,12 @@ public sealed class AnswerVoiceSession
         onTroubledAnswer();
     }
 
-    /// <summary>A cancelled or failed account fetch nobody waits for any more: its exception is seen, not left unobserved.</summary>
-    private static void ObserveLater(Task task) =>
-        task.ContinueWith(finished => _ = finished.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+    /// <summary>An account fetch nobody waits for any more: a stream that still arrives stops downloading, and a failure is
+    /// seen, not left unobserved.</summary>
+    private static void DiscardWhenArrived(Task<SpokenAudio> task) =>
+        task.ContinueWith(static finished =>
+        {
+            if (finished.IsFaulted) _ = finished.Exception;
+            else if (finished.Status == TaskStatus.RanToCompletion) finished.Result.Discard();
+        }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
 }

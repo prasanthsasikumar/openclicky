@@ -365,6 +365,31 @@ public class AnswerProviderHttpTests
         Assert.False(olderModelConfig.ContainsKey("thinkingConfig"));
     }
 
+    // Issue #125: a Gemini 4 model named in shell.json got no thinking level, thought at "high",
+    // and spent the answer's tokens before saying a word.
+    [Theory]
+    [InlineData("gemini-3-flash-preview", true)]
+    [InlineData("gemini-3.8-flash", true)]
+    [InlineData("gemini-4-hydrogen", true)]
+    [InlineData("gemini-4-carbon", true)]
+    [InlineData("gemini-5-flash", true)]
+    [InlineData("gemini-10-pro", true)]
+    [InlineData("gemini-flash-latest", true)]
+    [InlineData("gemini-pro-latest", true)]
+    [InlineData("gemini-2.5-flash", false)]
+    [InlineData("gemini-2.5-pro", false)]
+    [InlineData("gemini-1.5-flash", false)]
+    [InlineData("gemini-omni-1.2-flash", false)]
+    [InlineData("gemma-4-31b-it", false)]
+    [InlineData("latest", false)]
+    [InlineData("", false)]
+    public void EveryGeminiFromThreeOnIsAskedToThinkLittle(string model, bool asked)
+    {
+        var thinkingConfig = GeminiAnswerProvider.ThinkingConfig(model);
+        if (asked) Assert.Equal("low", Text(thinkingConfig!["thinkingLevel"]));
+        else Assert.Null(thinkingConfig);
+    }
+
     // MARK: Gemini stream
 
     [Fact]

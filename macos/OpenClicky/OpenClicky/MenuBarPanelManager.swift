@@ -17,9 +17,11 @@ final class MenuBarPanelManager: NSObject {
     private var iconVisibilityCancellable: AnyCancellable?
 
     private let companionManager: CompanionManager
+    private let agentJobs: AgentJobsStore
 
     init(companionManager: CompanionManager) {
         self.companionManager = companionManager
+        self.agentJobs = AgentJobsStore(companionManager: companionManager)
         super.init()
         if companionManager.isMenuBarIconVisible { createStatusItem() }
         iconVisibilityCancellable = companionManager.$isMenuBarIconVisible
@@ -69,6 +71,7 @@ final class MenuBarPanelManager: NSObject {
         addItem(to: menu, title: "Open the Island", action: #selector(openIsland))
         addItem(to: menu, title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
         addItem(to: menu, title: PlateMenu.title(waiting: companionManager.plateController.waitingCount), action: #selector(showPlate))
+        addFinishedJobs(to: menu)
         addItem(to: menu, title: "Replay Welcome…", action: #selector(replayWelcome))
         menu.addItem(.separator())
         addItem(to: menu, title: "Quit OpenClicky", action: #selector(quit), keyEquivalent: "q")
@@ -76,6 +79,32 @@ final class MenuBarPanelManager: NSObject {
         statusItem.button?.performClick(nil)
         // The menu is attached only for the click, or AppKit would keep it attached for good.
         DispatchQueue.main.async { statusItem.menu = nil }
+    }
+
+    /// "Finished Jobs": the agent's recent jobs, each opening its result card, then the folder
+    /// their files are in. The list is the one read last (the menu must not wait), and opening
+    /// the menu reads it again for next time.
+    private func addFinishedJobs(to menu: NSMenu) {
+        let item = NSMenuItem(title: "Finished Jobs", action: nil, keyEquivalent: "")
+        let submenu = NSMenu()
+        let now = Date()
+        if agentJobs.jobs.isEmpty {
+            let none = NSMenuItem(title: "No jobs yet", action: nil, keyEquivalent: "")
+            none.isEnabled = false
+            submenu.addItem(none)
+        }
+        for job in agentJobs.jobs {
+            let row = NSMenuItem(title: AgentJobsMenu.rowTitle(for: job, now: now), action: #selector(openJob(_:)), keyEquivalent: "")
+            row.target = self
+            row.representedObject = job.id
+            row.toolTip = String(job.preview.prefix(400))
+            submenu.addItem(row)
+        }
+        submenu.addItem(.separator())
+        addItem(to: submenu, title: "Show the Work Folder", action: #selector(showWorkFolder))
+        item.submenu = submenu
+        menu.addItem(item)
+        agentJobs.refresh()
     }
 
     private func addItem(to menu: NSMenu, title: String, action: Selector, keyEquivalent: String = "", isOn: Bool? = nil) {
@@ -101,6 +130,17 @@ final class MenuBarPanelManager: NSObject {
     @objc private func openSettings() { companionManager.showSettings() }
     @objc private func replayWelcome() { companionManager.firstRunTour.replay() }
     @objc private func showPlate() { companionManager.plateController.showOnRequest() }
+    @objc private func openJob(_ sender: NSMenuItem) {
+        guard let threadId = sender.representedObject as? String else { return }
+        companionManager.openAgentResultCard(threadId: threadId)
+    }
+
+    @objc private func showWorkFolder() {
+        let folder = URL(fileURLWithPath: OpenClickyConfiguration.workspacePath, isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(folder)
+    }
+
     @objc private func quit() { companionManager.quitWithFarewell() }
 
     /// The mark, as a template image: the ring and its pointer, matching the app icon.

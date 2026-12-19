@@ -152,10 +152,11 @@ public sealed partial class CompanionManager
         // One lesson per question: the Teacher's own board stays away from this one.
         TeacherBoard.Shared.QuestionHasLesson = true;
 
-        var voiceSession = answerVoicePlayer.MakeAnswerSession();
-        // Each line's audio is kept with the drawing, so a saved video says it in the same voice.
+        // Each line's audio is kept with the drawing, so a saved video says it in the same voice: the free voice is fetched
+        // whole here, not streamed.
+        var voiceSession = answerVoicePlayer.MakeAnswerSession(streamsFreeVoice: false);
         var audioByLine = new ConcurrentDictionary<string, byte[]>();
-        var speech = new SpeechQueue(async (text, token) => audioByLine[text] = await voiceSession.AudioAsync(text, token),
+        var speech = new SpeechQueue(async (text, token) => audioByLine[text] = await voiceSession.WholeAudioAsync(text, token),
             (audio, token) => answerVoicePlayer.PlayToCompletionAsync(audio, token));
         // The stop button and a new question stop this answer's voice like any other (StopActiveAnswer).
         using var answerCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);

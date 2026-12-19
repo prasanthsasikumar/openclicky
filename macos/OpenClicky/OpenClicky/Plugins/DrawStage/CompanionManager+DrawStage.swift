@@ -232,8 +232,8 @@ extension CompanionManager {
         } else {
             let answerVoiceSession = answerVoicePlayer.makeAnswerSession()
             speech = SpeechQueue(
-                fetchAudio: { pieceText in try await answerVoiceSession.audio(for: pieceText) },
-                playAudio: { [answerVoicePlayer] audioData in try await answerVoicePlayer.playToCompletion(audioData) }
+                fetchSpokenAudio: { pieceText in try await answerVoiceSession.audio(for: pieceText) },
+                playSpokenAudio: { [answerVoicePlayer] audio in try await answerVoicePlayer.playToCompletion(audio) }
             )
         }
         var images = [Self.imageLabeledWithItsPixelSize(cursorCapture)]

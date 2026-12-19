@@ -304,12 +304,18 @@ public static class CloudVoiceRequests
 
     /// <summary>The free voice's /tts body: the text, the gallery voice and the reply language. The backend picks the model
     /// from the language and refuses a voice off its list.</summary>
-    public static byte[] AccountSpeechBody(string text, string voiceId, string languageCode) => Encoding.UTF8.GetBytes(new JsonObject
+    /// <remarks><paramref name="stream"/> asks for raw PCM played as it arrives; the backend answers a whole MP3 without it.</remarks>
+    public static byte[] AccountSpeechBody(string text, string voiceId, string languageCode, bool stream = false)
     {
-        ["text"] = text,
-        ["voice_id"] = voiceId,
-        ["language"] = languageCode,
-    }.ToJsonString());
+        var body = new JsonObject
+        {
+            ["text"] = text,
+            ["voice_id"] = voiceId,
+            ["language"] = languageCode,
+        };
+        if (stream) body["stream"] = true;
+        return Encoding.UTF8.GetBytes(body.ToJsonString());
+    }
 
     // MARK: Google Cloud Text-to-Speech
 

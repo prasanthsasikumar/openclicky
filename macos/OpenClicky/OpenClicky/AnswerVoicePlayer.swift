@@ -23,6 +23,10 @@ final class AnswerVoicePlayer {
     /// The audio player for the current TTS playback. Kept alive so the
     /// audio finishes playing even if the caller doesn't hold a reference.
     private var audioPlayer: AVAudioPlayer?
+    /// The free voice's streamed piece now playing, and the player for streamed pieces.
+    private var playingStream: StreamedPCM?
+    private let streamPlayer = StreamedPCMPlayer()
+    private var lastWarmUp: Date?
     /// The voice last logged, so app.log says when it changes rather than for every sentence.
     private var lastLoggedVoice: SpeechVoiceChoice?
 
@@ -67,7 +71,7 @@ final class AnswerVoicePlayer {
                 return try await self.fetchAccountAudio(for: pieceText)
             },
             fetchFallbackAudio: { [session] pieceText in
-                try await CloudVoiceSpeaker.audio(for: pieceText, voice: fallbackVoice, session: session)
+                .whole(try await CloudVoiceSpeaker.audio(for: pieceText, voice: fallbackVoice, session: session))
             },
             onFirstAccountAudio: { seconds in
                 AppLog.append(String(format: "voice: account first sound in %.1f s", seconds))
@@ -93,25 +97,87 @@ final class AnswerVoicePlayer {
     }
 
     /// The audio for `text` as a one-piece answer, without playing it.
-    func fetchAudio(for text: String) async throws -> Data {
+    func fetchAudio(for text: String) async throws -> SpokenAudio {
         try await makeAnswerSession().audio(for: text)
     }
 
-    /// One piece from the backend's /tts, the account's free ElevenLabs voice.
-    private func fetchAccountAudio(for text: String) async throws -> Data {
+    /// One piece from the backend's /tts, the account's free ElevenLabs voice. Asked for as a stream:
+    /// returns as soon as the first audio is in, with the rest arriving while it plays. A server that
+    /// answers with whole audio instead (an older or self-hosted backend) is played whole.
+    private func fetchAccountAudio(for text: String) async throws -> SpokenAudio {
         var request = URLRequest(url: proxyURL)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("audio/mpeg", forHTTPHeaderField: "Accept")
+        request.setValue("audio/pcm, audio/mpeg", forHTTPHeaderField: "Accept")
         OpenClickyConfiguration.authorize(&request)
         // The gallery voice and the reply language; the backend picks the model and keeps the voice on its list.
         request.httpBody = try CloudVoiceRequests.accountSpeechBody(
             text: text,
             voiceID: AccountVoices.resolved(OpenClickyConfiguration.settings.accountVoiceID).id,
-            languageCode: ReplyLanguage.currentCode)
+            languageCode: ReplyLanguage.currentCode,
+            stream: true)
 
-        let (data, response) = try await BackendSignIn.send(request) { [session] in try await session.data(for: $0) }
-        return try Self.audio(from: data, response: response)
+        let session = self.session
+        let start = try await BackendSignIn.send(request, using: { try await Self.startAccountAudio($0, session: session) },
+                                                 readingStatusAndBodyWith: { $0.statusAndBody })
+        switch start {
+        case .refused(let status, let body):
+            throw BackendHTTPError(service: .voice, status: status, body: body)
+        case .whole(let data):
+            return .whole(data)
+        case .streaming(let bytes):
+            let stream = StreamedPCM()
+            let reader = Task.detached { await StreamedPCM.read(bytes, into: stream) }
+            await stream.setReader(reader)
+            try await withTaskCancellationHandler {
+                try await stream.waitForFirstAudio()
+            } onCancel: {
+                Task { await stream.cancel() }
+            }
+            return .streamed(stream)
+        }
+    }
+
+    private enum AccountAudioStart {
+        case refused(status: Int, body: Data)
+        case whole(Data)
+        case streaming(URLSession.AsyncBytes)
+
+        var statusAndBody: (status: Int, body: Data) {
+            switch self {
+            case .refused(let status, let body): return (status, body)
+            case .whole(let data): return (200, data)
+            case .streaming: return (200, Data())
+            }
+        }
+    }
+
+    nonisolated private static func startAccountAudio(_ request: URLRequest, session: URLSession) async throws -> AccountAudioStart {
+        let (bytes, response) = try await session.bytes(for: request)
+        guard let httpResponse = response as? HTTPURLResponse else {
+            throw NSError(domain: "ElevenLabsTTS", code: -1, userInfo: [NSLocalizedDescriptionKey: "Invalid response"])
+        }
+        let isPCM = (httpResponse.value(forHTTPHeaderField: "Content-Type") ?? "").lowercased().hasPrefix(StreamedPCM.contentTypePrefix)
+        if (200...299).contains(httpResponse.statusCode) && isPCM { return .streaming(bytes) }
+        var body = Data()
+        for try await byte in bytes { body.append(byte) }
+        guard (200...299).contains(httpResponse.statusCode) else { return .refused(status: httpResponse.statusCode, body: body) }
+        return .whole(body)
+    }
+
+    /// Opens the connection to the backend before the first piece is asked for (the TLS setup is
+    /// about 0.55 s from India), when the free voice is the answer voice. At most once in 20 s.
+    func warmUpConnection() {
+        guard SpeechVoiceChoice.current() == .account else { return }
+        let now = Date()
+        if let lastWarmUp, now.timeIntervalSince(lastWarmUp) < 20 { return }
+        lastWarmUp = now
+        guard var components = URLComponents(url: proxyURL, resolvingAgainstBaseURL: false) else { return }
+        components.path = (components.path as NSString).deletingLastPathComponent
+        components.path = components.path.hasSuffix("/") ? components.path + "health" : components.path + "/health"
+        guard let healthURL = components.url else { return }
+        let session = self.session
+        Task.detached { _ = try? await session.data(from: healthURL) }
     }
 
     /// The audio in a speech answer, or the error that says why there is none.
@@ -125,6 +191,20 @@ final class AnswerVoicePlayer {
             throw BackendHTTPError(service: .voice, status: httpResponse.statusCode, body: data)
         }
         return data
+    }
+
+    /// Plays a piece, whole or streaming, and returns when it has finished (or was stopped).
+    func playToCompletion(_ audio: SpokenAudio) async throws {
+        switch audio {
+        case .whole(let data):
+            try await playToCompletion(data)
+        case .streamed(let stream):
+            try Task.checkCancellation()
+            playingStream = stream
+            defer { if playingStream === stream { playingStream = nil } }
+            try await streamPlayer.play(stream)
+            try Task.checkCancellation()
+        }
     }
 
     /// Plays `data` and returns when it has finished (or was stopped). Cancelling the calling task
@@ -152,11 +232,16 @@ final class AnswerVoicePlayer {
 
     /// Whether TTS audio is currently playing back.
     var isPlaying: Bool {
-        audioPlayer?.isPlaying ?? false
+        playingStream != nil || (audioPlayer?.isPlaying ?? false)
     }
 
     /// Stops any in-progress playback immediately.
     func stopPlayback() {
+        if let playingStream {
+            self.playingStream = nil
+            Task { await playingStream.cancel() }
+            streamPlayer.stopNow()
+        }
         if let audioPlayer, let finishObserver = audioPlayer.delegate as? AudioPlayerFinishObserver {
             audioPlayer.stop()
             finishObserver.finishOnce()

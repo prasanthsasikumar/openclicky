@@ -15,6 +15,60 @@ release page shows each platform under its own heading once that platform's file
 (`scripts/update-release-page.sh`, run by the Windows and Linux release workflows), followed by a
 downloads table. Under a platform heading, don't start bullets with "Windows:" again.
 
+## Unreleased
+
+### All platforms
+
+- **A drawing on your ChatGPT plan starts while Codex is still writing it (Mac and Windows).** With Codex (your ChatGPT plan) answering, a drawing showed nothing until Codex had finished the whole thing, often twenty seconds or more. The first strokes now appear after about four seconds and the rest follows as it is written. Your own Codex tool servers and notify command are switched off for these answers.
+- **Chemistry drawings come out right, and words stay on the card (Mac and Windows).** Asked to draw a compound, the drawing could be a few circles and lines placed by guesswork, with words running off the edge of the card. A structure is now drawn as its structural formula, the way a chemistry book writes it (bonds as lines, CH₃, OH and Cl written out, a circle in an aromatic ring), worked out from the compound itself. Words that would run off their card are moved back onto it, and written smaller when they are wider than it. Caffeine and other ring compounds with nitrogen or sulfur in the ring no longer get extra hydrogens in the 3D model.
+- **Gemini 4 models answer.** A Gemini 4 model named in `shell.json` (`answerModels.gemini`, for example `gemini-4-hydrogen`) spent its whole answer thinking and often said nothing. Every Gemini model from 3 on is now asked to think briefly, as Gemini 3 already was.
+
+### Mac
+
+- **Saying yes to one of the day's jobs no longer blames the backend when the agent can't run.** Without the `openclicky` command-line tool on the Mac, OpenClicky now says so; when the agent itself fails, it says the details are in the log (where they now are) instead of "check the backend".
+- **Clicky can carry out a task on screen, step by step.** Ask by voice for something that takes several steps in an app ("search for flights to Boston", "open settings and turn on dark mode") and Clicky does it itself: it clicks, types into the box and presses keys, looking at the screen again after every step. It never types into a password field or a terminal, takes at most 20 actions for one request, and esc stops it. Before, it could click a link but not type or press Return, and anything with several steps went to the agent, which works on files rather than app windows.
+- **Send, Delete, Pay and the like are pressed once you say yes.** A button that sends, buys, deletes or confirms something used to be pointed at and left for you. Clicky now asks first ("Shall I press Send?") and presses it only when your next words say yes; the same goes for Return in a message or an email. Anything else you say leaves it alone.
+- **After "Shall I press Send?", just answer.** With fast voice on the talk keys, the microphone opens by itself once Clicky has asked, so a yes no longer needs the keys held again. It sends your answer when you go quiet, and closes after five seconds if you say nothing.
+- **Clicking finds the button on a wide screen or a long page.** "Click Send" in a Gmail draft could land far from the button, or be refused as not found, on a wide monitor or over a long inbox. Clicky now also asks the app which controls sit around its guess and in the window you are typing in, and "Send" beats "More send options" beside it.
+- **Cards with a countdown ring close after 3 seconds.** Answers, follow-up questions and notices stayed for 8 to 30 seconds. They now all leave after 3; rest the pointer on a card to keep it open.
+- **A first voice request no longer does nothing.** Right after signing in or switching fast voice on, the first request could be heard and then fail with "OpenClicky is not available", leaving the island on "looking at your screen". The voice session is now connected to the app before every turn.
+- **Window screenshots work while OpenClicky is running.** Pressing ⇧⌘4, then space, and clicking a window saved an empty full-screen image instead of that window, because the screenshot tool picked OpenClicky's invisible overlay. It now picks the window you clicked.
+- **A quick, wordless tap of the dictation key no longer types a stray word.** A tap that caught only a moment of room noise could be written down as "you" or "thank you" and pasted. A take in which the microphone heard no voice now pastes nothing, however short it was, and a tap that brief no longer tells you to check the microphone.
+- **Models on your own computer, or any provider that speaks OpenAI's chat format, can answer.** Settings → Keys & Account has a new group, "Another provider or your own computer": type the address (for Ollama, `http://localhost:11434/v1`) and, if the service asks for one, a key. It works with Ollama, LM Studio, llama.cpp, Requesty and similar services; with a model on your own Mac, nothing about your question leaves it. Name a model, or leave it empty for the first one the service has that can see images (one that cannot see images cannot answer about your screen). Plain `http` is accepted only for a computer on your own network. The Windows app has had this since 0.11.0, under Settings → Clicky → Models; the names in `shell.json` are the same (`customOpenAIUrl`, `customOpenAIKey`, `answerModels.customOpenAI`).
+- **Research jobs can reach the web, safely.** The agent's commands had no network, so research jobs from the day's offers came back saying they could not reach their sources. A job now gets one of two things, never both: the web with only its work folder (it cannot read your documents, projects or settings), or your folders with no internet. A web page can no longer talk the agent into reading your files and sending them somewhere.
+- **Keys and browser data are closed to every job.** SSH keys, cloud credentials, `.env` files, browser profiles and OpenClicky's own keys cannot be read by anything the agent runs.
+- **Finished Jobs in the menu bar.** The menu bar icon lists the jobs the agent has finished; choose one to see its result again, or open the folder its files are in.
+- **A job you said yes to is not offered again.** The day's offers remember what you took and skipped for three weeks, not just yesterday.
+- **Gemini Live no longer talks over a drawing.** With Fast voice on a Gemini key and Draw to explain on, a drawing question was answered by two voices at once: the drawing's own, and Gemini Live's. Gemini Live now steps aside for the drawing.
+- **Answers in Italian and Portuguese.** Settings → Clicky → Language offers Italiano and Português.
+
+### Windows
+
+- **Answers in Italian and Portuguese.** Settings → Clicky → Language offers Italiano and Português.
+- **Dictation goes into web comment boxes.** YouTube's comment box, and other boxes a web page builds itself, were answered with "no text box. copied, press Ctrl+V". They are now recognised as text boxes.
+- **Dictation on a PC whose user name has accented or non-Latin letters.** On-device dictation could fail with "the helper failed: Object reference not set to an instance of an object" when the speech engine could not open its model's files. It now reaches them by a name it can read, and if the model still will not load it says so in plain words.
+- **A dictation that fails on this PC leaves its reason in the log.** "The helper failed" now comes with what went wrong and where in `app.log`, so a report can be acted on.
+
+### Linux
+
+- **Models on your own computer, or any provider that speaks OpenAI's chat format, can answer**, the same as on the Mac: an address, an optional key and an optional model under Settings → Keys & Plans, or `customOpenAIUrl`, `customOpenAIKey` and `answerModels.customOpenAI` in `shell.json`. With Ollama or llama.cpp this gives answers with nothing leaving the computer.
+
+## 0.15.2
+
+### Mac
+
+- **Nothing new on the Mac this time.** This release fixes an install problem on Windows 10.
+
+### Windows
+
+- **Parakeet and the offline voice install on Windows 10.** Their downloads ended in "it couldn't be unpacked: tar exited with 1", because Windows 10's own unpacker can't read the archive. When that happens the app now unpacks it itself. Nothing changes on a PC where the download already worked.
+
+## 0.15.1
+
+### All platforms
+
+- **The free voice starts sooner.** It now plays while the sentence is still arriving instead of after it has downloaded, and the connection to our server opens while you are still talking. From India the first word now comes after about 1.1–1.2 s on Mac and Windows, instead of 1.6–3.4 s.
+
 ## 0.15.0
 
 ### All platforms

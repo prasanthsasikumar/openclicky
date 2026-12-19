@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseAccess, type AccessMode } from "./access.js";
 
 export interface AgentConfig {
   /** OpenClicky backend base URL (no trailing slash). */
@@ -17,6 +18,10 @@ export interface AgentConfig {
   /** Directories outside the workspace that Codex's workspace-write sandbox may write to.
    *  Empty means the workspace only (Codex's own default). */
   writableRoots: string[];
+  /** The person's home folder: what a `web` job may not read (access.ts). */
+  home: string;
+  /** What a job may touch: the person's folders without the network, or the web with only the work folder. */
+  access: AccessMode;
   /** Optional model override for Codex runs. */
   model?: string;
   /** Repo root (contains skills/ and config/). */
@@ -96,6 +101,8 @@ export function resolveConfig(flags: Partial<AgentConfig> = {}, env: NodeJS.Proc
     // `OPENCLICKY_WRITABLE_ROOTS` (comma-separated, `~` allowed) narrows or widens it; empty means
     // the workspace only.
     writableRoots: flags.writableRoots ?? parseWritableRoots(env.OPENCLICKY_WRITABLE_ROOTS, home),
+    home,
+    access: flags.access ?? parseAccess(env.OPENCLICKY_ACCESS),
     model: flags.model ?? env.OPENCLICKY_MODEL ?? undefined,
     root: flags.root ?? repoRoot(),
     verbose: flags.verbose ?? env.OPENCLICKY_VERBOSE === "1",

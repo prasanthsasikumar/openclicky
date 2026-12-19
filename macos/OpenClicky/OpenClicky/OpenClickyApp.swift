@@ -157,6 +157,29 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
                             return await TeacherPlugin.perform(toolName: toolName, arguments: arguments, capture: capture)
                         }
                     }
+                    // OPENCLICKY_SMOKE_CUT_REPLY=1 cuts the reply as the person's words arrive, as a
+                    // drawing that takes the question over does (issue #124: Gemini Live's reply,
+                    // which nothing announces before the words, played on regardless). Passes when
+                    // no reply is heard.
+                    let cutsTheReply = ProcessInfo.processInfo.environment["OPENCLICKY_SMOKE_CUT_REPLY"] == "1"
+                    var heardWords = false
+                    var replyAfterTheCut = false
+                    if cutsTheReply {
+                        client.onTranscript = { role, text in
+                            print("smoke: \(role == .user ? "you" : "openclicky"): \(text)")
+                            if role == .user {
+                                heardWords = true
+                                client.stopSpeaking()
+                                print("smoke: cut the reply as the words arrived")
+                            } else {
+                                replyAfterTheCut = true
+                            }
+                        }
+                        client.onResponseStarted = {
+                            if heardWords { replyAfterTheCut = true }
+                            print("smoke: a reply started")
+                        }
+                    }
                     // Installed after connect (like a skill toggled / app switch mid-session) so the
                     // key-up tail refresh has a changed prompt to send: expect `instructions updated (N chars)`.
                     client.instructionsProvider = {
@@ -183,8 +206,14 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
                     while !finished && waited < 20 {
                         try? await Task.sleep(nanoseconds: 250_000_000)
                         waited += 0.25
+                        if cutsTheReply, client.isSpeaking { replyAfterTheCut = true }
                     }
                     print("smoke: \(await client.debugSummary())")
+                    if cutsTheReply {
+                        print("smoke: words heard: \(heardWords); a reply after the cut: \(replyAfterTheCut)")
+                        client.disconnect(reason: "smoke done")
+                        exit(heardWords && !replyAfterTheCut ? 0 : 1)
+                    }
                     // A `point_at` that fell back to Claude is still resolving when the reply ends.
                     await client.awaitPendingPointing()
                     try? await Task.sleep(nanoseconds: 3_000_000_000)
