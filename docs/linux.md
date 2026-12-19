@@ -97,8 +97,13 @@ holding left alt** for **hands-free**: just talk, no keys, until you do it again
 
 **Quick actions:** "open firefox", "open github.com", "make a folder called trip in my documents",
 "show me the trip folder", "volume to 30", "pause the music" are done at once (the Mac's fast lane):
-the app, the site, the folder, the volume (PipeWire or PulseAudio), the player (MPRIS). Only those,
-with typed arguments: nothing a model says can turn into a command.
+the app, the site, the folder, the volume (PipeWire or PulseAudio), the player (MPRIS). So are the
+Mac's "do things for me" requests: "search youtube for…", "open downloads", "find the tax return
+file", "scroll down", "find refund on this page", "next tab", "hide everything" and "bring my windows
+back", "check my email", "draft an email to ada@example.com saying…" (opened, never sent), "play
+blinding lights" (Spotify). Two differences from the Mac: a tab is picked by position (next,
+previous, first, last), not by its name, and windows are hidden all together. Only those, with typed
+arguments: nothing a model says can turn into a command.
 
 **The agent:** with the `openclicky` command-line tool and [Codex](https://github.com/openai/codex)
 installed (`cd agent && npm ci && npm run build && npm link`, then `npm i -g @openai/codex`; see

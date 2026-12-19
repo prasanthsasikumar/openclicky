@@ -320,6 +320,15 @@ def wire_up(dictation_key: str, start_recording: Callable[[], Any], transcribe: 
             return False
         return True
 
+    # The quick actions press keys and type through the same routes (scroll, find on page, tabs).
+    from . import actions as actions_module
+
+    actions_module.text_typer = type_live
+    if wayland and virtual_keyboard is not None:
+        actions_module.key_poster = actions_module.virtual_keyboard_poster(virtual_keyboard)
+    elif not wayland:
+        actions_module.key_poster = actions_module.xtest_poster(display_name)
+
     dictation = DictationTakeController(DictationHost(
         start_recording=start_recording,
         transcribe=transcribe,
@@ -1042,6 +1051,7 @@ def main(argv: list[str] | None = None) -> int:
         return True
 
     keep_signed_in()
+    threading.Thread(target=accounts.sign_in_a_guest_if_nothing_answers, daemon=True).start()
     GLib.timeout_add_seconds(accounts.REFRESH_CHECK_SECONDS, keep_signed_in)
     GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGINT, lambda: (Gtk.main_quit(), False)[1])
     GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, lambda: (Gtk.main_quit(), False)[1])

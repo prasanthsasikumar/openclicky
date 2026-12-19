@@ -181,6 +181,10 @@ class AccountForm:
 
     def sign_out(self) -> None:
         accounts.sign_out()
+        # Their choice: the next start does not sign this computer's guest in by itself.
+        from . import preferences
+
+        preferences.set_values(**{accounts.NO_AUTOMATIC_GUEST: True})
         self.waiting_for_code_from = None
         self._unconfirmed = False
         self.refresh()

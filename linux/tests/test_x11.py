@@ -50,6 +50,9 @@ def run_scenario(name: str, display: str, openclicky_home: Path | None = None, e
                        # The history goes to that private folder; the models downloaded on this
                        # computer are still found (the real-engine tests use them).
                        OPENCLICKY_MODELS_DIR=str(__import__("openclicky_linux.offline", fromlist=["models_directory"]).models_directory()))
+    # Never the real backend: a scenario that signed this computer's guest in again ended the
+    # installed app's own session (its refresh was refused an hour later).
+    environment.setdefault("BACKEND_URL", "http://127.0.0.1:9")
     # The speech engine a packaged copy keeps under the real data folder (engine.py).
     from openclicky_linux import engine
 

@@ -3,6 +3,7 @@ quick actions (typed arguments only, the Mac's sentences), with a stand-in CLI a
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import stat
 import time
@@ -226,7 +227,9 @@ def test_the_ask_lane_offers_quick_actions_where_the_agent_lane_does_not_run_and
                           agent_mode=lambda: True, ask_model=ask_model, desktop=lambda: stand_in.desktop)
     assert routing.answer("make a folder called trip in my documents", [], Conversation()) == "sure. Created trip on your Documents folder.[NEXT]"
     names, instructions = offered[0]
-    assert names == ["open_app", "open_url", "create_folder", "reveal_in_files", "set_volume", "media_control"]
+    assert names == ["open_app", "open_url", "create_folder", "reveal_in_files", "set_volume", "media_control",
+                     "web_search", "open_folder", "find_files", "scroll", "find_on_page", "switch_tab", "minimize_all",
+                     "restore_windows", "check_email", "draft_email", "play_music"]
     assert instructions == actions.TOOLS_INSTRUCTION
 
 
@@ -289,3 +292,74 @@ def test_the_rewrite_tool_writes_in_place_and_its_sentence_follows_the_answer():
     answer = lanes.answer("rephrase this", Screenshot(b"png", 10, 10, 1.0), Conversation(), extras=extras)
     assert answer == "made it politer. it's in place." and written == ["Could you send it?"]
     assert "write_in_place" in offered[0] and "open_app" in offered[0]
+
+
+def test_the_do_things_for_me_actions_use_typed_arguments_and_say_what_happened(tmp_path):
+    stand_in = StandInDesktop(tmp_path)
+    opened, pressed, typed, revealed, folders, mails = [], [], [], [], [], []
+    desktop = dataclasses.replace(
+        stand_in.desktop, open_url=opened.append, reveal=revealed.append, open_folder=folders.append,
+        press_keys=lambda keys: pressed.append(keys) or True, type_text=lambda text: typed.append(text) or True,
+        search_files=lambda words: [tmp_path / "Quarterly report.pdf", tmp_path / "report-old.txt"] if words == ["report"] else [],
+        open_mail=lambda mailto: mails.append(mailto) or True, open_inbox=lambda: True,
+        find_track=lambda query: ("spotify:track:abc123", "Blinding Lights by The Weeknd"), open_spotify=lambda uri: False)
+
+    assert actions.perform("web_search", {"query": "c++ & rust", "site": "youtube"}, desktop).did_something
+    assert opened[-1] == "https://www.youtube.com/results?search_query=c%2B%2B%20%26%20rust"
+    assert not actions.perform("web_search", {"query": "one\nrm -rf"}, desktop).did_something
+
+    (tmp_path / "Downloads").mkdir(exist_ok=True)
+    assert actions.perform("open_folder", {"location": "downloads", "name": "Downloads"}, desktop).sentence == "Opened your Downloads folder."
+    assert folders[-1].name == "Downloads"
+    assert not actions.perform("open_folder", {"location": "downloads", "name": "../etc"}, desktop).did_something
+
+    found = actions.perform("find_files", {"name": "report"}, desktop)
+    assert found.sentence == "Found Quarterly report.pdf and 1 more. It's selected in your files." and revealed[-1].name == "Quarterly report.pdf"
+    assert not actions.perform("find_files", {"name": "nothing like it"}, desktop).did_something
+
+    assert actions.perform("scroll", {"direction": "down", "pages": 3}, desktop).sentence == "Scrolled down."
+    assert pressed == [("pagedown",)] * 3
+    assert actions.perform("scroll", {"direction": "top"}, desktop).did_something and pressed[-1] == ("ctrl", "home")
+    assert not actions.perform("scroll", {"direction": "sideways"}, desktop).did_something
+
+    assert actions.perform("find_on_page", {"text": "refund policy"}, desktop).did_something
+    assert pressed[-1] == ("ctrl", "f") and typed == ["refund policy"]
+
+    assert actions.perform("switch_tab", {"which": "previous"}, desktop).did_something and pressed[-1] == ("ctrl", "shift", "tab")
+    assert not actions.perform("switch_tab", {"which": "the reddit one"}, desktop).did_something
+
+    actions._windows_are_hidden = False
+    assert not actions.perform("restore_windows", {}, desktop).did_something
+    assert actions.perform("minimize_all", {}, desktop).sentence == "Everything is out of the way." and pressed[-1] == ("super", "d")
+    assert actions.perform("restore_windows", {}, desktop).sentence == "Your windows are back."
+
+    draft = actions.perform("draft_email", {"to": "ada@example.com", "subject": "Lunch", "body": "Friday at one?\nA."}, desktop)
+    assert draft.sentence == "The draft is open in your mail app. It isn't sent until you send it."
+    assert mails[-1] == "mailto:ada@example.com?subject=Lunch&body=Friday%20at%20one%3F%0AA."
+    # A name, not an address: the recipient is left for the person; Gmail when they asked for it.
+    named = actions.perform("draft_email", {"to": "Ada <x@y.z>", "subject": "Hi", "app": "gmail"}, desktop)
+    assert "Add who it goes to" in named.sentence and opened[-1].startswith("https://mail.google.com/mail/?view=cm&fs=1&to=&su=Hi")
+    assert actions.perform("check_email", {}, desktop).sentence == "Your mail is open."
+
+    played = actions.perform("play_music", {"query": "blinding lights"}, desktop)
+    assert played.sentence == "Spotify isn't installed, so I opened Blinding Lights by The Weeknd in your browser."
+    assert opened[-1] == "https://open.spotify.com/track/abc123"
+
+
+def test_files_are_ranked_by_how_their_name_fits_and_the_song_by_shared_words(tmp_path):
+    names = ["my-report-final.pdf", "report.txt", "Reporting notes.md", "unrelated.txt", "annual report 2025.docx"]
+    assert [names[index] for index in actions.file_matches(["report"], names)] == [
+        "report.txt", "Reporting notes.md", "my-report-final.pdf", "annual report 2025.docx"]
+    (tmp_path / "Documents" / "deep").mkdir(parents=True)
+    (tmp_path / "Documents" / "deep" / "tax return 2025.pdf").write_text("")
+    (tmp_path / ".cache").mkdir()
+    (tmp_path / ".cache" / "tax return hidden.pdf").write_text("")
+    (tmp_path / "node_modules" / "tax").mkdir(parents=True)
+    (tmp_path / "node_modules" / "tax" / "tax return dep.js").write_text("")
+    assert [path.name for path in actions.search_home(["tax", "return"], tmp_path)] == ["tax return 2025.pdf"]
+
+    tracks = [{"uri": "spotify:track:1", "name": "Lights", "artists": ["Ellie Goulding"]},
+              {"uri": "spotify:track:2", "name": "Blinding Lights", "artists": ["The Weeknd"]},
+              {"uri": "https://evil.example/x", "name": "Blinding Lights Weeknd", "artists": ["x"]}]
+    assert actions.pick_track("blinding lights weeknd", tracks) == ("spotify:track:2", "Blinding Lights by The Weeknd")
+    assert actions.pick_track("anything", [{"uri": "file:///etc/passwd", "name": "x"}]) is None
