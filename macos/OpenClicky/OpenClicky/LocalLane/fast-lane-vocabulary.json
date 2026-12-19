@@ -19,7 +19,7 @@
   "screen": [
     "(click|tap|press|select|double click)( on)? .+",
     "send (this|the) (e-?mail|message|reply)",
-    "(play|open|pause|stop) the (first|second|third|fourth|last|next) (video|link|result|one)"
+    "(play|open|pause|stop) the (first|second|third|fourth|last) (video|link|result|one)"
   ],
   "sites": {
     "youtube": "youtube",
