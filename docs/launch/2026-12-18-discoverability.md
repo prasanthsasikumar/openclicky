@@ -60,12 +60,12 @@ One line:
 
 | Place | How | State |
 |---|---|---|
-| opensourcealternatives.to | "Submit your project" form at `/submit`; list as an alternative to OpenAI Skydive | not done |
-| AlternativeTo | add OpenClicky as an app; mark it as an alternative to OpenAI Skydive (no confirmed page for it yet, so it may need creating) and to Wispr Flow | not done |
+| opensourcealternatives.to | "Submit your project" form at `/submit`; list as an alternative to OpenAI Skydive | submitted 2026-12-20 (free tier); badge added to the README and the site footer 2026-12-20 (his go); they review within 72 hours of that |
+| AlternativeTo | add the app and its alternatives | submitted 2026-12-20 as alternativeto.net/software/openclicky (alternatives: Wispr Flow, Siri AI, Talon, ChatGPT; no Skydive entry exists there); free queue is very slow, paid review $25/$35 declined |
 | Product Hunt | in the 2026-09-09 launch plan, never done; needs the demo video and a maker comment | not done |
-| macaiapps | "Submit App" | not done |
-| openalternative.co | submission form | not done |
-| awesome-mac, awesome-ai-agents | one pull request each, one line, in the list's own format | not done (both were in the September plan) |
+| macaiapps | "Submit App" behind an emailed sign-in link; listings free, reviewed by hand | submitted 2026-12-20 (alternatives: HeyClicky, Wispr Flow) |
+| openalternative.co | form behind sign-in (Prasanth signed in 2026-12-20); rule: 250+ stars if the repo is under 6 months old, else 50+ | held: repo created 2026-09-03 with 78 stars, submit on or after 2027-03-03, rival: OpenAI Skydive |
+| awesome-mac, awesome-ai-agents | one pull request each, one line, in the list's own format | opened 2026-12-20: jaywcjlove/awesome-mac#6274, e2b-dev/awesome-ai-agents#2422 |
 | homebrew-cask | a cask in the main tap, next to our own `flowsxr/tap`; check its notability rule first (it may refuse a repo under its star threshold) | not done |
 | essamamdani.com roundup of Skydive alternatives | built from a GitHub search ranked by stars; the description and the `skydive-alternative` topic get a project in. Contact: hi@essamamdani.com | not done |
 | AlphaSignal | editorial@alphasignal.ai | not done |
