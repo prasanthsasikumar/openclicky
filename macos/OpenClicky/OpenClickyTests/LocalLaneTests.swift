@@ -13,9 +13,9 @@ import Testing
 /// Records whether the model was asked, so a matcher hit can be shown never to reach it.
 private final class ModelCalls: @unchecked Sendable {
     private let lock = NSLock()
-    private var count = 0
-    func record() { lock.withLock { count += 1 } }
-    var wasCalled: Bool { lock.withLock { count > 0 } }
+    private var called = false
+    func record() { lock.withLock { called = true } }
+    var wasCalled: Bool { lock.withLock { called } }
 }
 
 private struct RecordingModel: LocalAskModel {
