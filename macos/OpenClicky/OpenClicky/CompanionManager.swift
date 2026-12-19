@@ -2331,6 +2331,9 @@ final class CompanionManager: ObservableObject {
         case .textAlreadyReadsWell:
             outcomeForAnalytics = "local_rewrite_unchanged"
             sentence = Self.textAlreadyReadsWellSentence
+        case .chitChat(let reply):
+            outcomeForAnalytics = "local_chit_chat"
+            sentence = reply
         case .cloud:
             return
         }
