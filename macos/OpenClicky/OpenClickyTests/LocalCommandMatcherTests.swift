@@ -85,3 +85,32 @@ struct LocalCommandMatcherTests {
         #expect(matcher.match("“Minimize everything”") == .hit(toolName: "minimize_all", arguments: [:]))
     }
 }
+
+/// The matcher with the app's real name resolution over a stock macOS app list: an "open the …"
+/// request for a file or a thing must never open a built-in app whose name starts the same way.
+struct LocalCommandMatcherRealResolverTests {
+
+    private static let stockApps = ["Safari", "Mail", "Messages", "Notes", "Screenshot", "Games", "Music", "Terminal",
+                                    "Google Chrome", "Microsoft Word", "System Settings", "Finder", "Overcast"]
+
+    private static func matcher() throws -> LocalCommandMatcher {
+        LocalCommandMatcher(vocabulary: try #require(FastLaneVocabulary.bundled()),
+                            resolveApp: LocalCommandMatcher.strictAppResolver(installedAppNames: stockApps, defaultBrowserName: "Safari"))
+    }
+
+    @Test(arguments: ["Open the screenshot", "Open the message", "Open the note", "Start the game", "Start over", "Open music videos"])
+    func thingsAreNotApps(_ spoken: String) throws {
+        guard case .miss = try Self.matcher().match(spoken) else {
+            Issue.record("“\(spoken)” should miss")
+            return
+        }
+    }
+
+    @Test func exactNamesAliasesAndLastWordsOpen() throws {
+        let matcher = try Self.matcher()
+        #expect(matcher.match("Open Safari") == .hit(toolName: "open_app", arguments: ["name": "Safari"]))
+        #expect(matcher.match("Open Chrome") == .hit(toolName: "open_app", arguments: ["name": "Google Chrome"]))
+        #expect(matcher.match("Open Word") == .hit(toolName: "open_app", arguments: ["name": "Microsoft Word"]))
+        #expect(matcher.match("Open system settings") == .hit(toolName: "open_app", arguments: ["name": "System Settings"]))
+    }
+}

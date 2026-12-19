@@ -435,9 +435,8 @@ final class CompanionManager: ObservableObject {
         if builtLocalCommandMatcher == nil, let vocabulary = FastLaneVocabulary.bundled() {
             let installedAppNames = InstalledAppResolver.installedAppNamesOnThisMac()
             let defaultBrowserName = InstalledAppResolver.defaultBrowserNameOnThisMac()
-            builtLocalCommandMatcher = LocalCommandMatcher(vocabulary: vocabulary, resolveApp: { spokenName in
-                InstalledAppResolver.resolve(spoken: spokenName, installedAppNames: installedAppNames, defaultBrowserName: defaultBrowserName)
-            })
+            builtLocalCommandMatcher = LocalCommandMatcher(vocabulary: vocabulary, resolveApp: LocalCommandMatcher.strictAppResolver(
+                installedAppNames: installedAppNames, defaultBrowserName: defaultBrowserName))
             AppLog.append("local lane: ready (vocabulary v\(vocabulary.version), \(vocabulary.actions.count) actions)")
         }
         guard let builtLocalCommandMatcher else { return nil }
@@ -1941,7 +1940,7 @@ final class CompanionManager: ObservableObject {
                         let decision = await localLane.decide(transcript: transcript, replyLanguageCode: ReplyLanguage.currentCode, writingTarget: nil, budgetSeconds: 0)
                         guard !Task.isCancelled else { return }
                         if case .cloud = decision {} else {
-                            AppLog.append("talk: you said: \(transcript)")
+                            AppLog.append("talk: you said: \(transcript.prefix(300))")
                             await performLocalDecision(decision, transcript: transcript, writingTarget: nil)
                             await finishAskTurn()
                             return
@@ -1985,7 +1984,7 @@ final class CompanionManager: ObservableObject {
                             localRungOutcome = "cloud_" + reason.lowercased().replacingOccurrences(of: ":", with: "").split(separator: " ").joined(separator: "_")
                         } else {
                             guard !Task.isCancelled else { return }
-                            AppLog.append("talk: you said: \(transcript)")
+                            AppLog.append("talk: you said: \(transcript.prefix(300))")
                             await performLocalDecision(decision, transcript: transcript, writingTarget: earlyWritingTarget)
                             await finishAskTurn()
                             return

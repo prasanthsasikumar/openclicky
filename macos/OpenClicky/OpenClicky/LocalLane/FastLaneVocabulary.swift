@@ -22,11 +22,16 @@ nonisolated struct FastLaneVocabulary: Decodable, Equatable, Sendable {
         let slots: [String: String]
         /// Fixed arguments, e.g. ["action": "pause"].
         let arguments: [String: String]
+        /// Regex fragments that must not be found in any slot value ("play the video" is not music).
+        let avoid: [String]?
     }
 
     let version: Int
     /// Politeness and filler stripped from both ends ("can you", "please").
     let fillers: [String]
+    /// The fillers that may also be stripped from the end ("please", "for me"); "now" or "so" at
+    /// the end can be part of a name ("play Right Now"). nil means all fillers.
+    let trailingFillers: [String]?
     /// Whole words or phrases that mean more than one request or a pronoun: always a miss.
     let neverLocal: [String]
     let questionOpeners: [String]

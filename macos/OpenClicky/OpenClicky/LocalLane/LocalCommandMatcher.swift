@@ -30,6 +30,7 @@ nonisolated struct LocalCommandMatcher {
         let action: FastLaneVocabulary.Action
         let expression: NSRegularExpression
         let slotNames: [String]
+        let avoid: [NSRegularExpression]
     }
 
     private let compiled: [CompiledPattern]
@@ -48,8 +49,9 @@ nonisolated struct LocalCommandMatcher {
                     Range(match.range(at: 1), in: pattern).map { String(pattern[$0]) }
                 }
                 let withGroups = slot?.stringByReplacingMatches(in: pattern, range: range, withTemplate: "(?<$1>.+?)") ?? pattern
+                let avoid = (action.avoid ?? []).compactMap { try? NSRegularExpression(pattern: $0, options: [.caseInsensitive]) }
                 if let expression = Self.anchored(withGroups) {
-                    compiled.append(CompiledPattern(action: action, expression: expression, slotNames: slotNames))
+                    compiled.append(CompiledPattern(action: action, expression: expression, slotNames: slotNames, avoid: avoid))
                 }
             }
         }
@@ -66,12 +68,14 @@ nonisolated struct LocalCommandMatcher {
     func match(_ transcript: String) -> LocalCommandMatch {
         let bare = Self.cleaned(transcript, fillers: [])
         let leadingStripped = Self.cleaned(transcript, fillers: vocabulary.fillers, fromTheEndToo: false)
-        let cleaned = Self.cleaned(transcript, fillers: vocabulary.fillers)
+        let cleaned = Self.cleaned(transcript, fillers: vocabulary.fillers, trailingFillers: vocabulary.trailingFillers)
         let lower = cleaned.lowercased()
 
         // Before the empty check: "Thank you." is all filler.
         if let kind = chitChatKind(bare.lowercased()) ?? chitChatKind(leadingStripped.lowercased()) ?? chitChatKind(lower) { return .chitChat(kind: kind) }
         guard !lower.isEmpty else { return .miss(reason: "empty") }
+        // "Search for cats, open Safari": a second clause is a second request, even without "and".
+        if clauseCount(transcript) > 1 { return .miss(reason: "two requests") }
         for opener in vocabulary.questionOpeners where lower == opener || lower.hasPrefix(opener + " ") {
             return .miss(reason: "question")
         }
@@ -90,6 +94,10 @@ nonisolated struct LocalCommandMatcher {
                 if let slotRange = Range(found.range(withName: name), in: cleaned) {
                     values[name] = String(cleaned[slotRange]).trimmingCharacters(in: .whitespaces)
                 }
+            }
+            if values.values.contains(where: { value in pattern.avoid.contains { Self.found($0, in: value) } }) {
+                firstFailure = firstFailure ?? "avoided"
+                continue
             }
             switch arguments(for: pattern.action, slotValues: values) {
             case .success(let arguments):
@@ -131,19 +139,54 @@ nonisolated struct LocalCommandMatcher {
         case "site":
             return vocabulary.sites[lower]
         case "level":
-            for token in SpokenNumbers.digitize(lower).split(whereSeparator: { !$0.isNumber }) {
-                if let level = Int(token), (0...100).contains(level) { return String(level) }
-            }
-            return nil
+            // Only a level by itself: "up by 10" or "3 notches higher" is a change, not a level.
+            let digits = SpokenNumbers.digitize(lower).replacingOccurrences(of: "%", with: "").trimmingCharacters(in: .whitespaces)
+            guard digits.range(of: "^[0-9]{1,3}$", options: .regularExpression) != nil, let level = Int(digits), (0...100).contains(level) else { return nil }
+            return String(level)
         case "direction":
             return ScrollDirection(rawValue: lower)?.rawValue
         case "url":
             // Only something shaped like a host: a bare word is an app or a page name, not a site.
             guard lower.contains(".") else { return nil }
+            // "Open README.md" is a file, even where .md is a real top-level domain.
+            let lastLabel = lower.split(separator: "/").first?.split(separator: ".").last.map(String.init) ?? ""
+            guard !Self.fileExtensions.contains(lastLabel) else { return nil }
             return LocalAskIntentMapper.websiteURL(spoken: lower)
         default:
             return raw.isEmpty ? nil : raw
         }
+    }
+
+    static let fileExtensions: Set<String> = ["txt", "pdf", "md", "doc", "docx", "rtf", "pages", "key", "numbers", "xls", "xlsx",
+                                              "csv", "ppt", "pptx", "png", "jpg", "jpeg", "gif", "heic", "mov", "mp4", "mp3",
+                                              "wav", "zip", "dmg", "swift", "py", "js", "ts", "json", "html", "sh"]
+
+    /// Clauses with words in them once fillers are gone: "Open Safari, please!" is one.
+    private func clauseCount(_ transcript: String) -> Int {
+        let characters = Array(transcript)
+        var clauses: [String] = []
+        var current = ""
+        for (index, character) in characters.enumerated() {
+            let breaksClause: Bool
+            switch character {
+            case ",", ";", "!", "?": breaksClause = true
+            case ".":
+                // A dot inside a word ("youtube.com", "2.5") does not end a clause.
+                let after = index + 1 < characters.count ? characters[index + 1] : " "
+                breaksClause = !(after.isLetter || after.isNumber)
+            default: breaksClause = false
+            }
+            if breaksClause { clauses.append(current); current = "" } else { current.append(character) }
+        }
+        clauses.append(current)
+        return clauses.filter { clause in
+            let stripped = Self.cleaned(clause, fillers: vocabulary.fillers).lowercased()
+            return !stripped.isEmpty && chitChatKind(stripped) == nil
+        }.count
+    }
+
+    private static func found(_ expression: NSRegularExpression, in text: String) -> Bool {
+        expression.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
     }
 
     private func chitChatKind(_ text: String) -> String? {
@@ -160,6 +203,24 @@ nonisolated struct LocalCommandMatcher {
         expression.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
     }
 
+    // MARK: - App names
+
+    /// The app resolver's answer only when the words name the app outright: its whole name, an
+    /// alias ("browser", "email"), or the last word of a longer name ("chrome", "word"). The
+    /// resolver's prefix rule ("message" → Messages, "screenshot"… ) is for a model that already
+    /// decided an app was meant; here a thing or a file must not open a built-in app.
+    static func strictAppResolver(installedAppNames: [String], defaultBrowserName: String?) -> (String) -> String? {
+        { spoken in
+            guard let resolved = InstalledAppResolver.resolve(spoken: spoken, installedAppNames: installedAppNames, defaultBrowserName: defaultBrowserName) else { return nil }
+            let said = spoken.lowercased().split(separator: " ").joined(separator: " ")
+            let name = resolved.lowercased()
+            let nameWords = name.split(separator: " ")
+            if said == name || InstalledAppResolver.isAlias(spoken) { return resolved }
+            if nameWords.count >= 2, let last = nameWords.last, said == String(last) { return resolved }
+            return nil
+        }
+    }
+
     // MARK: - Normalising
 
     /// Lowercased, punctuation and curly quotes gone, fillers stripped from both ends, spaces collapsed.
@@ -169,7 +230,7 @@ nonisolated struct LocalCommandMatcher {
 
     /// As `normalized`, keeping the person's capitals so slots ("Skyline R34", a folder name) read as said.
     /// `fromTheEndToo: false` keeps a trailing filler: "bye for now" must not lose its "now".
-    static func cleaned(_ transcript: String, fillers: [String], fromTheEndToo: Bool = true) -> String {
+    static func cleaned(_ transcript: String, fillers: [String], fromTheEndToo: Bool = true, trailingFillers: [String]? = nil) -> String {
         let characters = Array(transcript.replacingOccurrences(of: "’", with: "'").replacingOccurrences(of: "‘", with: "'"))
         var kept = ""
         for (index, character) in characters.enumerated() {
@@ -189,6 +250,7 @@ nonisolated struct LocalCommandMatcher {
         }
         var words = kept.split(separator: " ").map(String.init)
         let fillerWords = fillers.map { $0.split(separator: " ").map(String.init) }.sorted { $0.count > $1.count }
+        let trailingWords = Set((trailingFillers ?? fillers).map { $0.split(separator: " ").map(String.init) })
         var stripped = true
         while stripped && !words.isEmpty {
             stripped = false
@@ -196,7 +258,7 @@ nonisolated struct LocalCommandMatcher {
                 if words.count >= filler.count, words.prefix(filler.count).map({ $0.lowercased() }) == filler {
                     words.removeFirst(filler.count)
                     stripped = true
-                } else if fromTheEndToo, words.count >= filler.count, words.suffix(filler.count).map({ $0.lowercased() }) == filler {
+                } else if fromTheEndToo, trailingWords.contains(filler), words.count > filler.count + 1, words.suffix(filler.count).map({ $0.lowercased() }) == filler {
                     words.removeLast(filler.count)
                     stripped = true
                 }

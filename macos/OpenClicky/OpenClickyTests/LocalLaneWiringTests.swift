@@ -39,3 +39,12 @@ struct LocalLaneWiringTests {
         #expect(!detail.contains("Not available"))
     }
 }
+
+/// The About page must not promise the log holds none of your words: requests done on this Mac
+/// (and fast voice) are logged as "you said".
+struct ReportBugCopyTests {
+    @Test func reportBugCopySaysWhichWordsAreLogged() {
+        #expect(!SettingsAboutPage.reportBugDetail.contains("not what you said"))
+        #expect(SettingsAboutPage.reportBugDetail.contains("not what you dictate"))
+    }
+}
