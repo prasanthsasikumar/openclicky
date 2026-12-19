@@ -104,12 +104,21 @@ enum MacActionOutcome: Equatable {
     case noBrowserOpen
     case noSuchTab
     case browserNotAllowed
+    /// `type_text` typed this many characters into the field in front. The text itself is not
+    /// kept: it may be private, and the outcome goes to the log.
+    case typedText(characters: Int)
+    case typingRefused(TaskTypingRefusal)
+    case invalidText
+    case pressedKey(String)
+    /// Return where it could send or confirm something: asked about, not pressed.
+    case keyNeedsConfirmation(String)
+    case invalidKey
     case failed(String)
 
     /// True when the action did what was asked (the tour counts it as a task handed over).
     var didSomething: Bool {
         switch self {
-        case .openedApp, .createdFolder, .folderAlreadyExists, .revealed, .openedURL, .volumeSet, .mediaControlled, .playerControlled, .searched, .minimizedWindows, .restoredWindows, .unreadMail, .openedGmailInbox, .draftedEmail, .playingTrack, .openedSpotifySearch, .scrolled, .stoppedScrolling, .openedFolder, .foundFiles, .searchedPage, .switchedTab: return true
+        case .openedApp, .createdFolder, .folderAlreadyExists, .revealed, .openedURL, .volumeSet, .mediaControlled, .playerControlled, .searched, .minimizedWindows, .restoredWindows, .unreadMail, .openedGmailInbox, .draftedEmail, .playingTrack, .openedSpotifySearch, .scrolled, .stoppedScrolling, .openedFolder, .foundFiles, .searchedPage, .switchedTab, .typedText, .pressedKey: return true
         default: return false
         }
     }
@@ -130,7 +139,7 @@ enum MacActionOutcome: Equatable {
         case .mailUnavailable:
             return spokenSentence + " Mail is on screen in the latest screenshot; read the unread rows if you can see them."
         case .draftedEmail:
-            return spokenSentence + " If they ask you to send it, say you never send email and that it is open in front of them."
+            return spokenSentence + " It is a draft, open in front of them; you never send it on your own."
         case .windowAppNotRunning:
             return spokenSentence + " Call open_app if they want it opened."
         case .scrolled(_, .continuous):
@@ -150,6 +159,18 @@ enum MacActionOutcome: Equatable {
             return "Switched to the tab \(title). It is the latest screenshot; say in a few words what is on it."
         case .noSuchTab:
             return spokenSentence + " Name the open tabs you can see in the screenshot, briefly, so they can pick one."
+        case .typedText:
+            return "Typed it into the field in front; Return was not pressed. The latest screenshot shows the screen now. If the text is not in the field, say so instead of saying it was typed (the field may not have had the cursor: click it and type again). To submit a search or an address, call press_key with return."
+        case .typingRefused(.notATextField):
+            return spokenSentence + " Call click on the field first, then type_text again."
+        case .typingRefused:
+            return spokenSentence + " Do not try another way; tell them in a few words."
+        case .pressedKey(let key):
+            return "Pressed \(key). The latest screenshot shows the screen now. If it looks the same as before, say nothing happened instead of saying it worked."
+        case .keyNeedsConfirmation(let key):
+            return "Not pressed: \(key) here could send, post or confirm something. Ask them in a few words whether to go ahead (\"Shall I send it?\"). Only when they then say yes, call press_key with \(key) again; if they say anything else, leave it."
+        case .invalidKey:
+            return spokenSentence + " The keys are return, tab, escape, delete, up, down, left, right, pageup, pagedown, shift+tab, and cmd with l, t, n, f, a, c, v, z or r."
         default:
             return spokenSentence
         }
@@ -177,6 +198,15 @@ enum MacActionOutcome: Equatable {
             return "find_on_page: \(text.count)-character search typed"
         case .switchedTab:
             return "switch_tab: switched"
+        // Typed text can be private.
+        case .typedText(let characters):
+            return "type_text: \(characters) characters typed"
+        case .typingRefused(let refusal):
+            return "type_text: refused, \(refusal)"
+        case .pressedKey(let key):
+            return "press_key: \(key)"
+        case .keyNeedsConfirmation(let key):
+            return "press_key: \(key) waits for a yes"
         default:
             return spokenSentence
         }
@@ -187,15 +217,18 @@ enum MacActionOutcome: Equatable {
     /// Whether that look can come at once: a scroll changes the window in front within a frame
     /// or two, unlike a page that has to load.
     var looksWithoutWaitingForAPage: Bool {
-        if case .scrolled = self { return true }
-        return false
+        switch self {
+        // Typed text is in the field within a frame or two; a key press may load a page.
+        case .scrolled, .typedText: return true
+        default: return false
+        }
     }
 
     var thenLooksAtScreen: Bool {
         switch self {
         // A continuous scroll is still moving, so a screenshot would show nothing settled.
         case .scrolled(_, let amount): return amount != .continuous
-        case .openedURL, .searched, .openedGmailInbox, .mailUnavailable, .openedFolder, .foundFiles, .switchedTab: return true
+        case .openedURL, .searched, .openedGmailInbox, .mailUnavailable, .openedFolder, .foundFiles, .switchedTab, .typedText, .pressedKey: return true
         case .draftedEmail(let app, _, _): return app == .gmail
         default: return false
         }
@@ -326,6 +359,24 @@ enum MacActionOutcome: Equatable {
             return "I couldn't find that tab."
         case .browserNotAllowed:
             return "macOS didn't let me control the browser. Allow OpenClicky under System Settings, Privacy & Security, Automation."
+        case .typedText:
+            return "Typed it."
+        case .typingRefused(let refusal):
+            switch refusal {
+            case .passwordField: return "That's a password field; I never type passwords. You type it."
+            case .terminal: return "I don't type into a terminal; it would run what I type."
+            case .notATextField: return "The cursor isn't in a text box, so I didn't type anything."
+            case .nothingInFront: return "There's no app in front for me to type into."
+            case .needsAccessibility: return "I need the Accessibility permission for that: System Settings, Privacy & Security, Accessibility."
+            }
+        case .invalidText:
+            return "I didn't catch what to type, or it was too long to type in one go."
+        case .pressedKey:
+            return "Done."
+        case .keyNeedsConfirmation:
+            return "That could send or confirm something. Shall I go ahead?"
+        case .invalidKey:
+            return "That isn't a key I press."
         case .failed(let reason):
             return "That didn't work: \(reason)."
         }
@@ -413,6 +464,11 @@ enum MacAction: Equatable {
     case findOnPage(text: String)
     /// Another tab of the browser in front.
     case switchTab(BrowserTabTarget)
+    /// Types into the field that has the keyboard in the app in front. Never presses Return.
+    case typeText(String)
+    /// Presses one key of the closed set. `confirmed` is false as parsed; only the voice lane
+    /// sets it, after the person said yes to this very press (`TaskConfirmation`).
+    case pressKey(TaskKeyPress, confirmed: Bool)
 }
 
 /// Performs the fast-lane actions. The AppKit calls are injected so the whole runner can be tested
@@ -460,6 +516,8 @@ final class MacActionRunner {
         var revealFiles: ([URL]) -> Void
         var findOnPage: (String) async -> FindOnPageResult
         var switchTab: (BrowserTabTarget) -> BrowserTabSwitchResult
+        var typeText: (String) -> TaskTypingResult
+        var pressKey: (TaskKeyPress, Bool) -> TaskKeyResult
 
         init(
             controlPlayer: @escaping (MediaCommand) async -> Bool = { _ in false },
@@ -481,7 +539,9 @@ final class MacActionRunner {
             findFiles: @escaping (String) async -> [URL] = { _ in [] },
             revealFiles: @escaping ([URL]) -> Void = { _ in },
             findOnPage: @escaping (String) async -> FindOnPageResult = { _ in .noApp },
-            switchTab: @escaping (BrowserTabTarget) -> BrowserTabSwitchResult = { _ in .noBrowser }
+            switchTab: @escaping (BrowserTabTarget) -> BrowserTabSwitchResult = { _ in .noBrowser },
+            typeText: @escaping (String) -> TaskTypingResult = { _ in .refused(.nothingInFront) },
+            pressKey: @escaping (TaskKeyPress, Bool) -> TaskKeyResult = { _, _ in .nothingInFront }
         ) {
             self.controlPlayer = controlPlayer
             self.minimizeAllWindows = minimizeAllWindows
@@ -503,6 +563,8 @@ final class MacActionRunner {
             self.revealFiles = revealFiles
             self.findOnPage = findOnPage
             self.switchTab = switchTab
+            self.typeText = typeText
+            self.pressKey = pressKey
         }
 
         static let inert = Extras()
@@ -706,6 +768,20 @@ final class MacActionRunner {
             case .noSuchTab: return .noSuchTab
             case .notAllowed: return .browserNotAllowed
             }
+
+        case .typeText(let text):
+            switch extras.typeText(text) {
+            case .typed: return .typedText(characters: text.count)
+            case .refused(let refusal): return .typingRefused(refusal)
+            }
+
+        case .pressKey(let keyPress, let confirmed):
+            switch extras.pressKey(keyPress, confirmed) {
+            case .pressed: return .pressedKey(keyPress.name)
+            case .needsConfirmation: return .keyNeedsConfirmation(keyPress.name)
+            case .nothingInFront: return .nothingInFront
+            case .needsAccessibility: return .needsAccessibility
+            }
         }
     }
 
@@ -800,7 +876,9 @@ final class MacActionRunner {
                 findFiles: { query in await ScreenNavigation.findFiles(named: query) },
                 revealFiles: { fileURLs in NSWorkspace.shared.activateFileViewerSelecting(fileURLs) },
                 findOnPage: { text in await ScreenNavigation.findOnPage(text) },
-                switchTab: { target in BrowserControl.switchTab(to: target) }
+                switchTab: { target in BrowserControl.switchTab(to: target) },
+                typeText: { text in TaskActions.type(text) },
+                pressKey: { keyPress, confirmed in TaskActions.press(keyPress, confirmed: confirmed) }
             )
         )
     }
@@ -865,6 +943,27 @@ extension MacAction {
     /// set and there is no path or command anywhere in the schema, so a mishearing cannot widen
     /// what the fast lane is able to do. `parse` below reads the calls these produce.
     // nonisolated so the test target can build the definitions without a main-actor hop; it touches no state.
+    /// The two tools that let the voice model get through a task on screen: typing and keys.
+    /// Offered to the Realtime voice lane only, which looks at the screen again after each
+    /// action and can hear the person's yes; the other lanes run at most two quick actions
+    /// from one screenshot.
+    nonisolated static func taskToolDefinitions() -> [[String: Any]] {
+        [
+            [
+                "type": "function",
+                "name": "type_text",
+                "description": "Type text into the text box that has the cursor in the app in front, as part of doing a task on screen for them ('search for flights to Boston' after clicking the search box, filling in a form field). Click the box first if the cursor is not in it. It never presses Return and never types passwords. Not for rewriting text they wrote (write_in_place) and not for dictation.",
+                "parameters": ["type": "object", "properties": ["text": ["type": "string", "description": "Exactly what to type."]], "required": ["text"]],
+            ],
+            [
+                "type": "function",
+                "name": "press_key",
+                "description": "Press one key in the app in front, as part of doing a task on screen: return to submit a search or an address, tab to go to the next field, escape to close a pop-up, cmd+l for the browser's address bar, cmd+t for a new tab. Return in a message or an email may send it: the tool then answers that it needs their yes, and you ask them.",
+                "parameters": ["type": "object", "properties": ["key": ["type": "string", "enum": TaskKeyPress.offeredKeyNames, "description": "The key, or the shortcut written with a plus."]], "required": ["key"]],
+            ],
+        ]
+    }
+
     nonisolated static func realtimeToolDefinitions() -> [[String: Any]] {
         let locations = MacActionLocation.allCases.map(\.rawValue)
         let locationProperty: [String: Any] = [
@@ -1165,6 +1264,15 @@ extension MacAction {
             // Typed into a find bar, so a shorter cap than a web search's.
             guard let text = MacActionValidation.searchQuery(string("text")), text.count <= 100 else { return .badArguments(.invalidQuery) }
             return .action(.findOnPage(text: text))
+
+        case "type_text":
+            // Not trimmed like the other arguments: a leading space can be part of what to type.
+            guard let text = TaskActions.typedText(arguments["text"] as? String ?? "") else { return .badArguments(.invalidText) }
+            return .action(.typeText(text))
+
+        case "press_key":
+            guard let keyPress = TaskKeyPress.parse(string("key")) else { return .badArguments(.invalidKey) }
+            return .action(.pressKey(keyPress, confirmed: false))
 
         default:
             return .notAFastAction
