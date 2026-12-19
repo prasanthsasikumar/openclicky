@@ -748,7 +748,10 @@ struct FastActionToolDefinitionTests {
         for tool in ["minimize_all", "web_search", "play_music", "check_email", "draft_email"] { #expect(instructions.contains(tool)) }
         #expect(instructions.contains(CompanionManager.commandOrQuestionInstruction))
         #expect(CompanionManager.commandOrQuestionInstruction.contains("Do not explain how they could do it themselves"))
-        #expect(CompanionManager.commandOrQuestionInstruction.contains("never send email"))
+        #expect(CompanionManager.neverSendsInstruction.contains("never send email"))
+        #expect(CompanionManager.accountToolsInstruction.contains(CompanionManager.neverSendsInstruction))
+        #expect(instructions.contains(CompanionManager.sendsAfterAYesInstruction))
+        #expect(!instructions.contains(CompanionManager.neverSendsInstruction))
         #expect(CompanionManager.accountToolsInstruction.contains(CompanionManager.commandOrQuestionInstruction))
         #expect(CompanionManager.accountToolsInstruction.contains("check your email"))
     }
@@ -828,6 +831,11 @@ struct FastActionToolDefinitionTests {
             case .switchTab(let target):
                 #expect(arguments["which"] as? String == "named")
                 #expect(target == .named(arguments["name"] as? String ?? ""))
+            case .typeText(let text):
+                #expect(text == arguments["text"] as? String)
+            case .pressKey(let keyPress, let confirmed):
+                #expect(keyPress.name == arguments["key"] as? String)
+                #expect(!confirmed)
             }
         }
     }

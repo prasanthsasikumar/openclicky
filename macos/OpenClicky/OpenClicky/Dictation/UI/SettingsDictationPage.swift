@@ -255,6 +255,8 @@ private struct MicrophoneTestRow: View {
     @State private var isTesting = false
     @State private var testLevel: CGFloat = 0
     @State private var testEngine: AVAudioEngine?
+    /// The test's microphone when it is not the Mac's default (see `InputOnlyMicrophone`).
+    @State private var testMicrophone: InputOnlyMicrophone?
     /// Why the last test could not start. The button used to do nothing at all, which looked
     /// exactly like a microphone that hears nothing (a tester, 2026-10-27).
     @State private var testStartProblem: String?
@@ -281,17 +283,33 @@ private struct MicrophoneTestRow: View {
         let engine = AVAudioEngine()
         // The microphone a take would record from: a handheld's when it stands in for the choice.
         let microphoneUID = HandheldMicrophone.currentUID(personsChoiceUID: settings.preferredMicrophoneUID)
+        let testLevelBinding = $testLevel
+        let microphoneName = MicrophoneDevices.effectiveInputName(preferredUID: microphoneUID) ?? "no microphone"
+        if MicrophoneDevices.choiceDiffersFromDefault(preferredUID: microphoneUID),
+           let chosenDeviceID = MicrophoneDevices.deviceIDToSelect(preferredUID: microphoneUID) {
+            do {
+                let microphone = try InputOnlyMicrophone(deviceID: chosenDeviceID, onBuffer: Self.makeLevelHandler { level in
+                    DispatchQueue.main.async { testLevelBinding.wrappedValue = level }
+                })
+                AppLog.append("microphone test: \(microphoneName), \(Int(microphone.format.sampleRate)) Hz, recorded on its own, permission \(AVCaptureDevice.authorizationStatus(for: .audio).rawValue)")
+                try microphone.start()
+                testMicrophone = microphone
+                isTesting = true
+            } catch {
+                testStartProblem = "\(microphoneName) wouldn't start. Pick another input, or reconnect it."
+                AppLog.append("microphone test: start failed: \(error)")
+            }
+            return
+        }
         MicrophoneDevices.apply(preferredUID: microphoneUID, to: engine)
         let input = engine.inputNode
         let format = MicrophoneDevices.tapFormat(of: input)
-        let microphoneName = MicrophoneDevices.effectiveInputName(preferredUID: microphoneUID) ?? "no microphone"
         AppLog.append("microphone test: \(microphoneName), \(Int(format.sampleRate)) Hz, \(format.channelCount) ch, permission \(AVCaptureDevice.authorizationStatus(for: .audio).rawValue)")
         guard format.sampleRate > 0 else {
             testStartProblem = "\(microphoneName) gave no audio. Check Privacy & Security › Microphone, or pick another input."
             AppLog.append("microphone test: no input format")
             return
         }
-        let testLevelBinding = $testLevel
         input.installTap(onBus: 0, bufferSize: 1024, format: format, block: Self.makeLevelTap { level in
             DispatchQueue.main.async { testLevelBinding.wrappedValue = level }
         })
@@ -310,7 +328,12 @@ private struct MicrophoneTestRow: View {
     /// The tap runs on the CoreAudio render thread, so it is built outside the view's main-actor
     /// isolation and touches nothing but the buffer and the callback it was given.
     nonisolated private static func makeLevelTap(onLevel: @escaping @Sendable (CGFloat) -> Void) -> AVAudioNodeTapBlock {
-        return { buffer, _ in
+        let handleBuffer = makeLevelHandler(onLevel: onLevel)
+        return { buffer, _ in handleBuffer(buffer) }
+    }
+
+    nonisolated private static func makeLevelHandler(onLevel: @escaping @Sendable (CGFloat) -> Void) -> @Sendable (AVAudioPCMBuffer) -> Void {
+        return { buffer in
             guard let channel = buffer.floatChannelData?[0] else { return }
             var sum: Float = 0
             for index in 0..<Int(buffer.frameLength) { sum += channel[index] * channel[index] }
@@ -320,6 +343,8 @@ private struct MicrophoneTestRow: View {
     }
 
     private func stopTest() {
+        testMicrophone?.stop()
+        testMicrophone = nil
         testEngine?.inputNode.removeTap(onBus: 0)
         testEngine?.stop()
         testEngine = nil

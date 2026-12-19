@@ -195,9 +195,22 @@ final class DictationTakeController: ObservableObject {
     /// The loudest level the microphone reported during this take; nil until it reports any
     /// (the tests drive takes without a microphone).
     private var loudestLevelThisTake: CGFloat?
-    /// How many levels the microphone reported this take: a real one reports many a second, so
-    /// a handful is too little audio to call silent.
+    /// How many levels the microphone reported this take: a real one reports many a second.
     private var levelSamplesThisTake = 0
+    /// Fewer levels than this is too little audio to judge at all (the first is the reset to zero
+    /// as the microphone opens).
+    static let fewestLevelsToCallATakeSilent = 3
+    /// Fewer than this and the take was a tap: too short to blame the microphone for its silence.
+    static let fewestLevelsToBlameTheMicrophone = 10
+    /// The microphone reported levels this take and none reached a voice's.
+    private var takeHeardOnlySilence: Bool {
+        guard let loudestLevelThisTake else { return false }
+        return levelSamplesThisTake >= Self.fewestLevelsToCallATakeSilent && loudestLevelThisTake < Self.silentTakeLevel
+    }
+    /// What a silent take says: the microphone hint only when it listened long enough to mean it.
+    private var silentTakeMessage: String {
+        levelSamplesThisTake >= Self.fewestLevelsToBlameTheMicrophone ? "didn't catch that. \(silentMicrophoneHint)" : "didn't catch that"
+    }
     /// Below this the whole take was room noise: a microphone that hears nothing (the headphone
     /// jack with speakers in it), whose silence the offline recogniser wrote down as "no".
     static let silentTakeLevel: CGFloat = 0.03
@@ -706,8 +719,8 @@ final class DictationTakeController: ObservableObject {
     private func failTakeThatHeardNoWords(takeID failedTakeID: UUID) {
         let loudestLevelDescription = loudestLevelThisTake.map { String(format: "%.3f", Double($0)) } ?? "none"
         AppLog.append("take \(failedTakeID.uuidString.prefix(8)) no words (loudest \(loudestLevelDescription), \(levelSamplesThisTake) levels)")
-        if let loudestLevelThisTake, levelSamplesThisTake >= 10, loudestLevelThisTake < Self.silentTakeLevel {
-            failTake("didn't catch that. \(silentMicrophoneHint)", takeID: failedTakeID)
+        if takeHeardOnlySilence {
+            failTake(silentTakeMessage, takeID: failedTakeID)
         } else {
             failTake("didn't catch that", takeID: failedTakeID)
         }
@@ -744,10 +757,11 @@ final class DictationTakeController: ObservableObject {
             return
         }
         // Words from a take the microphone never heard a voice in are the engine's guess at
-        // silence, not what was said: nothing is pasted.
-        if let loudestLevelThisTake, levelSamplesThisTake >= 10, loudestLevelThisTake < Self.silentTakeLevel, liveTypingAtFinish?.hasTyped != true {
+        // silence, not what was said: nothing is pasted. That holds for a quick wordless tap of
+        // the key too, a few buffers of room noise that a recogniser writes down as "you".
+        if takeHeardOnlySilence, let loudestLevelThisTake, liveTypingAtFinish?.hasTyped != true {
             AppLog.append("take \(thisTakeID.uuidString.prefix(8)) heard only silence (loudest \(String(format: "%.3f", Double(loudestLevelThisTake)))); dropped \(raw.count) characters")
-            failTake("didn't catch that. \(silentMicrophoneHint)", takeID: thisTakeID)
+            failTake(silentTakeMessage, takeID: thisTakeID)
             return
         }
         let duration = Date().timeIntervalSince(takeStartedAt)

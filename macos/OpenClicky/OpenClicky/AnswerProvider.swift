@@ -7,7 +7,7 @@
 //  ProviderRouter picks one of these sources, ClaudeAPI hands the same request to an
 //  `AnswerProvider`:
 //    - OpenAI-compatible chat (OpenAIChatAnswerProvider): OpenAI, OpenRouter, Groq, Mistral, xAI,
-//      DeepSeek, OpenCode Zen
+//      DeepSeek, OpenCode Zen, and any other at an address the person types (CustomEndpoint.swift)
 //    - Google Gemini (GeminiAnswerProvider)
 //    - the Claude Code CLI on the person's Claude plan (ClaudeCodeAnswerProvider)
 //    - Codex on the person's ChatGPT plan (CodexAnswerProvider)
@@ -18,7 +18,7 @@ import Foundation
 
 /// The services that can answer, as the router and Settings name them.
 nonisolated enum AnswerSource: String, CaseIterable, Identifiable, Sendable {
-    case anthropic, openAI, openRouter, gemini, groq, mistral, xai, deepseek, openCode, claudeCodePlan, codexPlan, openClickyAccount
+    case anthropic, openAI, openRouter, gemini, groq, mistral, xai, deepseek, openCode, customOpenAI, claudeCodePlan, codexPlan, openClickyAccount
 
     var id: String { rawValue }
 
@@ -34,6 +34,7 @@ nonisolated enum AnswerSource: String, CaseIterable, Identifiable, Sendable {
         case .xai: return "Grok"
         case .deepseek: return "DeepSeek"
         case .openCode: return "OpenCode"
+        case .customOpenAI: return "your server"
         case .claudeCodePlan: return "Claude Code"
         case .codexPlan: return "Codex"
         case .openClickyAccount: return "free credits"
@@ -51,6 +52,7 @@ nonisolated enum AnswerSource: String, CaseIterable, Identifiable, Sendable {
         case .xai: return "xAI (Grok)"
         case .deepseek: return "DeepSeek"
         case .openCode: return "OpenCode Zen"
+        case .customOpenAI: return "Your OpenAI-compatible server"
         case .claudeCodePlan: return "Claude Code (your Claude plan)"
         case .codexPlan: return "Codex (your ChatGPT plan)"
         case .openClickyAccount: return "OpenClicky free credits"
@@ -72,11 +74,13 @@ nonisolated enum AnswerSource: String, CaseIterable, Identifiable, Sendable {
         // Kimi K3 reads screenshots on Zen's chat completions endpoint (opencode.ai/inference/v1/models);
         // K2.5 and K2.6 answered "Model access is disabled" on 2026-11-05.
         case .openCode: return "kimi-k3"
+        case .customOpenAI: return nil // the one named, else the first it serves (CustomEndpoint.defaultModel)
         case .claudeCodePlan, .codexPlan, .openClickyAccount: return nil // the CLI's or backend's own
         }
     }
 
-    /// The OpenAI-compatible chat completions endpoint, for the sources that speak it.
+    /// The OpenAI-compatible chat completions endpoint, for the sources that speak it. The custom
+    /// source's is whatever the person typed (CustomEndpoint.chatCompletionsURL).
     var chatCompletionsURL: URL? {
         switch self {
         case .openAI: return URL(string: "https://api.openai.com/v1/chat/completions")

@@ -69,6 +69,10 @@ final class BuddyDictationManager: NSObject, ObservableObject {
     /// on another device, or on the same one at a new sample rate, gets a new engine
     /// (`MicrophoneDevices.keptEngineIsStale`).
     private var audioEngineDeviceID: AudioDeviceID?
+    /// A chosen microphone that is not the Mac's default records here instead of `audioEngine`
+    /// (see `InputOnlyMicrophone`: an engine's output follows the default, and Bluetooth headphones
+    /// as the default stopped a chosen Yeti dead, 2026-12-20).
+    private var inputOnlyMicrophone: InputOnlyMicrophone?
     private var activeTranscriptionSession: (any BuddyStreamingTranscriptionSession)?
     /// Which session the callbacks may speak for. Each session gets a new identity before it is
     /// opened, and it is cleared when the session ends, so a late partial, final or error from an
@@ -223,8 +227,7 @@ final class BuddyDictationManager: NSObject, ObservableObject {
         let finalTranscriptFallbackDelaySeconds = activeTranscriptionSession?.finalTranscriptFallbackDelaySeconds
             ?? Self.defaultFinalTranscriptFallbackDelaySeconds
 
-        audioEngine.stop()
-        audioEngine.inputNode.removeTap(onBus: 0)
+        stopMicrophone()
         activeTranscriptionSession?.requestFinalTranscript()
 
         finalizeFallbackWorkItem?.cancel()
@@ -260,10 +263,16 @@ final class BuddyDictationManager: NSObject, ObservableObject {
         resetSessionState()
     }
 
-    /// Stops the microphone, removes the tap and cancels the open transcription session.
-    private func tearDownRecordingAndSession() {
+    private func stopMicrophone() {
+        inputOnlyMicrophone?.stop()
+        inputOnlyMicrophone = nil
         audioEngine.stop()
         audioEngine.inputNode.removeTap(onBus: 0)
+    }
+
+    /// Stops the microphone, removes the tap and cancels the open transcription session.
+    private func tearDownRecordingAndSession() {
+        stopMicrophone()
         activeTranscriptionSession?.cancel()
     }
 
@@ -324,6 +333,22 @@ final class BuddyDictationManager: NSObject, ObservableObject {
         self.activeTranscriptionSession = activeTranscriptionSession
         print("🎙️ BuddyDictationManager: provider ready, starting audio engine")
 
+        inputOnlyMicrophone?.stop()
+        inputOnlyMicrophone = nil
+        let audioRetentionSink = self.audioRetentionSink
+        if MicrophoneDevices.choiceDiffersFromDefault(preferredUID: preferredMicrophoneUID),
+           let chosenDeviceID = MicrophoneDevices.deviceIDToSelect(preferredUID: preferredMicrophoneUID) {
+            let microphone = try InputOnlyMicrophone(deviceID: chosenDeviceID) { [weak self, activeTranscriptionSession] buffer in
+                activeTranscriptionSession.appendAudioBuffer(buffer)
+                audioRetentionSink?(buffer)
+                self?.updateAudioPowerLevel(from: buffer)
+            }
+            AppLog.append("microphone: \(MicrophoneDevices.effectiveInputName(preferredUID: preferredMicrophoneUID) ?? "none"), \(Int(microphone.format.sampleRate)) Hz, \(microphone.format.channelCount) ch, recorded on its own (not the default input)")
+            inputOnlyMicrophone = microphone
+            try microphone.start()
+            return
+        }
+
         // Settings → microphone: a chosen input device, else the system default. The engine is kept
         // warm across takes, but not across a change of input: with the device it was started on
         // gone (a headset unplugged), its input node still reported that device's sample rate and
@@ -353,7 +378,6 @@ final class BuddyDictationManager: NSObject, ObservableObject {
         // nilling it in `finishCurrentDictationSessionIfNeeded` — invisibly, in both directions.
         // The session is captured by value instead: this tap feeds the session it was installed
         // for, and nothing else, for as long as it is installed.
-        let audioRetentionSink = self.audioRetentionSink
         inputNode.installTap(onBus: 0, bufferSize: 1024, format: inputFormat) { [weak self, activeTranscriptionSession] buffer, _ in
             activeTranscriptionSession.appendAudioBuffer(buffer)
             audioRetentionSink?(buffer)

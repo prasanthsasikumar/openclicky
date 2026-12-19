@@ -292,6 +292,20 @@ final class CompanionManager: ObservableObject {
             self.voiceState = .idle
             self.scheduleTransientHideIfNeeded()
         }
+        realtimeVoiceClient.onAnswerListening = { [weak self] change in
+            guard let self, self.usesRealtimeVoice else { return }
+            switch change {
+            case .started:
+                self.transientHideTask?.cancel()
+                self.transientHideTask = nil
+                self.voiceState = .listening
+            case .sent:
+                if self.voiceState == .listening { self.voiceState = .processing }
+            case .heardNothing:
+                if self.voiceState == .listening { self.voiceState = .idle }
+                self.scheduleTransientHideIfNeeded()
+            }
+        }
         realtimeVoiceClient.onEvent = { line in print("🎙️ \(line)") }
         realtimeVoiceClient.onStopListeningRequested = { [weak self] in
             self?.endHandsFreeBySignOff()
@@ -526,12 +540,21 @@ final class CompanionManager: ObservableObject {
     /// last turn ran on, so the request opens a fresh one instead of continuing it.
     /// `attachesScreen` false (a task Clicky suggested itself) sends no screenshot: what happens to be
     /// on the screen when a suggested task starts has nothing to do with it.
-    func submitTextToAgent(_ text: String, threadId: String? = nil, startsNewThread: Bool = false, attachesScreen: Bool = true) {
+    /// `access` is what the job may touch: `.web` for a job that reads the web (it gets the work
+    /// folder and nothing else of the person's), `.files` for everything asked by voice or typed.
+    func submitTextToAgent(_ text: String, threadId: String? = nil, startsNewThread: Bool = false, attachesScreen: Bool = true, access: AgentAccess = .files) {
         let trimmedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedText.isEmpty, OpenClickyConfiguration.isConfigured else { return }
         // An account has no agent: the backend would refuse it with not_on_plan, so say that plainly.
         guard AccountCapabilities.current().usesAgent else {
             speakWithSystemVoice(AccountLimitError.notOnPlan.message)
+            return
+        }
+        // No agent tool on this Mac (the downloaded app doesn't carry it): say so before starting,
+        // as the voice lane does by not routing there, instead of blaming the backend afterwards.
+        guard OpenClickyAgentClient.isToolInstalled else {
+            AppLog.append("agent: not started, the openclicky command-line tool isn't on this mac")
+            speakWithSystemVoice(OpenClickyAgentError.toolMissingMessage)
             return
         }
         interruptCurrentAnswer(includingAgentWork: true)
@@ -541,12 +564,21 @@ final class CompanionManager: ObservableObject {
             voiceState = .processing
             let screenCaptures = attachesScreen ? ((try? await CompanionScreenCaptureUtility.captureAllScreensAsJPEG()) ?? []) : []
             do {
-                try await runOpenClickyAgentLane(transcript: trimmedText, screenCaptures: screenCaptures)
+                try await runOpenClickyAgentLane(transcript: trimmedText, screenCaptures: screenCaptures, access: access)
             } catch is CancellationError {
             } catch {
                 print("⚠️ Agent follow-up error: \(error)")
+                AppLog.append("agent: failed (\(error.localizedDescription))")
                 agentActivityText = nil
-                speakCreditsErrorFallback()
+                // A failure of the agent tool is not the backend's: its stderr goes to the log, and
+                // the spoken sentence says where to look. Only another failure gets the backend one.
+                if let agentError = error as? OpenClickyAgentError {
+                    speakWithSystemVoice(agentError.message == OpenClickyAgentError.toolMissingMessage
+                        ? agentError.message
+                        : "the agent stopped with an error. the details are in openclicky's log.")
+                } else {
+                    speakCreditsErrorFallback()
+                }
             }
             await waitForSystemVoiceNoticeToEnd()
             if !Task.isCancelled {
@@ -1621,6 +1653,8 @@ final class CompanionManager: ObservableObject {
         Task { [weak self] in
             guard let self else { return }
             do {
+                // The warm-up may not have run yet (signed in or switched on after launch); without this the turn has no way to act.
+                self.configureRealtimeCallbacksIfNeeded()
                 try await self.realtimeVoiceClient.connectIfNeeded(mode: self.isAlwaysListening ? .alwaysOn : .pushToTalk)
                 await self.realtimeVoiceClient.sendTextTurn(trimmedText)
                 // A typed question is drawn like a spoken one: the draw gate first (the turn above
@@ -2542,6 +2576,8 @@ final class CompanionManager: ObservableObject {
             Task { [weak self] in
                 guard let self else { return }
                 do {
+                    // The warm-up may not have run yet (signed in or switched on after launch); without this the turn has no way to act.
+                    self.configureRealtimeCallbacksIfNeeded()
                     try await self.realtimeVoiceClient.connectIfNeeded(mode: self.isAlwaysListening ? .alwaysOn : .pushToTalk)
                     guard self.voiceState == .listening else { return }
                     self.realtimeVoiceClient.beginPushToTalk()
@@ -2576,8 +2612,8 @@ final class CompanionManager: ObservableObject {
     /// Hands the request to a Codex thread through the `openclicky` CLI, attaching the cursor
     /// screen as image context, then speaks the agent's final message. The spinner stays up for
     /// the whole run; milestones are published to the panel via `agentActivityText`.
-    private func runOpenClickyAgentLane(transcript: String, screenCaptures: [CompanionScreenCapture]) async throws {
-        let spokenText = try await performAgentTask(transcript: transcript, screenCaptures: screenCaptures)
+    private func runOpenClickyAgentLane(transcript: String, screenCaptures: [CompanionScreenCapture], access: AgentAccess = .files) async throws {
+        let spokenText = try await performAgentTask(transcript: transcript, screenCaptures: screenCaptures, access: access)
         guard !Task.isCancelled else { return }
         await speakWholeReply(spokenText)
     }
@@ -2653,7 +2689,7 @@ final class CompanionManager: ObservableObject {
     /// The agent lane core, shared by the classic voice path and the Realtime `send_to_agent` tool:
     /// attach the cursor screen, run the Codex thread (resumed across turns), publish milestones and
     /// the result card, and return the sentence to speak.
-    private func performAgentTask(transcript: String, screenCaptures: [CompanionScreenCapture]) async throws -> String {
+    private func performAgentTask(transcript: String, screenCaptures: [CompanionScreenCapture], access: AgentAccess = .files) async throws -> String {
         var screenshotPath: String?
         if let cursorScreenCapture = screenCaptures.first(where: { $0.isCursorScreen }) ?? screenCaptures.first {
             let screenshotURL = FileManager.default.temporaryDirectory
@@ -2670,6 +2706,7 @@ final class CompanionManager: ObservableObject {
             task: transcript,
             screenshotPath: screenshotPath,
             threadId: lastAgentThreadId,
+            access: access,
             onEvent: { [weak self] milestone in
                 self?.agentActivityText = milestone
                 self?.islandReply.addStep(milestone)
@@ -2873,9 +2910,13 @@ final class CompanionManager: ObservableObject {
 
     /// Shared by the Realtime prompt and the ask lane's quick-actions line: a command is done, a
     /// question is taught, and nothing is ever sent.
-    static let commandOrQuestionInstruction = "When the user tells you to do something you have a tool for (\"open…\", \"play…\", \"minimize…\", \"search for…\", \"scroll down\", \"click…\", \"look for…\", \"check my email\", \"draft an email\"), do it with the tool and confirm in a few words. Do not explain how they could do it themselves and do not point. When they ask how to do something (\"how do I…\", \"where is…\", \"show me how\"), teach: explain and point, and do not do it for them. If you are not sure which they meant, ask in one short question. You never send email: a draft is left open for the user to read and send."
+    static let commandOrQuestionInstruction = "When the user tells you to do something you have a tool for (\"open…\", \"play…\", \"minimize…\", \"search for…\", \"scroll down\", \"click…\", \"look for…\", \"check my email\", \"draft an email\"), do it with the tool and confirm in a few words. Do not explain how they could do it themselves and do not point. When they ask how to do something (\"how do I…\", \"where is…\", \"show me how\"), teach: explain and point, and do not do it for them. If you are not sure which they meant, ask in one short question."
+    /// The lanes that cannot ask and wait for a yes (everything but the fast voice) never send.
+    static let neverSendsInstruction = "You never send email: a draft is left open for the user to read and send."
+    /// The fast voice presses Send and the like, but only through `click`, which asks them first.
+    static let sendsAfterAYesInstruction = "You never send, buy, pay, delete or confirm anything on your own. When they tell you to (\"send this email\", \"press Delete\"), do not refuse and do not tell them to click it themselves: call click on that button. The app does not press it yet; it tells you to ask them, and presses it when they say yes and you call click again."
 
-    static let accountToolsInstruction = "When the user asks you to open an app or a website, search the web, make or show a folder, change the volume, control playback or play a song, minimize everything, check your email or draft an email, call the matching tool instead of describing the steps. For anything else you can only explain and point. " + commandOrQuestionInstruction
+    static let accountToolsInstruction = "When the user asks you to open an app or a website, search the web, make or show a folder, change the volume, control playback or play a song, minimize everything, check your email or draft an email, call the matching tool instead of describing the steps. For anything else you can only explain and point. " + commandOrQuestionInstruction + " " + neverSendsInstruction
 
     /// What the companion says: the answer, then what each quick action did.
     static func spokenReply(text: String, toolOutcomes: [String]) -> String {

@@ -3,7 +3,8 @@
 - The ask box (left ctrl tapped twice, or the tray): one line, Enter sends, Esc closes. It takes the
   keyboard while open; when it closes the window manager gives the focus back.
 - Settings: the fields in `~/.openclicky/shell.json` that matter on Linux, in groups (dictation, the
-  voice, the pointer, privacy, the account, answers, your own keys, the agent, startup), with a line
+  voice, the pointer, privacy, the account, answers, your own keys, another provider or your own
+  computer (an address, a model or the first it has, a key if it asks for one), the agent, startup), with a line
   that says where dictation and answers will go as you type. Test asks the source answers would
   come from now (unsaved keys too) about a red square. Save writes them with `config.save_settings` (every
   other key stays). Keys show as dots. The account signs in and out at once (`account_form.py`).
@@ -373,6 +374,13 @@ class SettingsWindow:
         self.fields["elevenlabs_api_key"] = self._text(layout, "ElevenLabs key", "(a voice)", secret=True)
         self.fields["google_cloud_api_key"] = self._text(layout, "Google Cloud key", "AIza… (a voice; Text-to-Speech enabled)", secret=True)
         self.fields["amazon_polly_credentials"] = self._text(layout, "Amazon Polly", "accessKeyId:secretKey[:region] (a voice)", secret=True)
+        self._heading(layout, "Another provider or your own computer")
+        layout.pack_start(self._small_label("Anything that speaks OpenAI’s chat format: Ollama, LM Studio, llama.cpp, Requesty and others."),
+                          False, False, 0)
+        self.fields["custom_openai_url"] = self._text(layout, "Address", "http://localhost:11434/v1")
+        self.fields["custom_openai_model"] = self._text(layout, "Model", "e.g. llama3.2-vision")
+        self.fields["custom_openai_key"] = self._text(layout, "Key", "Only if it asks for one", secret=True)
+        layout.pack_start(self._small_label("Pick a model that can see images, or it can’t answer about your screen. Leave empty for the first one it has."), False, False, 0)
         self._heading(layout, "OpenClicky's server")
         self.fields["backend_url"] = self._text(layout, "Backend", HOSTED_BACKEND_URL)
 
@@ -781,6 +789,11 @@ class SettingsWindow:
                 value = value.strip() or None
             if field_name == "answer_source" and value == AUTOMATIC_SOURCE:
                 value = None
+            if field_name == "custom_openai_model":
+                # Kept in the per-source models (`answerModels.customOpenAI`), beside the other sources' models.
+                models = {source: model for source, model in (current.answer_models or {}).items() if source != "customOpenAI"}
+                changes["answer_models"] = {**models, "customOpenAI": value} if value else models or None
+                continue
             changes[field_name] = value
         return dataclasses.replace(current, **changes)
 
@@ -1014,6 +1027,7 @@ class SettingsWindow:
         source = answers.answering_source(self.form_settings())
         answered_by = ("nothing yet: sign in, or add a key" if source is None else "your OpenClicky account" if source.id == "openClickyAccount"
                        else f"your {source.short_name} plan" if source.id in ("claudeCodePlan", "codexPlan")
+                       else "the address you gave in Keys & Plans" if source.id == "customOpenAI"
                        else f"your {KEY_VENDORS.get(source.id, source.short_name)} key")
         speaker = speech_voices.resolve(self.form_settings(), voice_module.is_ready(), values.get("language_code"))
         if not values.get("speak_answers"):
@@ -1029,6 +1043,12 @@ class SettingsWindow:
         self.routes_label.set_text(f"Dictation goes to {dictation}.\nAnswers come from {answered_by}.\n{spoken}")
 
     def save(self) -> None:
+        try:
+            # An address that cannot be used is said, not saved (plain http to the internet, ftp…).
+            answers.custom_chat_completions_url(self.fields["custom_openai_url"].get_text())
+        except answers.CustomEndpointError as bad_address:
+            self.status_label.set_text(f"Not saved: {str(bad_address)[:1].upper()}{str(bad_address)[1:]}")
+            return
         try:
             save_settings(self.values())
             preferences.set_values(**{lanes.AGENT_MODE: None if self.agent_mode.get_active() else False})

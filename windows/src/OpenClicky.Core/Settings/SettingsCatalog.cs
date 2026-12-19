@@ -249,7 +249,7 @@ public sealed class SettingsCatalog
         : L.T("Hands-free: just talk, no keys. Clicky answers once you stop talking.");
 
     public const string CaptionsDetail =
-        "What Clicky says, written beside the pointer as it speaks. Automatically when you typed the question, or the sound is off or low.";
+        "What Clicky says, written beside the pointer as it speaks. Automatically when you typed the question, or the sound is off or low. Off also stops Teacher writing the reply out as a note; its lessons still appear.";
 
     public static string FastVoiceNeedsKeyDetail => L.T("Instant replies need your own OpenAI or Gemini key. Without one, Clicky answers in the standard voice.");
 

@@ -79,6 +79,7 @@ enum SettingsLayout {
     private static let accountGroups: [Group] = [
         Group(page: .account, title: "", itemIDs: ["account.profile", "account.plan", "account.usage.backend"]),
         Group(page: .account, title: "Your keys", itemIDs: ["account.keys", "account.keysNote"]),
+        Group(page: .account, title: CustomEndpointRows.title, itemIDs: ["account.customEndpoint"]),
         Group(page: .account, title: "Plans", itemIDs: ["account.claudeCodePlan", "account.codexPlan", "account.plansNote"]),
         Group(page: .account, title: "Advanced", isAdvanced: true, itemIDs: [
             "account.usage.sarvam", "account.backendHost", "account.backendToken",

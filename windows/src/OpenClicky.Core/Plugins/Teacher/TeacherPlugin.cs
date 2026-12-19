@@ -17,6 +17,7 @@ using OpenClicky.Core.Companion;
 using OpenClicky.Core.Configuration;
 using OpenClicky.Core.Platform;
 using OpenClicky.Core.Localization;
+using OpenClicky.Core.Speech;
 
 namespace OpenClicky.Core.Plugins.Teacher;
 
@@ -247,7 +248,7 @@ public static class TeacherPlugin
         var board = TeacherBoard.Shared;
         if (!IsEnabled || board.QuestionHasLesson) return;
         var output = board.CurrentOutput();
-        if (!TeacherListening.AnswersShouldBeWritten(questionWasTyped, output) || TeacherNote.Sketch(answer.Trim()) is not { } note) return;
+        if (!AnswerCaptions.TeacherWritesTheReply(AnswerCaptions.Current, questionWasTyped, output) || TeacherNote.Sketch(answer.Trim()) is not { } note) return;
         board.QuestionHasLesson = true;
         var volume = output.Volume is { } level ? $"{level * 100:0}%" : "unknown";
         AppLog.Write($"teacher: writing the answer down (typed {questionWasTyped}, volume {volume}, muted {output.IsMuted})");

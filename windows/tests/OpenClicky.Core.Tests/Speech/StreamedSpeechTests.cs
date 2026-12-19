@@ -260,8 +260,11 @@ public class StreamedSpeechTests
         stream.Append([1, 2]);
         var output = new FakeOutput();
         using var stop = new CancellationTokenSource();
+        // The call returns once the player has queued the chunk and is waiting for the next one, so it can be stopped
+        // at once. A pause here raced the 3 s stall limit: on a busy CI runner the test's own continuation came later
+        // than that, and the player gave up as stalled before it was stopped (2026-12-04).
         var playing = StreamedPcmPlayback.PlayToCompletionAsync(stream, output, stop.Token);
-        await Task.Delay(50);
+        Assert.Equal(new byte[] { 1, 2 }, output.Heard);
         stop.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => playing.WaitAsync(TimeSpan.FromSeconds(10)));
         Assert.Equal(1, output.Flushes);

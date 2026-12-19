@@ -21,7 +21,7 @@ struct IslandNotice: Equatable, Identifiable {
     var detail: String?
     var actionTitle: String?
     /// How long the card stays when nobody touches it.
-    var seconds: Double = 8
+    var seconds: Double = IslandCountdownRing.seconds
 }
 
 /// The queue as plain data: what shows, how much of its time is left, what is next.
@@ -142,7 +142,7 @@ final class IslandNoticeCenter {
         }
         return IslandNotice(id: "job-\(result.threadId)", tone: finished ? .done : .trouble,
                             title: finished ? "A job is done" : "A job stopped early",
-                            detail: detail, actionTitle: result.threadId.isEmpty ? nil : "Open", seconds: finished ? 10 : 14)
+                            detail: detail, actionTitle: result.threadId.isEmpty ? nil : "Open")
     }
 
     private func postJobFinished(_ result: OpenClickyAgentResultSummary) {
@@ -240,6 +240,9 @@ struct IslandNoticeView: View {
 
 /// The time a card has left, as a ring around a cross: a click dismisses the card now.
 struct IslandCountdownRing: View {
+    /// Every card with this ring leaves this long after it is complete, unless the pointer is on it.
+    static let seconds: Double = 3
+
     let fraction: Double
     let action: () -> Void
 

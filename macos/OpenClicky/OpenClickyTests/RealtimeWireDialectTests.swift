@@ -117,6 +117,9 @@ struct RealtimeWireDialectTests {
         let audioEvents = dialect.incoming(["serverContent": ["modelTurn": ["parts": [["inlineData": ["mimeType": "audio/pcm;rate=24000", "data": "AAAA"]]]]]])
         #expect(types(audioEvents) == ["conversation.item.input_audio_transcription.completed", "response.created", "response.output_audio.delta"])
         #expect(audioEvents.first?["transcript"] as? String == "open safari")
+        // The words say a reply follows them, and the reply's audio says which reply it belongs to (issue #124).
+        #expect(audioEvents.first?["reply_follows"] as? Bool == true)
+        #expect(audioEvents.last?["response_id"] as? String == (audioEvents[1]["response"] as? [String: Any])?["id"] as? String)
         #expect(types(dialect.incoming(["serverContent": ["outputTranscription": ["text": "Done."]]])) == ["response.output_audio_transcript.delta"])
         #expect(types(dialect.incoming(["serverContent": ["generationComplete": true]])) == ["response.output_audio_transcript.done", "response.done"])
         // turnComplete after generationComplete closes nothing twice.
