@@ -15,8 +15,11 @@ import Testing
 struct AnswerVoiceSessionTests {
     private struct VoiceRefused: Error {}
 
-    private static func audio(_ voice: String, _ text: String) -> Data { Data("\(voice):\(text)".utf8) }
-    private static func spoken(_ data: Data) -> String { String(decoding: data, as: UTF8.self) }
+    private static func audio(_ voice: String, _ text: String) -> SpokenAudio { .whole(Data("\(voice):\(text)".utf8)) }
+    private static func spoken(_ audio: SpokenAudio) -> String {
+        guard case .whole(let data) = audio else { return "streamed" }
+        return String(decoding: data, as: UTF8.self)
+    }
 
     /// Records what the session reports, and makes the session. The deadlines are generous: on a
     /// busy CI runner the main actor can stall for seconds, and a piece that answers at once then
@@ -58,6 +61,13 @@ struct AnswerVoiceSessionTests {
         #expect(harness.answersOnTime == 1)
         #expect(harness.firstSoundCount == 1)
         #expect(harness.troubledAnswers == 0)
+    }
+
+    /// A whole first piece takes about 2 s from India to the US server even when the server is quick
+    /// (measured 2026-12-03), so 2.5 s sent most answers to the local voice; 4 s leaves room.
+    @Test func theFirstPieceHasFourSecondsAndLaterPiecesSix() {
+        #expect(AccountVoiceDeadline.seconds(forPieceNumber: 0) == 4)
+        #expect(AccountVoiceDeadline.seconds(forPieceNumber: 1) == 6)
     }
 
     /// The first piece is the silence after "thinking…": past its deadline the local voice speaks it.

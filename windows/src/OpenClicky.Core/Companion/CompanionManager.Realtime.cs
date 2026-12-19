@@ -73,6 +73,15 @@ public sealed partial class CompanionManager
             {
                 LastTranscript = text;
                 AppLog.Write($"talk: you said ({text.Length} chars)");
+                // A new question: the last answer's next questions go.
+                WithdrawNextQuestions();
+                // "Play it again" draws the drawing up again with its own voice; the fast voice keeps quiet meanwhile.
+                if (Plugins.DrawStage.DrawStageController.Shared.Current is { } drawingUp && TryReplayDrawing(text))
+                {
+                    fastVoiceQuietUntil = DateTimeOffset.UtcNow + ReplayLength(drawingUp) + TimeSpan.FromSeconds(2);
+                    client.StopSpeaking();
+                    return;
+                }
                 // "Save it" saves the drawing up; the fast voice keeps quiet about it.
                 if (TrySaveDrawing(text))
                 {
@@ -87,19 +96,24 @@ public sealed partial class CompanionManager
             else
             {
                 AppLog.Write($"talk: openclicky said ({text.Length} chars)");
+                ShowFastVoiceCaption(text);
                 TeacherPlugin.WriteAnswerIfTheyCannotHear(text, lastQuestionWasTyped, client.LastScreenCapture);
                 RememberExchange(LastTranscript ?? "", text);
             }
         };
         client.OnResponseStarted = () =>
         {
+            EndFastVoiceCaptions();
             if (!UsesRealtimeVoice) return;
             // The drawing's own voice is explaining: the fast voice's reply to the same question is cut.
             if (realtimeDrawing is not null || DateTimeOffset.UtcNow < fastVoiceQuietUntil) { client.StopSpeaking(); return; }
+            StartFastVoiceCaptions();
             if (VoiceState != CompanionVoiceState.Listening) VoiceState = CompanionVoiceState.Responding;
         };
+        client.OnAssistantTranscriptSoFar = ShowFastVoiceCaption;
         client.OnResponseFinished = () =>
         {
+            FadeFastVoiceCaptionOnceSaid(responseIsOver: true);
             if (!UsesRealtimeVoice || VoiceState == CompanionVoiceState.Listening) return;
             VoiceState = CompanionVoiceState.Idle;
             Overlay.ScheduleTransientHideIfNeeded();
@@ -132,7 +146,8 @@ public sealed partial class CompanionManager
         client.WriteInPlaceHost = services.WriteInPlace;
         client.OnWroteInPlace = () => LastSuccessfulQuickActionAt = DateTimeOffset.Now;
         client.InstructionsProvider = () =>
-            AskLanePrompts.ComposeTalkInstructions(AskLanePrompts.WithReplyLanguage(client.BaseInstructions + PluginPromptLines()), TalkSkillsBlock());
+            AskLanePrompts.ComposeTalkInstructions(AskLanePrompts.WithReplyLanguage(client.BaseInstructions + PluginPromptLines())
+                + "\n\n" + AnswerStyle.PromptSection(AnswerStyle.Current), TalkSkillsBlock());
         client.PluginToolDefinitions = () => TeacherPlugin.IsEnabled ? TeacherPlugin.RealtimeToolDefinitions() : [];
         // With the drawing stage on, the Teacher's draw and picture tools are drawn on the stage instead of its board.
         client.OnPluginToolCall = (toolName, arguments, capture) => Task.FromResult(DrawingStageIsOn
@@ -159,9 +174,19 @@ public sealed partial class CompanionManager
                 return $"The agent could not run: {error.Message}";
             }
         };
-        client.DesktopActionToolDefinitions = DesktopAction.RealtimeToolDefinitions;
+        // set_answer_style rides with the quick actions: their dispatch is the one that takes any other tool name.
+        client.DesktopActionToolDefinitions = () => [.. DesktopAction.RealtimeToolDefinitions(), AnswerStyle.RealtimeToolDefinition()];
         client.OnDesktopAction = async (toolName, arguments) =>
         {
+            if (toolName == AnswerStyle.ToolName)
+            {
+                var styleArguments = arguments.Where(argument => argument.Value is not null)
+                    .ToDictionary(argument => argument.Key, argument => argument.Value!.ToString());
+                // The session's instructions were set when it started: the model is told the new style here, and the next session has it.
+                return AnswerStyle.Perform(styleArguments, AppLog.Write) is { } styleSentence
+                    ? new RealtimeToolResult(styleSentence, ModelOutput: $"Saved. {styleSentence} Now answer that way.")
+                    : new RealtimeToolResult("that style isn't one i know.", WasRejected: true);
+            }
             var outcome = await desktopActionRunner.PerformToolCallAsync(toolName, arguments);
             if (outcome is null) return null;
             if (outcome.DidSomething) LastSuccessfulQuickActionAt = DateTimeOffset.Now;
@@ -174,6 +199,8 @@ public sealed partial class CompanionManager
         client.Pointing = MakePointingServices();
         client.PropertyChanged += (_, eventArgs) =>
         {
+            // The last of the audio has played: the caption can go.
+            if (eventArgs.PropertyName == nameof(RealtimeVoiceClient.IsSpeaking) && !client.IsSpeaking) FadeFastVoiceCaptionOnceSaid();
             if (eventArgs.PropertyName != nameof(RealtimeVoiceClient.InputLevel)) return;
             if (!UsesRealtimeVoice || VoiceState != CompanionVoiceState.Listening) return;
             CurrentAudioPowerLevel = client.InputLevel;

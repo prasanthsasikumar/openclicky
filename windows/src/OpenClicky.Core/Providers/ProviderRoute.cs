@@ -107,6 +107,7 @@ public sealed record ProviderCredentials
     public string? GroqKey { get; init; }
     public string? MistralKey { get; init; }
     public string? XaiKey { get; init; }
+    public string? OpenCodeKey { get; init; }
     public bool ClaudeCodePlanOn { get; init; }
     public bool CodexPlanOn { get; init; }
     /// <summary>Self-hosted sources' addresses ("http://localhost:11434"), each null until the person turns it on, and the
@@ -121,7 +122,7 @@ public sealed record ProviderCredentials
     /// <summary>Blank values count as missing; every value is trimmed.</summary>
     public ProviderCredentials(string? openAIKey, string? anthropicKey, string? accountToken,
                                string? openRouterKey = null, string? geminiKey = null, string? groqKey = null,
-                               string? mistralKey = null, string? xaiKey = null,
+                               string? mistralKey = null, string? xaiKey = null, string? openCodeKey = null,
                                bool claudeCodePlanOn = false, bool codexPlanOn = false, AnswerSource? preferredAnswerSource = null,
                                string? ollamaUrl = null, string? lmStudioUrl = null, string? customOpenAIUrl = null, string? customOpenAIKey = null)
     {
@@ -133,6 +134,7 @@ public sealed record ProviderCredentials
         GroqKey = OpenClickyConfiguration.Cleaned(groqKey);
         MistralKey = OpenClickyConfiguration.Cleaned(mistralKey);
         XaiKey = OpenClickyConfiguration.Cleaned(xaiKey);
+        OpenCodeKey = OpenClickyConfiguration.Cleaned(openCodeKey);
         ClaudeCodePlanOn = claudeCodePlanOn;
         CodexPlanOn = codexPlanOn;
         PreferredAnswerSource = preferredAnswerSource;
@@ -165,7 +167,7 @@ public sealed record ProviderCredentials
     public static ProviderCredentials FromSettings(OpenClickyShellSettings settings) =>
         new(settings.OpenaiApiKey, settings.AnthropicApiKey, settings.Token,
             openRouterKey: settings.OpenRouterApiKey, geminiKey: settings.GeminiApiKey, groqKey: settings.GroqApiKey,
-            mistralKey: settings.MistralApiKey, xaiKey: settings.XaiApiKey,
+            mistralKey: settings.MistralApiKey, xaiKey: settings.XaiApiKey, openCodeKey: settings.OpenCodeApiKey,
             claudeCodePlanOn: settings.UseClaudeCodePlan == true, codexPlanOn: settings.UseCodexPlan == true,
             preferredAnswerSource: AnswerSources.FromRawValue(settings.AnswerSource),
             ollamaUrl: settings.OllamaUrl, lmStudioUrl: settings.LMStudioUrl,
@@ -184,6 +186,7 @@ public sealed record ProviderCredentials
         AnswerSource.Groq => GroqKey,
         AnswerSource.Mistral => MistralKey,
         AnswerSource.Xai => XaiKey,
+        AnswerSource.OpenCode => OpenCodeKey,
         AnswerSource.CustomOpenAI => CustomOpenAIKey,
         _ => null,
     };
@@ -201,12 +204,12 @@ public sealed record ProviderCredentials
     private static readonly AnswerSource[] AutomaticOrder =
     [
         AnswerSource.Anthropic, AnswerSource.OpenRouter, AnswerSource.OpenAI, AnswerSource.Gemini, AnswerSource.Xai,
-        AnswerSource.Mistral, AnswerSource.Groq, AnswerSource.Ollama, AnswerSource.LMStudio, AnswerSource.CustomOpenAI, AnswerSource.ClaudeCodePlan, AnswerSource.CodexPlan, AnswerSource.OpenClickyAccount,
+        AnswerSource.Mistral, AnswerSource.Groq, AnswerSource.OpenCode, AnswerSource.Ollama, AnswerSource.LMStudio, AnswerSource.CustomOpenAI, AnswerSource.ClaudeCodePlan, AnswerSource.CodexPlan, AnswerSource.OpenClickyAccount,
     ];
 
     /// <summary>
     /// The sources that can answer, in the order "automatic" tries them: own keys (Anthropic first,
-    /// then OpenRouter, which reaches the most models), then the person's own models (Ollama, LM Studio, their server),
+    /// then OpenRouter, which reaches the most models; OpenCode Zen last of them), then the person's own models (Ollama, LM Studio, their server),
     /// then the plans switched on, then the account.
     /// </summary>
     public IReadOnlyList<AnswerSource> AnswerSourcesInOrder => AutomaticOrder.Where(CanAnswer).ToList();

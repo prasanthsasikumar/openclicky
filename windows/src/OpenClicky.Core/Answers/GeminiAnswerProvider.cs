@@ -120,17 +120,40 @@ public sealed class GeminiAnswerProvider(string apiKey, string model, AnswerHttp
     }
 
     /// <summary>
-    /// Gemini 3 models think before answering by default, and that thinking is paid out of
+    /// Gemini 3 and later think before answering by default, and that thinking is paid out of
     /// `maxOutputTokens`: measured 2026-10-11 on gemini-3.8-flash, a 40-token limit was spent
     /// entirely on 37 thought tokens and the answer came back empty (finishReason MAX_TOKENS).
-    /// The ask lane is short and spoken, so Gemini 3 is asked to think little ("low"; "minimal" is
-    /// refused by 3.8-flash). Even "low" still spends 30-40 thought tokens on a one-word image
-    /// question, so a limit of a few dozen tokens is still too small; the ask lane's 1024 is fine.
+    /// The ask lane is short and spoken, so these models are asked to think little ("low"; "minimal"
+    /// is refused by 3.8-flash and by Gemini 4). Even "low" still spends 30-40 thought tokens on a
+    /// one-word image question, so a limit of a few dozen tokens is still too small; the ask lane's
+    /// 1024 is fine.
+    ///
+    /// Gemini 4 thinks harder still: measured 2026-12-13 with a 400-token limit, gemini-4-hydrogen,
+    /// -carbon and -neon each spent all 400 on thought and returned no text without this, and
+    /// answered in 2-5 s with it (250-390 thought tokens even on "low").
+    ///
     /// Older models are left to their defaults: 2.5 takes `thinkingBudget` instead, and 2.5 Pro
     /// refuses a budget of 0.
     /// </summary>
     public static JsonObject? ThinkingConfig(string model) =>
-        model.StartsWith("gemini-3", StringComparison.Ordinal) ? new JsonObject { ["thinkingLevel"] = "low" } : null;
+        TakesThinkingLevel(model) ? new JsonObject { ["thinkingLevel"] = "low" } : null;
+
+    /// <summary>
+    /// Whether <paramref name="model"/> is one that takes `thinkingLevel`: `gemini-3…` and every
+    /// later generation (read from the number, so Gemini 5 needs no change here), and the moving
+    /// `gemini-…-latest` names, which point at those (gemini-flash-latest and gemini-pro-latest took
+    /// "low" on 2026-12-13). Anything else under the Gemini key (Gemma, 2.5, the omni previews) is
+    /// left alone.
+    /// </summary>
+    public static bool TakesThinkingLevel(string model)
+    {
+        const string familyPrefix = "gemini-";
+        if (!model.StartsWith(familyPrefix, StringComparison.Ordinal)) return false;
+        if (model.EndsWith("-latest", StringComparison.Ordinal)) return true;
+        var generationDigits = new string(model.Skip(familyPrefix.Length).TakeWhile(char.IsAsciiDigit).ToArray());
+        return int.TryParse(generationDigits, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var generation)
+            && generation >= 3;
+    }
 
     /// <summary>The request body as a JSON object (kept separate from the HttpRequestMessage so tests can read it).</summary>
     public static JsonObject MakeRequestBody(string model, AnswerRequest answerRequest)
@@ -214,8 +237,8 @@ public sealed class GeminiAnswerProvider(string apiKey, string model, AnswerHttp
 public sealed class GeminiStreamAccumulator
 {
     /// <summary>
-    /// A question Gemini declined after the 200: a `promptFeedback.blockReason` (safety) or an
-    /// `error` object inside the stream.
+    /// An `error` object inside the stream after the 200. A safety block (`promptFeedback.blockReason`,
+    /// or a safety `finishReason`) is a <see cref="SafetyBlockException"/> instead.
     /// </summary>
     public sealed class StreamRefusalException(string message) : Exception(message);
 
@@ -237,12 +260,18 @@ public sealed class GeminiStreamAccumulator
         {
             throw new StreamRefusalException(JsonHelpers.String(streamError["message"]) ?? "the stream broke off");
         }
+        // The question itself was blocked: every blockReason (SAFETY, BLOCKLIST, PROHIBITED_CONTENT, OTHER…) is Gemini's filter.
         if (streamEvent["promptFeedback"] is JsonObject promptFeedback && JsonHelpers.String(promptFeedback["blockReason"]) is { } blockReason)
         {
-            throw new StreamRefusalException($"Gemini would not answer this question ({blockReason})");
+            throw new SafetyBlockException($"Gemini {blockReason}");
         }
         if ((streamEvent["candidates"] as JsonArray)?.FirstOrDefault() is not JsonObject firstCandidate) return [];
-        if (JsonHelpers.String(firstCandidate["finishReason"]) is { } candidateFinishReason) FinishReason = candidateFinishReason;
+        if (JsonHelpers.String(firstCandidate["finishReason"]) is { } candidateFinishReason)
+        {
+            FinishReason = candidateFinishReason;
+            // The answer was stopped partway: what came is cut off mid-thought, so none of it stands as the answer.
+            if (SafetyBlock.IsGeminiSafetyFinish(candidateFinishReason)) throw new SafetyBlockException($"Gemini {candidateFinishReason}");
+        }
         if (firstCandidate["content"] is not JsonObject content || content["parts"] is not JsonArray parts) return [];
 
         var textChunks = new List<string>();

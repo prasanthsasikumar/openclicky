@@ -138,10 +138,45 @@ public class AnswerProviderHttpTests
         var body = OpenAIChatAnswerProvider.MakeRequestBody(AnswerSource.OpenAI, "gpt-5", SampleRequest());
         Assert.Equal(512, body["max_completion_tokens"]!.GetValue<int>());
         Assert.False(body.ContainsKey("max_tokens"));
-        foreach (var compatibleSource in new[] { AnswerSource.OpenRouter, AnswerSource.Groq, AnswerSource.Mistral, AnswerSource.Xai })
+        foreach (var compatibleSource in new[] { AnswerSource.OpenRouter, AnswerSource.Groq, AnswerSource.Mistral, AnswerSource.Xai, AnswerSource.OpenCode })
         {
             Assert.Equal("max_tokens", OpenAIChatAnswerProvider.TokenLimitFieldName(compatibleSource));
         }
+    }
+
+    [Fact]
+    public void OpenCodeZenGoesToItsOwnChatEndpointWithAModelThatSeesImages()
+    {
+        Assert.Equal("kimi-k3", AnswerSource.OpenCode.DefaultModel());
+        using var request = OpenAIChatAnswerProvider.MakeHttpRequest(AnswerSource.OpenCode, "sk-zen", AnswerSource.OpenCode.DefaultModel()!, SampleRequest());
+        Assert.Equal("https://opencode.ai/inference/openai/v1/chat/completions", request.RequestUri!.AbsoluteUri);
+        Assert.Equal("Bearer sk-zen", request.HeaderValue("Authorization"));
+        Assert.Null(request.HeaderValue("HTTP-Referer"));
+        var body = BodyOf(request);
+        Assert.Equal("kimi-k3", Text(body["model"]));
+        Assert.Equal(512, body["max_tokens"]!.GetValue<int>());
+        Assert.False(body.ContainsKey("max_completion_tokens"));
+        Assert.Equal("max_tokens", OpenAIChatAnswerProvider.TokenLimitFieldName(AnswerSource.OpenCode));
+    }
+
+    [Fact]
+    public void OpenCodeZenIsNamedAndStoredLikeTheMac()
+    {
+        Assert.Equal("openCode", AnswerSource.OpenCode.Id());
+        Assert.Equal(AnswerSource.OpenCode, AnswerSources.FromRawValue("openCode"));
+        Assert.Equal("OpenCode Zen", AnswerSource.OpenCode.DisplayName());
+        Assert.Equal("OpenCode", AnswerSource.OpenCode.ShortName());
+        Assert.False(AnswerSource.OpenCode.IsSelfHosted());
+    }
+
+    [Fact]
+    public async Task AnOpenCodeZenKeyMakesAnOpenAIChatProvider()
+    {
+        var provider = await AnswerProviderFactory.MakeAsync(AnswerSource.OpenCode, new ProviderCredentials(null, null, null, openCodeKey: "sk-zen"),
+                                                             new Dictionary<string, string>());
+        Assert.IsType<OpenAIChatAnswerProvider>(provider);
+        await Assert.ThrowsAnyAsync<Exception>(() => AnswerProviderFactory.MakeAsync(AnswerSource.OpenCode, new ProviderCredentials(null, null, null),
+                                                                                    new Dictionary<string, string>()));
     }
 
     [Fact]
@@ -223,6 +258,18 @@ public class AnswerProviderHttpTests
         var provider = new OpenAIChatAnswerProvider(AnswerSource.OpenRouter, "k", "m", canned.Transport);
         var error = await Assert.ThrowsAsync<AnswerProviderException>(() => provider.AnswerAsync(SampleRequest(), _ => { }));
         Assert.Equal(new AnswerProviderException(AnswerSource.OpenRouter, 200, "Upstream provider overloaded"), error);
+    }
+
+    // An OpenAI-compatible content filter, or a model that writes its refusal in `refusal`, is a safety block.
+    [Theory]
+    [InlineData("""data: {"choices":[{"index":0,"delta":{},"finish_reason":"content_filter"}]}""", "content_filter")]
+    [InlineData("""data: {"choices":[{"index":0,"delta":{"refusal":"I can't help with that."}}]}""", "refusal")]
+    public async Task AnOpenAIContentFilterIsASafetyBlock(string line, string reason)
+    {
+        var canned = new CannedTransport(200, """data: {"choices":[{"index":0,"delta":{"content":"So "}}]}""", line, "data: [DONE]");
+        var provider = new OpenAIChatAnswerProvider(AnswerSource.OpenAI, "sk-test", "gpt-4.1", canned.Transport);
+        var error = await Assert.ThrowsAsync<SafetyBlockException>(() => provider.AnswerAsync(SampleRequest(), _ => { }));
+        Assert.Equal(reason, error.Reason);
     }
 
     [Fact]
@@ -318,6 +365,31 @@ public class AnswerProviderHttpTests
         Assert.False(olderModelConfig.ContainsKey("thinkingConfig"));
     }
 
+    // Issue #125: a Gemini 4 model named in shell.json got no thinking level, thought at "high",
+    // and spent the answer's tokens before saying a word.
+    [Theory]
+    [InlineData("gemini-3-flash-preview", true)]
+    [InlineData("gemini-3.8-flash", true)]
+    [InlineData("gemini-4-hydrogen", true)]
+    [InlineData("gemini-4-carbon", true)]
+    [InlineData("gemini-5-flash", true)]
+    [InlineData("gemini-10-pro", true)]
+    [InlineData("gemini-flash-latest", true)]
+    [InlineData("gemini-pro-latest", true)]
+    [InlineData("gemini-2.5-flash", false)]
+    [InlineData("gemini-2.5-pro", false)]
+    [InlineData("gemini-1.5-flash", false)]
+    [InlineData("gemini-omni-1.2-flash", false)]
+    [InlineData("gemma-4-31b-it", false)]
+    [InlineData("latest", false)]
+    [InlineData("", false)]
+    public void EveryGeminiFromThreeOnIsAskedToThinkLittle(string model, bool asked)
+    {
+        var thinkingConfig = GeminiAnswerProvider.ThinkingConfig(model);
+        if (asked) Assert.Equal("low", Text(thinkingConfig!["thinkingLevel"]));
+        else Assert.Null(thinkingConfig);
+    }
+
     // MARK: Gemini stream
 
     [Fact]
@@ -352,11 +424,39 @@ public class AnswerProviderHttpTests
         ], result.ToolCalls);
     }
 
-    [Fact]
-    public void ABlockedGeminiQuestionSaysSo()
+    // A question Gemini's filter blocked, or an answer it stopped partway, is a safety block: asking again
+    // gets the same block, so the ask lane says so plainly instead of "please ask again".
+    [Theory]
+    [InlineData("""data: {"promptFeedback":{"blockReason":"SAFETY"}}""", "Gemini SAFETY")]
+    [InlineData("""data: {"promptFeedback":{"blockReason":"PROHIBITED_CONTENT"}}""", "Gemini PROHIBITED_CONTENT")]
+    [InlineData("""data: {"candidates":[{"content":{"parts":[{"text":"well"}],"role":"model"},"finishReason":"SAFETY"}]}""", "Gemini SAFETY")]
+    [InlineData("""data: {"candidates":[{"finishReason":"BLOCKLIST"}]}""", "Gemini BLOCKLIST")]
+    public void ABlockedGeminiQuestionOrAnswerIsASafetyBlock(string line, string reason)
     {
-        Assert.Throws<GeminiStreamAccumulator.StreamRefusalException>(() =>
-            GeminiAnswerProvider.ParseStream(["""data: {"promptFeedback":{"blockReason":"SAFETY"}}"""]));
+        var error = Assert.Throws<SafetyBlockException>(() =>
+            GeminiAnswerProvider.ParseStream(["""data: {"candidates":[{"content":{"parts":[{"text":"so "}],"role":"model"}}]}""", line]));
+        Assert.Equal(reason, error.Reason);
+    }
+
+    [Theory]
+    [InlineData("STOP")]
+    [InlineData("MAX_TOKENS")]
+    [InlineData("RECITATION")]
+    public void OtherGeminiFinishReasonsAreNotASafetyBlock(string finishReason)
+    {
+        var result = GeminiAnswerProvider.ParseStream([
+            $$"""data: {"candidates":[{"content":{"parts":[{"text":"done."}],"role":"model"},"finishReason":"{{finishReason}}"}]}""",
+        ]);
+        Assert.Equal("done.", result.Text);
+    }
+
+    [Fact]
+    public async Task AGeminiSafetyBlockReachesTheAskLaneAsOne()
+    {
+        var canned = new CannedTransport(200, """data: {"promptFeedback":{"blockReason":"SAFETY"}}""");
+        var provider = new GeminiAnswerProvider("k", "gemini-2.5-flash", canned.Transport);
+        var error = await Assert.ThrowsAsync<SafetyBlockException>(() => provider.AnswerAsync(SampleRequest(), _ => { }));
+        Assert.Equal("Gemini SAFETY", error.Reason);
     }
 
     [Fact]

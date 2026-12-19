@@ -25,6 +25,8 @@ jobs:
       # Every app skill's shape, size and content (talk-only, no links or commands); a skill pull
       # request has to pass this before anyone reads it.
       - run: npm run check:skills
+      # The free voice's list must match in the backend, the Mac app and the Windows app.
+      - run: npm run check:voices
       # CHANGELOG.md must have a section for the version in macos/OpenClicky/VERSION: it is what
       # the update dialog shows, so a version bump without notes fails here, not at release time.
       - run: npm run check:changelog
@@ -64,8 +66,12 @@ jobs:
         if: failure()
         working-directory: macos/OpenClicky
         run: |
-          # Swift Testing says which check failed in "recorded an issue" / "Expectation failed" lines.
-          grep -E "error:|failed on|recorded an issue|Expectation failed" build.log test.log 2>/dev/null | sort -u | head -60 || true
+          # The tests first: Swift Testing names a failed test in a "failed on" line, and the check in "recorded an
+          # issue" / "Expectation failed" lines. Then the compiler's own errors (": error:"): a bare "error:" also
+          # matches test sources the build log echoes (FakeModel(error: …)), which filled the 60 lines before the
+          # test log was reached, so a failed test never showed here.
+          grep -E "failed on|recorded an issue|Expectation failed" test.log 2>/dev/null | head -40 || true
+          grep -E ": error:" build.log 2>/dev/null | sort -u | head -40 || true
       # The grep above can miss why a test failed (no issue line); the whole log says.
       - name: Keep the test log when the tests failed
         if: failure()

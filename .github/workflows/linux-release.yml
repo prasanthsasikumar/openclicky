@@ -51,3 +51,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: scripts/update-release-page.sh '${{ inputs.tag }}'
+      - name: Keep the Mac update feed on latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/keep-mac-latest.sh

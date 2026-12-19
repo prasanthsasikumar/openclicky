@@ -114,7 +114,8 @@ public sealed class RecordedVoice
     /// that name keys have one per way of saying them: the dictate line names the key (with the default,
     /// "right control or right alt": the tour takes either, as many laptops have no right Ctrl); talk's
     /// keys are "right control and the windows key" (the plain -windows file), "left control and…", or
-    /// "control and…" while a key other than a Ctrl dictates.</summary>
+    /// "control and…" while a key other than a Ctrl dictates. A recorded key (Custom) has no dictate recording: that line is
+    /// said by this PC's voice, and talk's lines play the "control and…" recording.</summary>
     public static string WindowsFileName(Line line, DictationHotkey dictationKey = DictationHotkeys.Default)
     {
         var variant = line switch
@@ -125,6 +126,8 @@ public sealed class RecordedVoice
                 DictationHotkey.RightAlt => "-right-alt",
                 DictationHotkey.RightShift => "-right-shift",
                 DictationHotkey.CapsLock => "-caps-lock",
+                // No recording names a recorded key: there is no such file, so the sentence is said instead.
+                DictationHotkey.Custom => "-custom",
                 _ => "",
             },
             Line.TourTalk or Line.TourAct or Line.SettingsTourShortcuts => dictationKey switch

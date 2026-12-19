@@ -38,8 +38,34 @@ public sealed class GlobalShortcutMonitor : ICompanionShortcutSource, IDisposabl
         set
         {
             lock (recognizerLock) recognizer.DictationKey = value;
-            // Caps Lock as the dictation key must not toggle Caps Lock on every take.
-            keyboardMonitor.SetSwallowedKeys(value == DictationHotkey.CapsLock ? [Core.Platform.VirtualKeys.CapsLock] : []);
+            keyboardMonitor.SetSwallowedKeys(SwallowedKeys(value));
+        }
+    }
+
+    /// <summary>The keys the hook keeps from every other app while <paramref name="dictationKey"/> dictates: Caps Lock
+    /// must not toggle on every take, and a recorded key (F13, Home…) must not also do its usual job. Modifiers never are.</summary>
+    public static IReadOnlyCollection<int> SwallowedKeys(DictationHotkey dictationKey) => dictationKey switch
+    {
+        DictationHotkey.CapsLock => [Core.Platform.VirtualKeys.CapsLock],
+        DictationHotkey.Custom when CustomDictationKey.Current is { IsModifier: false } recorded => [recorded.VirtualKey],
+        _ => [],
+    };
+
+    private Action<int>? keyDownWhileRecording;
+
+    /// <summary>Settings' "Record a key…": while set, every key down (not auto-repeat) goes here, on the UI thread,
+    /// instead of to the shortcuts, so the key being recorded starts nothing. Set it to null when recording ends.</summary>
+    public Action<int>? KeyDownWhileRecording
+    {
+        get { lock (recognizerLock) return keyDownWhileRecording; }
+        set
+        {
+            lock (recognizerLock)
+            {
+                // Keys let go during recording never reached the recogniser: start it from nothing held.
+                if (value is null && keyDownWhileRecording is not null) recognizer.Reset();
+                keyDownWhileRecording = value;
+            }
         }
     }
 
@@ -107,6 +133,15 @@ public sealed class GlobalShortcutMonitor : ICompanionShortcutSource, IDisposabl
             }
             else if (rawEvent.IsRepeat)
             {
+                return;
+            }
+            if (keyDownWhileRecording is { } recordKey)
+            {
+                if (rawEvent.IsDown && !rawEvent.IsRepeat)
+                {
+                    var virtualKey = rawEvent.VirtualKey;
+                    Publish(() => recordKey(virtualKey));
+                }
                 return;
             }
             shortcutEvents = recognizer.Handle(new ShortcutKeyEvent(rawEvent.VirtualKey, rawEvent.IsDown, heldModifiers, rawEvent.UptimeSeconds));

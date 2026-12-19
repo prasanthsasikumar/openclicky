@@ -26,13 +26,13 @@ public sealed class SpeechQueue
 {
     private const int PiecesFetchedAhead = 2;
 
-    private readonly Func<string, CancellationToken, Task<byte[]>> fetchAudio;
-    private readonly Func<byte[], CancellationToken, Task> playAudio;
+    private readonly Func<string, CancellationToken, Task<SpokenAudio>> fetchAudio;
+    private readonly Func<SpokenAudio, CancellationToken, Task> playAudio;
     private readonly object stateLock = new();
 
     private readonly List<string> pieceTexts = [];
     /// <summary>The fetches started so far, in piece order (a prefix of <see cref="pieceTexts"/>).</summary>
-    private readonly List<Task<byte[]>> pieceFetches = [];
+    private readonly List<Task<SpokenAudio>> pieceFetches = [];
     private readonly CancellationTokenSource fetchCancellation = new();
     /// <summary>The piece the run loop is waiting for or playing; fetches reach <see cref="PiecesFetchedAhead"/> beyond it.</summary>
     private int currentPieceIndex;
@@ -45,10 +45,18 @@ public sealed class SpeechQueue
     /// <summary>Completed when a piece is enqueued or the queue is finished, so the run loop can stop waiting.</summary>
     private TaskCompletionSource? waitingForMorePieces;
 
-    public SpeechQueue(Func<string, CancellationToken, Task<byte[]>> fetchAudio, Func<byte[], CancellationToken, Task> playAudio)
+    /// <summary>For voices that may stream (the free voice): each piece is whole bytes or a live stream.</summary>
+    public SpeechQueue(Func<string, CancellationToken, Task<SpokenAudio>> fetchAudio, Func<SpokenAudio, CancellationToken, Task> playAudio)
     {
         this.fetchAudio = fetchAudio;
         this.playAudio = playAudio;
+    }
+
+    /// <summary>For voices whose pieces always arrive whole.</summary>
+    public SpeechQueue(Func<string, CancellationToken, Task<byte[]>> fetchAudio, Func<byte[], CancellationToken, Task> playAudio)
+        : this(async (pieceText, cancellationToken) => new SpokenAudio.Whole(await fetchAudio(pieceText, cancellationToken).ConfigureAwait(false)),
+               (audio, cancellationToken) => audio is SpokenAudio.Whole whole ? playAudio(whole.Audio, cancellationToken) : Task.CompletedTask)
+    {
     }
 
     /// <summary>Piece <c>n</c> (in enqueue order) starts playing, right after its audio arrived; on the run loop's thread.
@@ -57,6 +65,12 @@ public sealed class SpeechQueue
 
     /// <summary>Piece <c>n</c> finished playing (or its player was stopped); on the run loop's thread.</summary>
     public event Action<int>? PieceEnded;
+
+    /// <summary>The words of piece <c>n</c> (in enqueue order): what the captions show while it plays.</summary>
+    public string PieceText(int pieceIndex)
+    {
+        lock (stateLock) return pieceIndex >= 0 && pieceIndex < pieceTexts.Count ? pieceTexts[pieceIndex] : "";
+    }
 
     public void Enqueue(string pieceText)
     {
@@ -89,7 +103,7 @@ public sealed class SpeechQueue
             while (true)
             {
                 CheckNotCancelled(cancellationToken);
-                Task<byte[]>? fetch = null;
+                Task<SpokenAudio>? fetch = null;
                 Task? wait = null;
                 lock (stateLock)
                 {
@@ -205,7 +219,15 @@ public sealed class SpeechQueue
             {
                 if (fetchTwoPlacesAhead is not null)
                 {
-                    try { await fetchTwoPlacesAhead.ConfigureAwait(false); }
+                    try
+                    {
+                        // A streamed piece's fetch returns at its first audio while its download stays open: wait
+                        // for that download to end too (Ended never faults).
+                        if (await fetchTwoPlacesAhead.ConfigureAwait(false) is SpokenAudio.Streamed streamed)
+                        {
+                            await streamed.Stream.Ended.WaitAsync(token).ConfigureAwait(false);
+                        }
+                    }
                     catch (Exception) { }
                 }
                 token.ThrowIfCancellationRequested();
@@ -214,14 +236,23 @@ public sealed class SpeechQueue
         }
     }
 
+    /// <summary>Cancels fetches still running and stops the download of any piece that streams: a piece fetched ahead keeps
+    /// arriving otherwise, after nobody will hear it.</summary>
     private void CancelPendingFetches()
     {
         try { fetchCancellation.Cancel(); }
         catch (ObjectDisposedException) { }
         lock (stateLock)
         {
-            // Unobserved failures of fetches nobody will wait for are expected; observe them.
-            foreach (var fetch in pieceFetches) _ = fetch.ContinueWith(static task => _ = task.Exception, TaskContinuationOptions.OnlyOnFaulted);
+            foreach (var fetch in pieceFetches)
+            {
+                _ = fetch.ContinueWith(static task =>
+                {
+                    // Unobserved failures of fetches nobody will wait for are expected; observe them.
+                    if (task.IsFaulted) _ = task.Exception;
+                    else if (task.Status == TaskStatus.RanToCompletion) task.Result.Discard();
+                }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            }
         }
     }
 
@@ -249,16 +280,27 @@ public sealed class StreamingAnswerSpeaker
     private readonly SpeechQueue speechQueue;
     private readonly Action onVoiceStarts;
     private readonly Action<string> onPointTag;
+    private readonly Action<string>? onPieceStarts;
     private bool hasVoiceStarted;
     private bool hasHandledPointTag;
     private int enqueuedPieceCount;
     private bool isCancelled;
 
-    public StreamingAnswerSpeaker(SpeechQueue speechQueue, Action onVoiceStarts, Action<string> onPointTag)
+    /// <param name="onPieceStarts">The words of each piece as the voice starts saying it (the captions), on the queue's
+    /// thread; never after <see cref="Cancel"/>.</param>
+    public StreamingAnswerSpeaker(SpeechQueue speechQueue, Action onVoiceStarts, Action<string> onPointTag, Action<string>? onPieceStarts = null)
     {
         this.speechQueue = speechQueue;
         this.onVoiceStarts = onVoiceStarts;
         this.onPointTag = onPointTag;
+        this.onPieceStarts = onPieceStarts;
+        if (onPieceStarts is not null) speechQueue.PieceStarted += PieceDidStart;
+    }
+
+    private void PieceDidStart(int pieceIndex)
+    {
+        if (IsCancelled) return;
+        onPieceStarts?.Invoke(speechQueue.PieceText(pieceIndex));
     }
 
     /// <summary>A new question interrupted this answer: its voice must not start and its pointer must not fly.</summary>

@@ -60,6 +60,21 @@ public sealed class SettingsSentencesTests
     }
 
     [Fact]
+    public void TheOpenCodeZenKeyRowStoresItsKeyAndAnswersAsOpenCode()
+    {
+        var shell = new OpenClickyShellSettings();
+        Assert.Contains(ProviderKey.OpenCode, ProviderKeys.Unsaved(shell, AppRegion.World));
+        Assert.Equal("OpenCode Zen", ProviderKey.OpenCode.Title());
+        Assert.Equal("Your OpenCode Zen key: Kimi, GLM, DeepSeek and more. From opencode.ai/zen.", ProviderKey.OpenCode.Detail());
+        Assert.Equal("sk-…", ProviderKey.OpenCode.Placeholder());
+        ProviderKey.OpenCode.Store(shell, "sk-zen");
+        Assert.Equal("sk-zen", shell.OpenCodeApiKey);
+        Assert.Equal("sk-zen", ProviderKey.OpenCode.SavedKey(shell));
+        Assert.Equal(AnswerSource.OpenCode, ProviderKey.OpenCode.AnswerSource());
+        Assert.Null(ProviderKey.OpenCode.SpeechVoiceId());
+    }
+
+    [Fact]
     public void PlanRowsSayWhatIsMissing()
     {
         Assert.Equal("Checking…", PlanSubscription.Detail(AnswerSource.CodexPlan, null, false));

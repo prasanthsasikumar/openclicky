@@ -151,9 +151,23 @@ struct AnswerProviderHTTPTests {
         let body = OpenAIChatAnswerProvider.makeRequestBody(source: .openAI, model: "gpt-5", answerRequest: sampleRequest)
         #expect(body["max_completion_tokens"] as? Int == 512)
         #expect(body["max_tokens"] == nil)
-        for compatibleSource in [AnswerSource.openRouter, .groq, .mistral, .xai, .openCode] {
+        for compatibleSource in [AnswerSource.openRouter, .groq, .mistral, .xai, .deepseek, .openCode] {
             #expect(OpenAIChatAnswerProvider.tokenLimitFieldName(for: compatibleSource) == "max_tokens")
         }
+    }
+
+    @Test func deepSeekAnswersWithItsKeyAndDoesNotThink() throws {
+        #expect(AnswerSource.deepseek.defaultModel == "deepseek-flash")
+        let urlRequest = try OpenAIChatAnswerProvider.makeURLRequest(
+            source: .deepseek, apiKey: "sk-ds", model: "deepseek-flash", answerRequest: sampleRequest)
+        #expect(urlRequest.url?.absoluteString == "https://api.deepseek.com/chat/completions")
+        #expect(urlRequest.value(forHTTPHeaderField: "Authorization") == "Bearer sk-ds")
+        let body = OpenAIChatAnswerProvider.makeRequestBody(source: .deepseek, model: "deepseek-flash", answerRequest: sampleRequest)
+        #expect((body["thinking"] as? [String: String])?["type"] == "disabled")
+        #expect(body["max_tokens"] as? Int == 512)
+        let onlyDeepSeek = ProviderCredentials(openAIKey: nil, anthropicKey: nil, accountToken: nil, deepseekKey: " sk-ds ")
+        #expect(onlyDeepSeek.key(for: .deepseek) == "sk-ds")
+        #expect(ProviderRouter.route(for: .claude, credentials: onlyDeepSeek) == .answerProvider(.deepseek))
     }
 
     @Test func openRouterIsToldWhoIsAsking() throws {
@@ -314,6 +328,17 @@ struct AnswerProviderHTTPTests {
         #expect(olderModelConfig?["thinkingConfig"] == nil)
     }
 
+    /// Issue #125: a Gemini 4 model named in shell.json got no thinking level, thought at "high",
+    /// and spent the answer's tokens before saying a word.
+    @Test func everyGeminiFromThreeOnIsAskedToThinkLittle() {
+        for model in ["gemini-3-flash-preview", "gemini-3.8-flash", "gemini-4-hydrogen", "gemini-4-carbon", "gemini-5-flash", "gemini-10-pro", "gemini-flash-latest", "gemini-pro-latest"] {
+            #expect(GeminiAnswerProvider.thinkingConfig(forModel: model)?["thinkingLevel"] as? String == "low", "\(model)")
+        }
+        for model in ["gemini-2.5-flash", "gemini-2.5-pro", "gemini-1.5-flash", "gemini-omni-1.2-flash", "gemma-4-31b-it", "latest", ""] {
+            #expect(GeminiAnswerProvider.thinkingConfig(forModel: model) == nil, "\(model)")
+        }
+    }
+
     // MARK: Gemini stream
 
     @Test func geminiTextIsStreamedAndThoughtsAreLeftOut() async throws {
@@ -345,9 +370,36 @@ struct AnswerProviderHTTPTests {
         ])
     }
 
-    @Test func aBlockedGeminiQuestionSaysSo() {
-        #expect(throws: GeminiStreamAccumulator.StreamRefusal.self) {
-            _ = try GeminiAnswerProvider.parseStream(lines: [#"data: {"promptFeedback":{"blockReason":"SAFETY"}}"#])
+    // A question Gemini's filter blocked, or an answer it stopped partway, is a safety block: asking again
+    // gets the same block, so the ask lane says so plainly instead of "please ask again".
+    @Test(arguments: [
+        (#"data: {"promptFeedback":{"blockReason":"SAFETY"}}"#, "Gemini SAFETY"),
+        (#"data: {"promptFeedback":{"blockReason":"PROHIBITED_CONTENT"}}"#, "Gemini PROHIBITED_CONTENT"),
+        (#"data: {"candidates":[{"content":{"parts":[{"text":"well"}],"role":"model"},"finishReason":"SAFETY"}]}"#, "Gemini SAFETY"),
+        (#"data: {"candidates":[{"finishReason":"BLOCKLIST"}]}"#, "Gemini BLOCKLIST"),
+    ])
+    func aBlockedGeminiQuestionOrAnswerIsASafetyBlock(line: String, reason: String) {
+        #expect(throws: SafetyBlockError(reason: reason)) {
+            _ = try GeminiAnswerProvider.parseStream(lines: [#"data: {"candidates":[{"content":{"parts":[{"text":"so "}],"role":"model"}}]}"#, line])
+        }
+    }
+
+    @Test(arguments: ["STOP", "MAX_TOKENS", "RECITATION"])
+    func otherGeminiFinishReasonsAreNotASafetyBlock(finishReason: String) throws {
+        let result = try GeminiAnswerProvider.parseStream(lines: [
+            #"data: {"candidates":[{"content":{"parts":[{"text":"done."}],"role":"model"},"finishReason":""# + finishReason + #""}]}"#,
+        ])
+        #expect(result.text == "done.")
+    }
+
+    // An OpenAI-compatible content filter, or a model that writes its refusal in `refusal`, is a safety block.
+    @Test(arguments: [
+        (#"data: {"choices":[{"index":0,"delta":{},"finish_reason":"content_filter"}]}"#, "content_filter"),
+        (#"data: {"choices":[{"index":0,"delta":{"refusal":"I can't help with that."}}]}"#, "refusal"),
+    ])
+    func anOpenAIContentFilterIsASafetyBlock(line: String, reason: String) {
+        #expect(throws: SafetyBlockError(reason: reason)) {
+            _ = try OpenAIChatAnswerProvider.parseStream(lines: [#"data: {"choices":[{"index":0,"delta":{"content":"So "}}]}"#, line, "data: [DONE]"])
         }
     }
 

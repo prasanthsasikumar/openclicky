@@ -5,8 +5,11 @@
 //  The one key that is held (or tapped) to dictate anywhere. A single key, because it has to work
 //  on top of whatever app is in front without being a shortcut that app already has. The Mac uses
 //  fn by default; fn is invisible to Windows, so here it is Right Ctrl by default (the left Ctrl is
-//  the copy-and-paste hand), with Left Ctrl, Right Alt, Right Shift and Caps Lock as alternatives.
+//  the copy-and-paste hand), with Left Ctrl, Right Alt, Right Shift and Caps Lock as alternatives, or a
+//  key the person recorded (Custom: CustomDictationKey.Current, an F-key or Home-style key).
 //
+
+using OpenClicky.Core.Localization;
 
 namespace OpenClicky.Core.Shortcuts;
 
@@ -17,6 +20,8 @@ public enum DictationHotkey
     RightAlt,
     RightShift,
     CapsLock,
+    /// <summary>A recorded key (<see cref="CustomDictationKey.Current"/>). Not in <see cref="DictationHotkeys.AllCases"/>.</summary>
+    Custom,
 }
 
 /// <summary>The physical modifier keys as the low-level keyboard hook tells them apart (left and right
@@ -82,6 +87,7 @@ public static class VirtualKeys
 
 public static class DictationHotkeys
 {
+    /// <summary>The built-in choices (not <see cref="DictationHotkey.Custom"/>).</summary>
     public static readonly IReadOnlyList<DictationHotkey> AllCases =
         new[] { DictationHotkey.RightControl, DictationHotkey.LeftControl, DictationHotkey.RightAlt, DictationHotkey.RightShift, DictationHotkey.CapsLock };
 
@@ -95,12 +101,13 @@ public static class DictationHotkeys
         DictationHotkey.RightAlt => "rightAlt",
         DictationHotkey.RightShift => "rightShift",
         DictationHotkey.CapsLock => "capsLock",
+        DictationHotkey.Custom => "custom",
         _ => "rightControl",
     };
 
     /// <summary>Reads a stored raw value. Anything unknown — including the Mac-only values "fn",
     /// "rightOption" and "rightCommand" from a shared or migrated preference — falls back to Right Ctrl,
-    /// as the Mac falls back to fn.</summary>
+    /// as the Mac falls back to fn. "custom" needs the recorded key too: DictationSettings.LoadDictationKey reads both.</summary>
     public static DictationHotkey FromRawValue(string? rawValue)
     {
         foreach (var hotkey in AllCases)
@@ -118,6 +125,7 @@ public static class DictationHotkeys
         DictationHotkey.RightAlt => VirtualKeys.RightAlt,
         DictationHotkey.RightShift => VirtualKeys.RightShift,
         DictationHotkey.CapsLock => VirtualKeys.CapsLock,
+        DictationHotkey.Custom => CustomDictationKey.Current?.VirtualKey ?? -1,
         _ => VirtualKeys.RightControl,
     };
 
@@ -129,6 +137,7 @@ public static class DictationHotkeys
         DictationHotkey.RightAlt => CompanionModifiers.Alt,
         DictationHotkey.RightShift => CompanionModifiers.Shift,
         DictationHotkey.CapsLock => CompanionModifiers.CapsLock,
+        DictationHotkey.Custom => CompanionModifiers.None,
         _ => CompanionModifiers.Control,
     };
 
@@ -141,6 +150,7 @@ public static class DictationHotkeys
         DictationHotkey.RightAlt => (PhysicalModifiers.RightAlt, PhysicalModifiers.LeftAlt),
         DictationHotkey.RightShift => (PhysicalModifiers.RightShift, PhysicalModifiers.LeftShift),
         DictationHotkey.CapsLock => (PhysicalModifiers.CapsLock, PhysicalModifiers.None),
+        DictationHotkey.Custom => (PhysicalModifiers.None, PhysicalModifiers.None),
         _ => (PhysicalModifiers.RightControl, PhysicalModifiers.LeftControl),
     };
 
@@ -152,17 +162,19 @@ public static class DictationHotkeys
         DictationHotkey.RightAlt => "right Alt",
         DictationHotkey.RightShift => "right Shift",
         DictationHotkey.CapsLock => "Caps Lock",
+        DictationHotkey.Custom => CustomDictationKey.Current?.Label ?? "right Ctrl",
         _ => "right Ctrl",
     };
 
     public static string DisplayName(this DictationHotkey hotkey) => hotkey switch
     {
-        DictationHotkey.RightControl => "right control",
-        DictationHotkey.LeftControl => "left control",
-        DictationHotkey.RightAlt => "right alt",
-        DictationHotkey.RightShift => "right shift",
-        DictationHotkey.CapsLock => "caps lock",
-        _ => "right control",
+        DictationHotkey.RightControl => L.T("right control"),
+        DictationHotkey.LeftControl => L.T("left control"),
+        DictationHotkey.RightAlt => L.T("right alt"),
+        DictationHotkey.RightShift => L.T("right shift"),
+        DictationHotkey.CapsLock => L.T("caps lock"),
+        DictationHotkey.Custom => CustomDictationKey.Current?.Label ?? L.T("right control"),
+        _ => L.T("right control"),
     };
 
     /// <summary>Talk's keycaps (Ctrl + Win). A Ctrl dictating is talk's Ctrl too, so it is named by its side;
@@ -191,9 +203,11 @@ public static class DictationHotkeys
     };
 
     /// <summary>Whether a modifier event with this virtual key and this modifier state means the key
-    /// went down; null when it was another key.</summary>
+    /// went down; null when it was another key. A recorded key is no modifier: the recogniser follows its own
+    /// key downs and ups.</summary>
     public static bool? IsDown(this DictationHotkey hotkey, int virtualKey, PhysicalModifiers modifiers)
     {
+        if (hotkey == DictationHotkey.Custom) return null;
         if (virtualKey != hotkey.VirtualKey()) return null;
         return (modifiers & hotkey.SideBits().Own) != 0;
     }

@@ -4,7 +4,7 @@
 // grounding and the tour's demo all go through `ClaudeAPI.AnalyzeImageStreamingAsync`; when
 // ProviderRouter picks one of these sources, ClaudeAPI hands the same request to an
 // `IAnswerProvider`:
-//   - OpenAI-compatible chat (OpenAIChatAnswerProvider): OpenAI, OpenRouter, Groq, Mistral, xAI
+//   - OpenAI-compatible chat (OpenAIChatAnswerProvider): OpenAI, OpenRouter, Groq, Mistral, xAI, OpenCode Zen
 //   - Google Gemini (GeminiAnswerProvider)
 //   - the Claude Code CLI on the person's Claude plan (ClaudeCodeAnswerProvider)
 //   - Codex on the person's ChatGPT plan (CodexAnswerProvider)
@@ -42,6 +42,10 @@ public sealed class AnswerRequest
     public string UserPrompt { get; set; }
     public List<Tool> Tools { get; set; }
     public int MaxTokens { get; set; }
+    /// <summary>What the answer is for; a drawing on a ChatGPT plan is asked for in pieces (CodexStreamedAnswer).</summary>
+    public AnswerPurpose Purpose { get; set; } = AnswerPurpose.Answer;
+    /// <summary>A provider that runs a command (a plan's CLI) waits this long instead of its default.</summary>
+    public double? TimeoutSeconds { get; set; }
 
     public AnswerRequest(IEnumerable<Image> images, string systemPrompt, IEnumerable<Turn> history, string userPrompt,
                          IEnumerable<Tool> tools, int maxTokens = 1024)
@@ -55,7 +59,17 @@ public sealed class AnswerRequest
     }
 
     /// <summary>A copy that can be changed without touching this one (Swift's value semantics).</summary>
-    public AnswerRequest Copy() => new(Images, SystemPrompt, History, UserPrompt, Tools, MaxTokens);
+    public AnswerRequest Copy() => new(Images, SystemPrompt, History, UserPrompt, Tools, MaxTokens) { Purpose = Purpose, TimeoutSeconds = TimeoutSeconds };
+}
+
+/// <summary>
+/// What an answer request is for: an ordinary spoken answer, or a drawing (a program of up to
+/// 8k tokens, drawn on the stage while it is spoken).
+/// </summary>
+public enum AnswerPurpose
+{
+    Answer,
+    Drawing,
 }
 
 /// <summary>A tool call read from an answer: Anthropic's tool_use, an OpenAI function call, a Gemini functionCall, or a plan's [ACTION: …] line.</summary>

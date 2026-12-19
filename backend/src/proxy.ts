@@ -2,6 +2,8 @@ import type { Context } from "hono";
 import { getEnv } from "./env.js";
 import { resolveProviderKeys } from "./keys.js";
 import { chargeCredits, meterResponse, creditsForAudioSeconds, creditsForCharacters, CREDIT_COSTS, type BillingStore } from "./billing.js";
+import { accountVoiceId, DEFAULT_ACCOUNT_VOICE_ID } from "./accountVoices.js";
+import { accountSpeechModel } from "./tts.js";
 
 /** Fill in the server-side default model when the caller sends none (or the sentinel "default"). */
 export function applyModelDefault(body: Record<string, unknown>, model?: string): Record<string, unknown> {
@@ -187,9 +189,12 @@ export async function synthesizeSpeech(c: Context, store?: BillingStore): Promis
     chargeCredits(c, store, { route: "/tts", model, input_tokens: 0, output_tokens: 0, audio_seconds: 0, characters: text.length, credits: creditsForCharacters(text.length) });
   // ElevenLabs is the backend's own account: a bring-your-own-key user gets OpenAI speech on their key.
   if (env.ELEVENLABS_API_KEY && !keys.byok) {
-    const voiceId = env.ELEVENLABS_VOICE_ID || "21m00Tcm4TlvDq8ikWAM";
+    // A gallery voice (on the list) wins over the configured one; the model follows the reply language
+    // when the app sends one (new apps), else the model the app asked for, else Flash (older apps).
+    const voiceId = accountVoiceId(req.voice_id) === req.voice_id ? String(req.voice_id) : env.ELEVENLABS_VOICE_ID || DEFAULT_ACCOUNT_VOICE_ID;
     const base = (env.ELEVENLABS_BASE_URL || "https://api.elevenlabs.io").replace(/\/$/, "");
-    const modelId = typeof req.model_id === "string" ? req.model_id : "eleven_flash_v2_5";
+    const modelId = typeof req.language === "string" ? accountSpeechModel(req.language)
+      : typeof req.model_id === "string" ? req.model_id : "eleven_flash_v2_5";
     const upstream = await fetch(`${base}/v1/text-to-speech/${voiceId}`, {
       method: "POST",
       headers: { "xi-api-key": env.ELEVENLABS_API_KEY, "content-type": "application/json", accept: "audio/mpeg" },

@@ -61,6 +61,8 @@ public sealed class OpenClickyShellSettings
     [JsonPropertyName("groqApiKey")] public string? GroqApiKey { get; set; }
     [JsonPropertyName("mistralApiKey")] public string? MistralApiKey { get; set; }
     [JsonPropertyName("xaiApiKey")] public string? XaiApiKey { get; set; }
+    /// <summary>OpenCode Zen (opencode.ai/zen).</summary>
+    [JsonPropertyName("openCodeApiKey")] public string? OpenCodeApiKey { get; set; }
 
     /// <summary>Models on this PC or the person's own server, through their OpenAI-compatible API: Ollama
     /// ("http://localhost:11434"), LM Studio ("http://localhost:1234"), and any other endpoint (vLLM, llama.cpp,
@@ -69,6 +71,16 @@ public sealed class OpenClickyShellSettings
     [JsonPropertyName("lmStudioUrl")] public string? LMStudioUrl { get; set; }
     [JsonPropertyName("customOpenAIUrl")] public string? CustomOpenAIUrl { get; set; }
     [JsonPropertyName("customOpenAIKey")] public string? CustomOpenAIKey { get; set; }
+
+    /// <summary>A speech server of the person's own (Ollama, Speaches, LocalAI, Kokoro-FastAPI…) on this PC or another
+    /// one on the network, through OpenAI's audio API: `speechServerHearingModel` hears questions (and dictation, when
+    /// picked there), `speechServerVoiceModel` speaks answers in `speechServerVoice`. Off until the URL is set; each half
+    /// is off until its model is picked. SpeechServer.From.</summary>
+    [JsonPropertyName("speechServerUrl")] public string? SpeechServerUrl { get; set; }
+    [JsonPropertyName("speechServerKey")] public string? SpeechServerKey { get; set; }
+    [JsonPropertyName("speechServerHearingModel")] public string? SpeechServerHearingModel { get; set; }
+    [JsonPropertyName("speechServerVoiceModel")] public string? SpeechServerVoiceModel { get; set; }
+    [JsonPropertyName("speechServerVoice")] public string? SpeechServerVoice { get; set; }
 
     /// <summary>Who writes drawn answers (the drawing stage): null uses whoever answers questions, else an
     /// AnswerSource raw value; `drawingModel` overrides that source's model for drawings only.</summary>
@@ -80,6 +92,10 @@ public sealed class OpenClickyShellSettings
 
     /// <summary>The person's own instructions for drawings, added to the drawing prompt (null: none).</summary>
     [JsonPropertyName("drawingInstructions")] public string? DrawingInstructions { get; set; }
+
+    /// <summary>A quiz after a drawing: "off", "offer" (null: a Quiz me button on the drawing) or "always" (asks straight
+    /// after every new drawing). DrawStageLesson.QuizFrom.</summary>
+    [JsonPropertyName("drawingQuiz")] public string? DrawingQuiz { get; set; }
 
     /// <summary>The keys that start a mark from anywhere while drawn answers are on: unset is Ctrl+Alt+M, "ctrlAltShiftM",
     /// "off" (MarkerShortcuts).</summary>
@@ -95,6 +111,10 @@ public sealed class OpenClickyShellSettings
     [JsonPropertyName("useClaudeCodePlan")] public bool? UseClaudeCodePlan { get; set; }
     [JsonPropertyName("useCodexPlan")] public bool? UseCodexPlan { get; set; }
 
+    /// <summary>How the person asked to be answered, remembered (Answers/AnswerStyle): any of "simpler", "shorter",
+    /// "yesOrNoFirst"; null for none.</summary>
+    [JsonPropertyName("answerStyle")] public List<string>? AnswerStyle { get; set; }
+
     /// <summary>What the assistant is called ("Dyna"); null is OpenClicky (AssistantName).</summary>
     [JsonPropertyName("assistantName")] public string? AssistantName { get; set; }
 
@@ -105,11 +125,16 @@ public sealed class OpenClickyShellSettings
     /// OpenAI when its key is set, else Gemini; "openai" or "gemini" picks one.</summary>
     [JsonPropertyName("realtimeProvider")] public string? RealtimeProvider { get; set; }
 
-    /// <summary>Model overrides per provider ("openrouter": "anthropic/claude-sonnet-4.6").</summary>
+    /// <summary>Model overrides per provider, keyed by AnswerSource's raw value ("openRouter": "anthropic/claude-sonnet-4.6");
+    /// absent or empty is the default. Settings → Keys → OpenRouter → Model.</summary>
     [JsonPropertyName("answerModels")] public Dictionary<string, string>? AnswerModels { get; set; }
 
     /// <summary>Who speaks answers (SpeechVoiceChoice raw value); null, "auto" or "cloud" picks in order.</summary>
     [JsonPropertyName("speechVoice")] public string? SpeechVoice { get; set; }
+
+    /// <summary>When the spoken answer is captioned beside the pointer (AnswerCaptionsChoice raw value: "always", "off");
+    /// null is "when it can't be heard".</summary>
+    [JsonPropertyName("answerCaptions")] public string? AnswerCaptions { get; set; }
 
     /// <summary>Voice-only keys: ElevenLabs, Google Cloud TTS, Amazon Polly ("accessKeyId:secretKey[:region]").</summary>
     [JsonPropertyName("elevenLabsApiKey")] public string? ElevenLabsApiKey { get; set; }
@@ -124,6 +149,10 @@ public sealed class OpenClickyShellSettings
 
     /// <summary>The Kokoro speaker picked in Settings; null → the language's default.</summary>
     [JsonPropertyName("kokoroSpeaker")] public int? KokoroSpeaker { get; set; }
+
+    /// <summary>The free voice picked in Settings' gallery (an ElevenLabs voice id from AccountVoices); null or a voice no
+    /// longer on the list → the default.</summary>
+    [JsonPropertyName("accountVoiceID")] public string? AccountVoiceId { get; set; }
 
     /// <summary>Gemini's prebuilt voice for answers and the fast voice ("Kore" when unset; CloudVoiceRequests.GeminiVoices).</summary>
     [JsonPropertyName("geminiVoice")] public string? GeminiVoice { get; set; }
@@ -146,6 +175,7 @@ public sealed class OpenClickyShellSettings
         var copy = (OpenClickyShellSettings)MemberwiseClone();
         copy.CliCommand = [.. CliCommand];
         copy.WritableRoots = WritableRoots is null ? null : [.. WritableRoots];
+        copy.AnswerStyle = AnswerStyle is null ? null : [.. AnswerStyle];
         copy.AnswerModels = AnswerModels is null ? null : new Dictionary<string, string>(AnswerModels);
         return copy;
     }

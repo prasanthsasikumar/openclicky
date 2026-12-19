@@ -202,6 +202,7 @@ private enum PhysicalKey {
         case .rightOption: return .rightOption
         case .rightCommand: return .rightCommand
         case .rightControl: return .rightControl
+        case .custom: preconditionFailure("the simulated keyboard has only the preset keys")
         }
     }
 }
@@ -248,7 +249,7 @@ private struct SimulatedKeyboard {
 /// question as well, a shortcut typed while the key is held says so when the key comes up.
 struct DictationKeyGestureMatrixTests {
 
-    @Test(arguments: DictationHotkey.allCases)
+    @Test(arguments: DictationHotkey.presets)
     func holdingTheKeyIsOneDictationTake(hotkey: DictationHotkey) {
         let key = PhysicalKey.dictationKey(hotkey)
         var keyboard = SimulatedKeyboard(dictationKey: hotkey)
@@ -258,7 +259,7 @@ struct DictationKeyGestureMatrixTests {
         #expect(keyboard.events == [.dictationPressed, .dictationReleased(wasTap: false)])
     }
 
-    @Test(arguments: DictationHotkey.allCases)
+    @Test(arguments: DictationHotkey.presets)
     func tappingTheKeyIsATapAndNothingElse(hotkey: DictationHotkey) {
         let key = PhysicalKey.dictationKey(hotkey)
         var keyboard = SimulatedKeyboard(dictationKey: hotkey)
@@ -268,7 +269,7 @@ struct DictationKeyGestureMatrixTests {
         #expect(keyboard.events == [.dictationPressed, .dictationReleased(wasTap: true)])
     }
 
-    @Test(arguments: DictationHotkey.allCases)
+    @Test(arguments: DictationHotkey.presets)
     func doubleTappingTheKeyCancelsAndOpensNothingElse(hotkey: DictationHotkey) {
         let key = PhysicalKey.dictationKey(hotkey)
         var keyboard = SimulatedKeyboard(dictationKey: hotkey)
@@ -285,7 +286,7 @@ struct DictationKeyGestureMatrixTests {
         ])
     }
 
-    @Test(arguments: DictationHotkey.allCases)
+    @Test(arguments: DictationHotkey.presets)
     func controlJoiningTheHeldKeyIsAnEditAndNotTalk(hotkey: DictationHotkey) {
         let key = PhysicalKey.dictationKey(hotkey)
         var keyboard = SimulatedKeyboard(dictationKey: hotkey)
@@ -300,7 +301,7 @@ struct DictationKeyGestureMatrixTests {
         #expect(keyboard.events == [.dictationPressed, .dictationEditModifierJoined, .dictationReleased(wasTap: false)])
     }
 
-    @Test(arguments: DictationHotkey.allCases)
+    @Test(arguments: DictationHotkey.presets)
     func theKeyPressedWithControlAlreadyDownIsAnEditFromTheStart(hotkey: DictationHotkey) {
         let key = PhysicalKey.dictationKey(hotkey)
         var keyboard = SimulatedKeyboard(dictationKey: hotkey)
@@ -314,7 +315,7 @@ struct DictationKeyGestureMatrixTests {
         #expect(keyboard.events == [.dictationEditPressed, .dictationReleased(wasTap: false)])
     }
 
-    @Test(arguments: DictationHotkey.allCases)
+    @Test(arguments: DictationHotkey.presets)
     func tappingTheKeyTwiceWithControlHeldTogglesHandsFreeOnly(hotkey: DictationHotkey) {
         let key = PhysicalKey.dictationKey(hotkey)
         var keyboard = SimulatedKeyboard(dictationKey: hotkey)
@@ -335,7 +336,7 @@ struct DictationKeyGestureMatrixTests {
         ])
     }
 
-    @Test(arguments: DictationHotkey.allCases)
+    @Test(arguments: DictationHotkey.presets)
     func holdingControlAndOptionIsTalkWhateverTheDictationKey(hotkey: DictationHotkey) {
         var keyboard = SimulatedKeyboard(dictationKey: hotkey)
         keyboard.press(.leftControl)
@@ -348,7 +349,7 @@ struct DictationKeyGestureMatrixTests {
         #expect(keyboard.events == [.talkPressed, .talkReleased])
     }
 
-    @Test(arguments: DictationHotkey.allCases)
+    @Test(arguments: DictationHotkey.presets)
     func tappingControlTwiceOpensTheComposerOnly(hotkey: DictationHotkey) {
         var keyboard = SimulatedKeyboard(dictationKey: hotkey)
         keyboard.press(.leftControl)
@@ -361,7 +362,7 @@ struct DictationKeyGestureMatrixTests {
         #expect(keyboard.events == [.textComposerRequested])
     }
 
-    @Test(arguments: DictationHotkey.allCases)
+    @Test(arguments: DictationHotkey.presets)
     func aShortcutTypedWithTheKeyHeldIsReportedOnRelease(hotkey: DictationHotkey) {
         let key = PhysicalKey.dictationKey(hotkey)
         var keyboard = SimulatedKeyboard(dictationKey: hotkey)
@@ -374,7 +375,7 @@ struct DictationKeyGestureMatrixTests {
     }
 
     /// A letter typed just before the key went down whose key-up lands after it is not a shortcut.
-    @Test(arguments: DictationHotkey.allCases)
+    @Test(arguments: DictationHotkey.presets)
     func aLateKeyUpFromTypingIsNotAShortcut(hotkey: DictationHotkey) {
         let key = PhysicalKey.dictationKey(hotkey)
         var keyboard = SimulatedKeyboard(dictationKey: hotkey)
@@ -386,7 +387,7 @@ struct DictationKeyGestureMatrixTests {
     }
 
     /// One gesture, one lane: ⌃⌥ completed while the key is held is not also a question.
-    @Test(arguments: DictationHotkey.allCases)
+    @Test(arguments: DictationHotkey.presets)
     func talkNeverStartsWhileTheKeyIsHeld(hotkey: DictationHotkey) {
         let key = PhysicalKey.dictationKey(hotkey)
         var keyboard = SimulatedKeyboard(dictationKey: hotkey)
@@ -403,7 +404,7 @@ struct DictationKeyGestureMatrixTests {
         #expect(keyboard.events == [.dictationPressed, .dictationEditModifierJoined, .dictationReleased(wasTap: false)])
     }
 
-    @Test(arguments: DictationHotkey.allCases)
+    @Test(arguments: DictationHotkey.presets)
     func theKeyPressedDuringTalkIsIgnored(hotkey: DictationHotkey) {
         let key = PhysicalKey.dictationKey(hotkey)
         var keyboard = SimulatedKeyboard(dictationKey: hotkey)

@@ -27,7 +27,47 @@ permissions:
   actions: read     # SignPath reads the unsigned build artifacts of this run
 
 jobs:
+  prepare:
+    # A release that vpk creates becomes GitHub's "latest", and a latest release without appcast.xml
+    # breaks every Mac's update check (v0.13.1). So the release always exists, not latest, before vpk
+    # merges into it. Never let vpk create it.
+    if: github.repository == 'prasanthsasikumar/openclicky'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Make sure the release exists and is not latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            echo "release $TAG exists; vpk merges into it"
+          else
+            gh api "repos/${{ github.repository }}/git/ref/tags/$TAG" >/dev/null \
+              || { echo "::error::tag $TAG does not exist; push it first"; exit 1; }
+            gh release create "$TAG" --repo "${{ github.repository }}" --verify-tag \
+              --title "OpenClicky ${TAG#v}" --latest=false --notes "Windows build on its way."
+            echo "created $TAG with latest off"
+          fi
+
+      - name: Wait until the release list shows it
+        # vpk finds the release to merge into by listing releases, and GitHub's list can lag a new
+        # release by many minutes (v0.14.0: about 13). Uploading before then makes vpk create a second,
+        # draft release with the same tag and fail publishing it ("tag_name already_exists").
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          for i in $(seq 1 120); do
+            n=$(gh api "repos/${{ github.repository }}/releases?per_page=100" \
+              -q "[.[] | select(.tag_name == \"$TAG\" and .draft == false)] | length")
+            if [ "$n" = 1 ]; then echo "listed after $((i * 15 - 15)) s"; exit 0; fi
+            sleep 15
+          done
+          echo "::error::$TAG still missing from the release list after 30 minutes; rerun later"
+          exit 1
+
   windows:
+    needs: prepare
     # Forks publish their own builds by hand; only the canonical repo uploads here.
     if: github.repository == 'prasanthsasikumar/openclicky'
     runs-on: windows-latest
@@ -177,3 +217,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: scripts/update-release-page.sh '${{ inputs.tag }}'${{ vars.SIGNPATH_ORGANIZATION_ID != '' && ' --windows-signed' || '' }}
+      - name: Keep the Mac update feed on latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/keep-mac-latest.sh

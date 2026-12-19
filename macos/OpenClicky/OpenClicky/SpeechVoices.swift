@@ -229,6 +229,15 @@ enum CloudVoiceRequests {
         ])
     }
 
+    /// The free voice's /tts body: the text, the gallery voice and the reply language. The backend
+    /// picks the model from the language and refuses a voice off its list.
+    /// `stream` asks for raw PCM played as it arrives; the backend answers whole MP3 without it.
+    static func accountSpeechBody(text: String, voiceID: String, languageCode: String, stream: Bool = false) throws -> Data {
+        var body: [String: Any] = ["text": text, "voice_id": voiceID, "language": languageCode]
+        if stream { body["stream"] = true }
+        return try JSONSerialization.data(withJSONObject: body)
+    }
+
     // MARK: Google Cloud Text-to-Speech
 
     /// The region each reply language is spoken in, and a Neural2 voice where one is chosen; other

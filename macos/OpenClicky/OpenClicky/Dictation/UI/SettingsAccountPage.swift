@@ -60,7 +60,8 @@ extension SettingsCatalog {
                 title: "Your keys", detail: "Keys from AI providers (they answer, clean up and speak) and voice services.",
                 keywords: ["api key", "byok", "own key", "provider", "add key", "openai", "openaiApiKey", "anthropic", "claude",
                            "anthropicApiKey", "openrouter", "llama", "deepseek", "gemini", "google", "ai studio", "groq",
-                           "mistral", "xai", "grok", "opencode", "zen", "kimi", "sarvam", "saaras", "elevenlabs", "polly", "google cloud", "voice", "test"],
+                           "mistral", "xai", "grok", "opencode", "zen", "kimi", "sarvam", "saaras", "elevenlabs", "polly", "google cloud", "voice", "test",
+                           "model", "any model", "openrouter model"],
                 view: AnyView(ProviderKeysList())),
             SettingsItem(
                 id: "account.keysNote",
@@ -68,6 +69,12 @@ extension SettingsCatalog {
                 keywords: ["shell.json", "byok"],
                 chrome: .footer,
                 view: AnyView(SettingsFootnote(text: "Your keys go straight to that provider, never through OpenClicky, and are used instead of the free credits. Stored in ~/.openclicky/shell.json."))),
+            SettingsItem(
+                id: "account.customEndpoint",
+                title: CustomEndpointRows.title, detail: CustomEndpointRows.detail,
+                keywords: ["ollama", "lm studio", "llama.cpp", "llama", "local", "offline", "openai compatible", "compatible", "custom",
+                           "endpoint", "base url", "address", "requesty", "own computer", "self hosted", "private"],
+                view: AnyView(CustomEndpointRows())),
             SettingsItem(
                 id: "account.claudeCodePlan",
                 title: "Claude Code (your Claude plan)", detail: "Answer questions through Claude Code, signed in to your Claude plan.",
@@ -271,7 +278,7 @@ private struct BackendEngineUsageRow: View {
 /// A provider a key can be saved for: where it lives in shell.json and how its row reads.
 /// Not private: the Spotify row's mapping is unit-tested.
 enum KeyProvider: String, CaseIterable, Identifiable {
-    case openAI, anthropic, openRouter, gemini, groq, mistral, xai, openCode, sarvam, elevenLabs, googleCloud, amazonPolly, spotify
+    case openAI, anthropic, openRouter, gemini, groq, mistral, xai, deepseek, openCode, sarvam, elevenLabs, googleCloud, amazonPolly, spotify
 
     var id: String { rawValue }
 
@@ -284,6 +291,7 @@ enum KeyProvider: String, CaseIterable, Identifiable {
         case .groq: return "Groq"
         case .mistral: return "Mistral"
         case .xai: return "xAI (Grok)"
+        case .deepseek: return "DeepSeek"
         case .openCode: return "OpenCode Zen"
         case .sarvam: return "Sarvam"
         case .elevenLabs: return "ElevenLabs"
@@ -302,6 +310,7 @@ enum KeyProvider: String, CaseIterable, Identifiable {
         case .groq: return "Very fast answers on open models."
         case .mistral: return "Mistral’s own models."
         case .xai: return "Grok, from xAI."
+        case .deepseek: return "Answers about what’s on screen. Your key goes straight to DeepSeek."
         case .openCode: return "Your OpenCode Zen key: Kimi, GLM, DeepSeek and more. From opencode.ai/zen."
         case .sarvam: return "Speaks answers in a natural voice (Bulbul), and the Sarvam dictation engine for Indian languages."
         case .elevenLabs: return "Speaks answers in ElevenLabs’ voice, on your own ElevenLabs account."
@@ -320,6 +329,7 @@ enum KeyProvider: String, CaseIterable, Identifiable {
         case .groq: return "gsk_…"
         case .mistral: return "Mistral key"
         case .xai: return "xai-…"
+        case .deepseek: return "sk-…"
         case .openCode: return "sk-…"
         case .sarvam: return "Sarvam key"
         case .elevenLabs: return "sk_…"
@@ -338,6 +348,7 @@ enum KeyProvider: String, CaseIterable, Identifiable {
         case .groq: return \.groqApiKey
         case .mistral: return \.mistralApiKey
         case .xai: return \.xaiApiKey
+        case .deepseek: return \.deepseekApiKey
         case .openCode: return \.openCodeApiKey
         case .sarvam: return \.sarvamKey
         case .elevenLabs: return \.elevenLabsApiKey
@@ -357,6 +368,7 @@ enum KeyProvider: String, CaseIterable, Identifiable {
         case .groq: return .groq
         case .mistral: return .mistral
         case .xai: return .xai
+        case .deepseek: return .deepseek
         case .openCode: return .openCode
         case .sarvam, .elevenLabs, .googleCloud, .amazonPolly, .spotify: return nil
         }
@@ -399,7 +411,10 @@ private struct ProviderKeysList: View {
         let unsaved = KeyProvider.allCases.filter { $0.savedKey == nil && ($0 != .sarvam || dictationSettings.region.offersIndianOptions) }
         // A group, not a stack: the form draws each key as its own row, with its separators.
         Group {
-            ForEach(saved) { provider in savedRow(provider) }
+            ForEach(saved) { provider in
+                savedRow(provider)
+                if provider == .openRouter { OpenRouterModelRow() }
+            }
             Group {
                 if unsaved.isEmpty {
                     SettingsRow(title: "Every provider has a key", detail: addStatus) { EmptyView() }
@@ -510,6 +525,177 @@ private struct ProviderKeysList: View {
             rowStatus[provider] = sentence
             checking.remove(provider)
         }
+    }
+}
+
+/// Under a saved OpenRouter key: the model it answers with, any id OpenRouter lists. Empty is the
+/// default. Written to shell.json's `answerModels`, the same field a hand edit uses.
+private struct OpenRouterModelRow: View {
+    static let caption = "Any OpenRouter model that can see images, e.g. openai/gpt-4.1-mini. Leave empty for the default."
+    @State private var typed = AnswerModelOverrides.model(for: .openRouter, in: OpenClickyConfiguration.settings.answerModels ?? [:]) ?? ""
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        SettingsRow(title: "Model", detail: Self.caption) {
+            TextField("", text: $typed, prompt: Text(AnswerSource.openRouter.defaultModel ?? ""))
+                .labelsHidden()
+                .textFieldStyle(.roundedBorder)
+                .frame(width: 230)
+                .focused($isFocused)
+                .onSubmit(save)
+                .onChange(of: isFocused) { _, focused in if !focused { save() } }
+                .onDisappear(perform: save)
+                .accessibilityLabel("OpenRouter model")
+        }
+        .padding(.leading, 16)
+    }
+
+    private func save() {
+        let current = OpenClickyConfiguration.settings.answerModels
+        let updated = AnswerModelOverrides.setting(typed, for: .openRouter, in: current)
+        typed = AnswerModelOverrides.model(for: .openRouter, in: updated ?? [:]) ?? ""
+        guard updated != current else { return }
+        OpenClickyConfiguration.update { $0.answerModels = updated }
+        ShellSettingsRevision.shared.noteChanged()
+    }
+}
+
+// MARK: - another provider
+
+/// Any service that speaks OpenAI's chat format (CustomEndpoint.swift): where it is, which model,
+/// and a key if it wants one. Saved to shell.json as each field is left; Test asks it the same red
+/// square the keys are asked.
+struct CustomEndpointRows: View {
+    static let title = "Another provider or your own computer"
+    static let detail = "Anything that speaks OpenAI’s chat format: Ollama, LM Studio, llama.cpp, Requesty and others."
+    static let modelCaption = "Pick a model that can see images, or it can’t answer about your screen. Leave empty for the first one it has."
+
+    @ObservedObject private var shellSettingsRevision = ShellSettingsRevision.shared
+    @State private var address = OpenClickyConfiguration.settings.customOpenAIUrl ?? ""
+    @State private var model = AnswerModelOverrides.model(for: .customOpenAI, in: OpenClickyConfiguration.settings.answerModels ?? [:]) ?? ""
+    @State private var key = OpenClickyConfiguration.settings.customOpenAIKey ?? ""
+    @State private var status: String?
+    @State private var isChecking = false
+    /// What the endpoint says it has, offered under the model box.
+    @State private var listedModels: [String] = []
+    @FocusState private var focusedField: Field?
+
+    private enum Field { case address, model, key }
+
+    var body: some View {
+        let _ = shellSettingsRevision.revision
+        Group {
+            SettingsRow(title: "Address", detail: Self.detail) {
+                TextField("", text: $address, prompt: Text("http://localhost:11434/v1"))
+                    .labelsHidden().textFieldStyle(.roundedBorder).frame(width: 260)
+                    .focused($focusedField, equals: .address)
+                    .onSubmit(save)
+                    .accessibilityLabel("Address of the provider")
+            }
+            SettingsRow(title: "Model", detail: modelDetail) {
+                HStack(spacing: 6) {
+                    TextField("", text: $model, prompt: Text("e.g. llama3.2-vision"))
+                        .labelsHidden().textFieldStyle(.roundedBorder).frame(width: listedModels.isEmpty ? 260 : 228)
+                        .focused($focusedField, equals: .model)
+                        .onSubmit(save)
+                        .accessibilityLabel("Model")
+                    if !listedModels.isEmpty {
+                        Menu {
+                            ForEach(listedModels, id: \.self) { listed in
+                                Button(listed) { model = listed; save() }
+                            }
+                        } label: { Image(systemName: "chevron.down") }
+                        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                        .help("The models it has")
+                        .accessibilityLabel("Choose from the models it has")
+                        .pointerCursor()
+                    }
+                }
+            }
+            SettingsRow(title: "Key", detail: nil) {
+                SecureField("", text: $key, prompt: Text("Only if it asks for one"))
+                    .labelsHidden().textFieldStyle(.roundedBorder).frame(width: 260)
+                    .focused($focusedField, equals: .key)
+                    .onSubmit(save)
+                    .accessibilityLabel("Key for the provider")
+            }
+            SettingsRow(title: "Test", detail: status ?? "Asks it what colour a red square is.") {
+                HStack(spacing: 8) {
+                    Button(isChecking ? "Testing…" : "Test", action: test)
+                        .disabled(isChecking || !isSetUp)
+                        .pointerCursor(isEnabled: !isChecking && isSetUp)
+                    Button("Remove", action: remove)
+                        .disabled(!hasAnything)
+                        .pointerCursor(isEnabled: hasAnything)
+                }
+            }
+        }
+        .onChange(of: focusedField) { _, _ in save() }
+        .onDisappear(perform: save)
+        .task { await refreshListedModels() }
+    }
+
+    private var modelDetail: String {
+        listedModels.isEmpty ? Self.modelCaption : "\(Self.modelCaption) It has \(listedModels.count) to choose from."
+    }
+
+    private var hasAnything: Bool {
+        ![address, model, key].allSatisfy { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    }
+
+    private var isSetUp: Bool {
+        !address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// Writes the three fields. An address that cannot be used is said and not saved.
+    private func save() {
+        let trimmedAddress = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        do {
+            _ = try CustomEndpoint.chatCompletionsURL(from: trimmedAddress)
+        } catch {
+            status = error.sentence.prefix(1).uppercased() + error.sentence.dropFirst()
+            return
+        }
+        let trimmedKey = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        let current = OpenClickyConfiguration.settings
+        let models = AnswerModelOverrides.setting(model, for: .customOpenAI, in: current.answerModels)
+        let newAddress = trimmedAddress.isEmpty ? nil : trimmedAddress
+        let newKey = trimmedKey.isEmpty ? nil : trimmedKey
+        guard newAddress != current.customOpenAIUrl || newKey != current.customOpenAIKey || models != current.answerModels else { return }
+        let addressOrKeyChanged = newAddress != current.customOpenAIUrl || newKey != current.customOpenAIKey
+        OpenClickyConfiguration.update {
+            $0.customOpenAIUrl = newAddress
+            $0.customOpenAIKey = newKey
+            $0.answerModels = models
+        }
+        status = nil
+        ShellSettingsRevision.shared.noteChanged()
+        if addressOrKeyChanged { Task { await refreshListedModels() } }
+    }
+
+    private func remove() {
+        address = ""; model = ""; key = ""
+        listedModels = []
+        save()
+        status = "Removed."
+    }
+
+    private func test() {
+        save()
+        guard isSetUp, !isChecking else { return }
+        isChecking = true
+        status = "Checking…"
+        Task {
+            let outcome = await AnswerSourceCheck.run(.customOpenAI, credentials: ProviderRouter.currentCredentials(),
+                                                      modelOverrides: OpenClickyConfiguration.settings.answerModels ?? [:])
+            status = outcome.sentence
+            isChecking = false
+        }
+    }
+
+    private func refreshListedModels() async {
+        let settings = OpenClickyConfiguration.settings
+        listedModels = await CustomEndpoint.listModels(address: settings.customOpenAIUrl, apiKey: settings.customOpenAIKey)
     }
 }
 

@@ -10,7 +10,8 @@
 //
 //  A drawing that finished stays up (DrawStageController.Current). A question asked while it is up
 //  may be a follow-up: the model reads the drawing's program and adds to it or draws it again, or
-//  hands the question back. "Save it", or the page's Save button, saves it (IDrawingSaver).
+//  hands the question back. "Save it", or the page's Save button, saves it (IDrawingSaver). "Play it again", or the page's
+//  Play again button, draws it again with its voice (DrawingReplay), without asking anything.
 //
 
 using System.Collections.Concurrent;
@@ -72,6 +73,7 @@ public sealed partial class CompanionManager
     {
         AppLog.Write("draw: closed with its close button");
         StopSavingTheDrawing();
+        StopQuizVoice();
         StopRealtimeDrawing("the drawing was closed");
         var stage = DrawStageController.Shared;
         if (stage.IsShowing && stage.Current is null && AskLaneCanBeStopped) StopAskLane("the drawing was closed");
@@ -150,10 +152,11 @@ public sealed partial class CompanionManager
         // One lesson per question: the Teacher's own board stays away from this one.
         TeacherBoard.Shared.QuestionHasLesson = true;
 
-        var voiceSession = answerVoicePlayer.MakeAnswerSession();
-        // Each line's audio is kept with the drawing, so a saved video says it in the same voice.
+        // Each line's audio is kept with the drawing, so a saved video says it in the same voice: the free voice is fetched
+        // whole here, not streamed.
+        var voiceSession = answerVoicePlayer.MakeAnswerSession(streamsFreeVoice: false);
         var audioByLine = new ConcurrentDictionary<string, byte[]>();
-        var speech = new SpeechQueue(async (text, token) => audioByLine[text] = await voiceSession.AudioAsync(text, token),
+        var speech = new SpeechQueue(async (text, token) => audioByLine[text] = await voiceSession.WholeAudioAsync(text, token),
             (audio, token) => answerVoicePlayer.PlayToCompletionAsync(audio, token));
         // The stop button and a new question stop this answer's voice like any other (StopActiveAnswer).
         using var answerCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -171,7 +174,7 @@ public sealed partial class CompanionManager
                 async (onReplySoFar, token) => (await writer.AnalyzeImageStreamingAsync(
                     markCloseUp is { } closeUp ? [ImageLabeledWithItsPixelSize(capture), closeUp] : [ImageLabeledWithItsPixelSize(capture)],
                     DrawStageLesson.SystemPrompt(capture.ScreenshotWidthInPixels, capture.ScreenshotHeightInPixels, detail, settings.DrawingInstructions,
-                        DrawStageLesson.OffersPieces(settings), ReplyLanguage.CurrentCode),
+                        DrawStageLesson.OffersPieces(settings), ReplyLanguage.CurrentCode, Answers.AnswerStyle.Current),
                     history,
                     drawingUp is null ? DrawStageLesson.UserPrompt(transcript, markedAreaLine) : DrawStageLesson.FollowUpPrompt(transcript, drawingUp, markedAreaLine),
                     tools: null,
@@ -211,6 +214,13 @@ public sealed partial class CompanionManager
                     : new DrawnAnswer([transcript], result.Program, capture.DisplayFrame, capture.DisplayScale, capture.ScreenshotWidthInPixels,
                         capture.ScreenshotHeightInPixels, lines);
                 services.MainThread.Post(() => stage.Remember(drawing));
+                // Quizzes always on (Settings → Clicky → Drawings): a new drawing is followed by a few questions on it. Not
+                // a follow-up (they're about the drawing already up) and not a quiz itself.
+                if (drawingUp is null && !DrawStageLesson.IsQuizRequest(transcript)
+                    && DrawStageLesson.QuizFrom(settings.DrawingQuiz) == DrawingQuiz.Always)
+                {
+                    _ = AskForQuizSoonAsync(drawing);
+                }
             }
             AppLog.Write($"draw: done in {(DateTimeOffset.UtcNow - startedAt).TotalSeconds:0.0} s ({result.SpokenLines.Count} lines, {result.ProgramCharacters} chars)");
             return true;
@@ -237,6 +247,73 @@ public sealed partial class CompanionManager
     /// <summary>The finished drawing on the stage, when it is on <paramref name="capture"/>'s screen.</summary>
     private static DrawnAnswer? DrawingUpOn(CompanionScreenCapture capture) =>
         DrawStageController.Shared.Current is { } drawing && drawing.Frame == capture.DisplayFrame ? drawing : null;
+
+    // MARK: - A quiz on the drawing
+
+    /// <summary>The quiz line being said, while it is.</summary>
+    private CancellationTokenSource? quizVoice;
+
+    /// <summary>The Quiz me button, or a quiz after every drawing: a few questions on the drawing up, asked as a follow-up to
+    /// it (the model writes them with quiz(); the page shows them and asks for each line to be said).</summary>
+    private void AskForQuiz()
+    {
+        if (DrawStageController.Shared.Current is null) return;
+        AppLog.Write("draw: a quiz on the drawing");
+        SendTranscriptToClaudeWithScreenshot(DrawStageLesson.QuizQuestion);
+    }
+
+    /// <summary>A moment after <paramref name="drawing"/> is remembered, its quiz, if it is still the drawing up and nothing
+    /// else has started.</summary>
+    private async Task AskForQuizSoonAsync(DrawnAnswer drawing)
+    {
+        await Task.Delay(TimeSpan.FromSeconds(1.2)).ConfigureAwait(false);
+        services.MainThread.Post(() =>
+        {
+            if (ReferenceEquals(DrawStageController.Shared.Current, drawing) && VoiceState is CompanionVoiceState.Idle or CompanionVoiceState.Responding)
+                AskForQuiz();
+        });
+    }
+
+    /// <summary>Says a quiz's line (a question with its choices, whether the answer was right, the score) in the answer voice,
+    /// this PC's voice when that fails. A new line cuts the one being said.</summary>
+    private void SayQuizLine(string text)
+    {
+        if (DrawStageController.Shared.Current is null && !DrawStageController.Shared.IsShowing) return;
+        StopQuizVoice();
+        var cancellation = new CancellationTokenSource();
+        quizVoice = cancellation;
+        _ = SayQuizLineAsync(text, cancellation);
+    }
+
+    private async Task SayQuizLineAsync(string text, CancellationTokenSource cancellation)
+    {
+        try
+        {
+            var audio = await answerVoicePlayer.MakeAnswerSession().AudioAsync(text, cancellation.Token);
+            await answerVoicePlayer.PlayToCompletionAsync(audio, cancellation.Token);
+        }
+        catch (Exception error) when (error is OperationCanceledException || cancellation.IsCancellationRequested)
+        {
+        }
+        catch (Exception error)
+        {
+            AppLog.Write($"draw: the quiz line couldn't be said in the answer voice ({error.GetType().Name}); this PC's voice says it");
+            services.MainThread.Post(() => SpeakWithSystemVoice(text));
+        }
+        finally
+        {
+            if (ReferenceEquals(quizVoice, cancellation)) quizVoice = null;
+            cancellation.Dispose();
+        }
+    }
+
+    private void StopQuizVoice()
+    {
+        if (quizVoice is not { } voice) return;
+        quizVoice = null;
+        try { voice.Cancel(); }
+        catch (ObjectDisposedException) { }
+    }
 
     // MARK: - Saving the drawing
 
@@ -306,6 +383,78 @@ public sealed partial class CompanionManager
         finally
         {
             if (ReferenceEquals(drawingSave, cancellation)) drawingSave = null;
+            cancellation.Dispose();
+        }
+    }
+
+    // MARK: - Playing the drawing again
+
+    /// <summary>The drawing being played again, while it is.</summary>
+    private CancellationTokenSource? drawingReplay;
+
+    /// <summary>"Play it again" while a finished drawing is up: it is drawn again with its voice, and true; otherwise false
+    /// (the request is answered as usual, "draw it again bigger" as a follow-up).</summary>
+    private bool TryReplayDrawing(string request)
+    {
+        if (!DrawingReplay.IsReplayRequest(request) || DrawStageController.Shared.Current is null) return false;
+        AppLog.Write("draw: asked to play the drawing again");
+        ReplayDrawing();
+        return true;
+    }
+
+    /// <summary>How long playing the drawing up again takes, roughly (the fast voice keeps quiet for it).</summary>
+    private static TimeSpan ReplayLength(DrawnAnswer drawing) =>
+        DrawingReplay.Lead + TimeSpan.FromSeconds(drawing.Lines.Select((line, k) => DrawingReplay.PauseBefore(drawing, k) + line.Seconds).Sum());
+
+    /// <summary>Draws the finished drawing up again where it is, with the voice it had. Stopped like any answer (esc, the
+    /// island's stop, a new question); nothing is asked of the model and no voice is fetched.</summary>
+    private void ReplayDrawing()
+    {
+        var stage = DrawStageController.Shared;
+        if (drawingReplay is not null || drawingSave is not null) return;
+        if (stage.Current is not { } drawing)
+        {
+            ShowAskCaption("There's no finished drawing to play again.", 4);
+            return;
+        }
+        InterruptCurrentAnswer(includingAgentWork: false);
+        StopRealtimeDrawing("the drawing is played again");
+        var cancellation = new CancellationTokenSource();
+        drawingReplay = cancellation;
+        activeAnswerSpeaker = null;
+        activeAnswerPlayback = cancellation;
+        _ = ReplayDrawingAsync(stage, drawing, cancellation);
+    }
+
+    private async Task ReplayDrawingAsync(DrawStageController stage, DrawnAnswer drawing, CancellationTokenSource cancellation)
+    {
+        var startedAt = DateTimeOffset.UtcNow;
+        Overlay.CancelTransientHide();
+        VoiceState = CompanionVoiceState.Responding;
+        try
+        {
+            await DrawingReplay.PlayAsync(stage, drawing, (audio, token) => answerVoicePlayer.PlayToCompletionAsync(audio, token), cancellation.Token);
+            AppLog.Write($"draw: played again in {(DateTimeOffset.UtcNow - startedAt).TotalSeconds:0.0} s ({drawing.Lines.Count} lines)");
+        }
+        catch (Exception error) when (error is OperationCanceledException || cancellation.IsCancellationRequested)
+        {
+            AppLog.Write("draw: playing it again stopped");
+        }
+        catch (Exception error)
+        {
+            AppLog.Write($"draw: playing it again failed ({error.GetType().Name}: {error.Message})");
+            stage.FinishNow();
+            stage.Remember(drawing);
+        }
+        finally
+        {
+            if (ReferenceEquals(drawingReplay, cancellation)) drawingReplay = null;
+            if (ReferenceEquals(activeAnswerPlayback, cancellation))
+            {
+                activeAnswerPlayback = null;
+                VoiceState = CompanionVoiceState.Idle;
+                Overlay.ScheduleTransientHideIfNeeded();
+            }
             cancellation.Dispose();
         }
     }

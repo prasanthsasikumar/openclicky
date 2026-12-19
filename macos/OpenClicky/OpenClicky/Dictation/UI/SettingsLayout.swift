@@ -62,17 +62,24 @@ enum SettingsLayout {
     private static let islandGroups: [Group] = [
         Group(page: .island, title: "", itemIDs: ["general.hudPlacement", "appearance.peekDirection", "appearance.restOpens", "plugins.islandDefault"]),
         Group(page: .island, title: "Tiles", itemIDs: ["plugins.media", "calendar.enabled", "weather.enabled", "plugins.system"]),
-        Group(page: .island, title: "Tools", itemIDs: ["plugins.shelf", "plugins.clipboard", "plugins.notes", "plugins.timer", "plugins.mirror", "plugins.agents"]),
+        Group(page: .island, title: "Tools", itemIDs: ["plugins.shelf", "plugins.clipboard", "plugins.notes", "plugins.timer", "plugins.mirror", "plugins.agents", "plugins.agents.notices"]),
         Group(page: .island, title: "More", isAdvanced: true, itemIDs: [
             "appearance.style", "plugins.islandOrder", "calendar.quickAdd", "island.openCalendars", "weather.unit", "weather.location",
             "timer.focusMinutes", "timer.breakMinutes", "timer.longBreakMinutes",
+            // The handheld plugin: one switch for the few who own a device, its page only once it is on.
+            "handheld.enabled", "island.openHandheld",
         ]),
         Group(page: .calendars, title: nil, itemIDs: ["calendar.calendars", "calendar.calendar.*"]),
+        // The device first, with no header above it; which device is connected goes last.
+        Group(page: .handheld, title: "", itemIDs: ["handheld.device", "handheld.modelOffer", "handheld.binding.*", "handheld.mouseNote"]),
+        Group(page: .handheld, title: "Microphone", itemIDs: ["handheld.microphone"]),
+        Group(page: .handheld, title: "Device", itemIDs: ["handheld.status", "handheld.makerAppNote"]),
     ]
 
     private static let accountGroups: [Group] = [
         Group(page: .account, title: "", itemIDs: ["account.profile", "account.plan", "account.usage.backend"]),
         Group(page: .account, title: "Your keys", itemIDs: ["account.keys", "account.keysNote"]),
+        Group(page: .account, title: CustomEndpointRows.title, itemIDs: ["account.customEndpoint"]),
         Group(page: .account, title: "Plans", itemIDs: ["account.claudeCodePlan", "account.codexPlan", "account.plansNote"]),
         Group(page: .account, title: "Advanced", isAdvanced: true, itemIDs: [
             "account.usage.sarvam", "account.backendHost", "account.backendToken",
@@ -96,7 +103,7 @@ enum SettingsLayout {
 
     private static let generalGroups: [Group] = [
         Group(page: .general, title: "", itemIDs: [
-            "general.openAtLogin", "general.menuBarIcon", "general.reduceMotion", "general.appIcon",
+            "general.openAtLogin", "general.menuBarIcon", "general.reduceMotion", "general.voiceOverReadsAnswers", "general.appIcon",
         ]),
         // Appearance is the toolbar's button; search still finds it here.
         Group(page: .general, title: "Window", showsOnPage: false, itemIDs: ["general.appearance"]),

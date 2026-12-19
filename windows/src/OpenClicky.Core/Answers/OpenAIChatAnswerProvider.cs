@@ -300,7 +300,7 @@ public sealed class OpenAIChatAnswerProvider(AnswerSource source, string apiKey,
     /// OpenAI's reasoning models (gpt-5…, o1/o3/o4…) refuse `max_tokens` and want
     /// `max_completion_tokens`, which OpenAI's other current models accept too; so every request to
     /// OpenAI itself sends `max_completion_tokens`. The compatible services (Groq, Mistral, xAI,
-    /// OpenRouter) are sent the classic `max_tokens`, which all of them take.
+    /// OpenRouter, OpenCode Zen) are sent the classic `max_tokens`, which all of them take.
     /// Note: on a reasoning model the limit also covers its hidden reasoning, so a small limit can
     /// leave no room for the visible answer.
     /// </summary>
@@ -447,8 +447,14 @@ public sealed class OpenAIChatStreamAccumulator
             throw new MidStreamException(errorMessage);
         }
         if ((streamEvent["choices"] as JsonArray)?.FirstOrDefault() is not JsonObject firstChoice) return LineOutcome.Nothing;
-        if (JsonHelpers.String(firstChoice["finish_reason"]) is { } choiceFinishReason) FinishReason = choiceFinishReason;
+        if (JsonHelpers.String(firstChoice["finish_reason"]) is { } choiceFinishReason)
+        {
+            FinishReason = choiceFinishReason;
+            if (choiceFinishReason == SafetyBlock.OpenAIFinishReason) throw new SafetyBlockException(choiceFinishReason);
+        }
         if (firstChoice["delta"] is not JsonObject delta) return LineOutcome.Nothing;
+        // A model that declines writes it in `refusal`, not `content`: unread, the answer came back empty.
+        if (JsonHelpers.String(delta["refusal"]) is { Length: > 0 }) throw new SafetyBlockException("refusal");
 
         if (delta["tool_calls"] is JsonArray toolCallFragments)
         {

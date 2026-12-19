@@ -21,6 +21,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using OpenClicky.Core.Configuration;
 using OpenClicky.Core.Providers;
 using OpenClicky.Core.Shortcuts;
+using OpenClicky.Core.Localization;
 
 namespace OpenClicky.Core.Dictation;
 
@@ -42,6 +43,9 @@ public enum DictationEngineChoice
     [RawValue("openclicky")] OpenClicky,
     /// <summary>AssemblyAI streaming through a backend-minted token.</summary>
     [RawValue("assemblyai")] AssemblyAI,
+    /// <summary>The person's own speech server (Ollama, Speaches, LocalAI…; Settings → Clicky → Your models), hearing
+    /// with the model picked there.</summary>
+    [RawValue("server")] Server,
 }
 
 /// <summary>
@@ -59,10 +63,11 @@ public static class DictationEngineChoices
     public static string DisplayName(this DictationEngineChoice choice) => choice switch
     {
         DictationEngineChoice.Moonshine => "Moonshine",
-        DictationEngineChoice.Offline => "Windows speech",
+        DictationEngineChoice.Offline => L.T("Windows speech"),
         DictationEngineChoice.Parakeet => "Parakeet",
         DictationEngineChoice.Sarvam => "Sarvam",
         DictationEngineChoice.OpenClicky => "OpenClicky",
+        DictationEngineChoice.Server => "Speech server",
         _ => "AssemblyAI",
     };
 
@@ -91,70 +96,76 @@ public static class DictationEngineChoices
         DictationEngineChoice.Moonshine or DictationEngineChoice.Parakeet => "this pc",
         DictationEngineChoice.Sarvam => "sarvam",
         DictationEngineChoice.OpenClicky => "openai",
+        DictationEngineChoice.Server => "your speech server",
         _ => "assemblyai",
     };
 
     /// <summary>The engine's name in Settings → Dictation's "Who hears you".</summary>
     public static string SettingsTitle(this DictationEngineChoice choice) => choice switch
     {
-        DictationEngineChoice.Moonshine => "Moonshine, built in",
-        DictationEngineChoice.Offline => "Windows speech recognition",
-        DictationEngineChoice.Parakeet => "Parakeet, on this PC",
+        DictationEngineChoice.Moonshine => L.T("Moonshine, built in"),
+        DictationEngineChoice.Offline => L.T("Windows speech recognition"),
+        DictationEngineChoice.Parakeet => L.T("Parakeet, on this PC"),
         DictationEngineChoice.Sarvam => "Sarvam",
-        DictationEngineChoice.OpenClicky => "OpenAI, via OpenClicky",
-        _ => "AssemblyAI, via OpenClicky",
+        DictationEngineChoice.OpenClicky => L.T("OpenAI, via OpenClicky"),
+        DictationEngineChoice.Server => "Your speech server",
+        _ => L.T("AssemblyAI, via OpenClicky"),
     };
 
     /// <summary>The title of the "how to dictate" row on the Your words page.</summary>
     public static string HowToDictateTitle(this DictationEngineChoice choice) => choice switch
     {
-        DictationEngineChoice.Offline => "Windows speech recognition",
-        DictationEngineChoice.Sarvam => "Sarvam hears you",
+        DictationEngineChoice.Offline => L.T("Windows speech recognition"),
+        DictationEngineChoice.Sarvam => L.T("Sarvam hears you"),
         _ => choice.SettingsTitle(),
     };
 
     /// <summary>The tag beside the engine's name in Settings: where the audio goes.</summary>
     public static string AudioDestinationTag(this DictationEngineChoice choice) => choice switch
     {
-        DictationEngineChoice.Offline => "May use Microsoft online",
-        DictationEngineChoice.Moonshine or DictationEngineChoice.Parakeet => "Private · offline",
-        DictationEngineChoice.Sarvam => "Audio goes to Sarvam",
-        DictationEngineChoice.OpenClicky => "Audio goes to OpenAI",
-        _ => "Audio goes to AssemblyAI",
+        DictationEngineChoice.Offline => L.T("May use Microsoft online"),
+        DictationEngineChoice.Moonshine or DictationEngineChoice.Parakeet => L.T("Private · offline"),
+        DictationEngineChoice.Sarvam => L.T("Audio goes to Sarvam"),
+        DictationEngineChoice.OpenClicky => L.T("Audio goes to OpenAI"),
+        DictationEngineChoice.Server => "Audio goes to your server",
+        _ => L.T("Audio goes to AssemblyAI"),
     };
 
     /// <summary>Where a take's audio goes, as one sentence for the Your words page.</summary>
     public static string AudioDestinationSentence(this DictationEngineChoice choice) => choice switch
     {
-        DictationEngineChoice.Offline => "Windows speech recognition hears you. With Windows’ online speech recognition on, it may use Microsoft’s online speech service.",
-        DictationEngineChoice.Moonshine or DictationEngineChoice.Parakeet => "Your voice stays on this PC.",
-        DictationEngineChoice.Sarvam => "Audio goes to Sarvam with your key.",
-        DictationEngineChoice.OpenClicky => "Audio goes to OpenAI through the OpenClicky backend.",
-        _ => "Audio goes to AssemblyAI through the OpenClicky backend.",
+        DictationEngineChoice.Offline => L.T("Windows speech recognition hears you. With Windows’ online speech recognition on, it may use Microsoft’s online speech service."),
+        DictationEngineChoice.Moonshine or DictationEngineChoice.Parakeet => L.T("Your voice stays on this PC."),
+        DictationEngineChoice.Sarvam => L.T("Audio goes to Sarvam with your key."),
+        DictationEngineChoice.OpenClicky => L.T("Audio goes to OpenAI through the OpenClicky backend."),
+        DictationEngineChoice.Server => "Audio goes to your own speech server, and nowhere else.",
+        _ => L.T("Audio goes to AssemblyAI through the OpenClicky backend."),
     };
 
     /// <summary>What the engine does and what it needs, under its name in Settings.</summary>
     public static string SettingsDetail(this DictationEngineChoice choice) => choice switch
     {
-        DictationEngineChoice.Moonshine => "A small model that comes with OpenClicky. Works the moment it’s installed, and nothing leaves this PC. English only.",
-        DictationEngineChoice.Offline => "Windows’ own recogniser. No key, no account. When online speech recognition is on in Windows settings (privacy & security, speech), it may use Microsoft’s online speech service.",
+        DictationEngineChoice.Moonshine => L.T("A small model that comes with OpenClicky. Works the moment it’s installed, and nothing leaves this PC. English only."),
+        DictationEngineChoice.Offline => L.T("Windows’ own recogniser. No key, no account. When online speech recognition is on in Windows settings (privacy & security, speech), it may use Microsoft’s online speech service."),
         DictationEngineChoice.Parakeet => ParakeetFacts.IsRecommendedForThisPC
-            ? $"Far more accurate than Windows speech recognition, and nothing leaves this PC. English and 24 European languages. A {ParakeetFacts.DownloadSizeText} download."
-            : $"NVIDIA’s open model, offline. English and 24 European languages. A {ParakeetFacts.DownloadSizeText} download.",
-        DictationEngineChoice.Sarvam => "Saaras hears eleven Indian languages. Billed by Sarvam to your key.",
-        DictationEngineChoice.OpenClicky => "Needs an OpenClicky account or your own OpenAI key.",
-        _ => "Words appear as you speak. Needs the OpenClicky backend.",
+            ? L.F("Far more accurate than Windows speech recognition, and nothing leaves this PC. English and 24 European languages. A {0} download.", ParakeetFacts.DownloadSizeText)
+            : L.F("NVIDIA’s open model, offline. English and 24 European languages. A {0} download.", ParakeetFacts.DownloadSizeText),
+        DictationEngineChoice.Sarvam => L.T("Saaras hears eleven Indian languages. Billed by Sarvam to your key."),
+        DictationEngineChoice.OpenClicky => L.T("Needs an OpenClicky account or your own OpenAI key."),
+        DictationEngineChoice.Server => "Ollama, Speaches or another server of yours, on this PC or your network, with a model that hears (Whisper, Gemma 4). Set it up under Clicky → Your models.",
+        _ => L.T("Words appear as you speak. Needs the OpenClicky backend."),
     };
 
     /// <summary>The short note on the right of the engine in Settings while it can't be used yet.</summary>
     public static string UnavailableBadge(this DictationEngineChoice choice) => choice switch
     {
-        DictationEngineChoice.Moonshine => "Not in this build",
+        DictationEngineChoice.Moonshine => L.T("Not in this build"),
         DictationEngineChoice.Offline => "",
-        DictationEngineChoice.Parakeet => "Not downloaded",
-        DictationEngineChoice.Sarvam => "Needs a key",
-        DictationEngineChoice.OpenClicky => "Needs account",
-        _ => "Needs backend",
+        DictationEngineChoice.Parakeet => L.T("Not downloaded"),
+        DictationEngineChoice.Sarvam => L.T("Needs a key"),
+        DictationEngineChoice.OpenClicky => L.T("Needs account"),
+        DictationEngineChoice.Server => "Not set up",
+        _ => L.T("Needs backend"),
     };
 
     /// <summary>The words the settings search finds the engine by, besides its title and detail.</summary>
@@ -170,6 +181,7 @@ public static class DictationEngineChoices
             DictationEngineChoice.Parakeet => [.. onDeviceKeywords, "parakeet", "nvidia", "download", "model"],
             DictationEngineChoice.Sarvam => ["sarvam", "saaras", "key", "api key", "indian", "hindi"],
             DictationEngineChoice.OpenClicky => [.. onDeviceKeywords, "openai", "openclicky", "account", "backend"],
+            DictationEngineChoice.Server => ["local", "private", "server", "self-hosted", "ollama", "speaches", "whisper", "gemma", "network"],
             _ => [.. onDeviceKeywords, "assemblyai", "streaming", "backend"],
         };
         return [.. common, .. own];
@@ -291,10 +303,12 @@ public sealed record DictationLanguage(string Code, string Name, string NativeNa
         new("gu-IN", "Gujarati", "ગુજરાતી"),
         new("pa-IN", "Punjabi", "ਪੰਜਾਬੀ"),
         new("od-IN", "Odia", "ଓଡ଼ିଆ"),
-        // Offered outside India (AppRegion): English as written there, and the European languages
-        // the PC's recogniser, Parakeet and the online engines all hear.
+        // Offered outside India (AppRegion): English as written there, the European languages
+        // the PC's recogniser, Parakeet and the online engines all hear, and Chinese, which the
+        // PC's recogniser and the online engines hear. Parakeet does not hear Chinese.
         new("en-US", "English (US)", "English (US)"),
         new("en-GB", "English (UK)", "English (UK)"),
+        new("zh-CN", "Chinese", "中文"),
         new("es-ES", "Spanish", "Español"),
         new("fr-FR", "French", "Français"),
         new("de-DE", "German", "Deutsch"),
@@ -363,6 +377,8 @@ public sealed class DictationSettings : ObservableObject
         /// <summary>Set once the person flips "also polish takes heard on this pc" themselves.</summary>
         public const string PolishOfflineTakesChosen = "dictation.polishOfflineTakesChosen";
         public const string DictationKey = "dictation.key";
+        /// <summary>The recorded key's virtual-key code, read while <see cref="DictationKey"/> is "custom".</summary>
+        public const string DictationCustomKey = "dictation.customKey";
         public const string TapKeepsListening = "dictation.tapKeepsListening";
         public const string OrbVisible = "dictation.orb.visible";
         public const string OrbLook = "dictation.orb.look";
@@ -409,7 +425,7 @@ public sealed class DictationSettings : ObservableObject
         {
             defaults.Set(Keys.PolishOfflineTakesChosen, true);
         }
-        dictationKey = DictationHotkeys.FromRawValue(defaults.GetString(Keys.DictationKey));
+        dictationKey = LoadDictationKey(defaults, out customKey);
         tapKeepsListening = defaults.GetBool(Keys.TapKeepsListening, defaultValue: false);
         orbVisible = defaults.GetBool(Keys.OrbVisible, defaultValue: true);
         orbLook = defaults.GetEnum(Keys.OrbLook, OrbLook.Pill);
@@ -543,10 +559,55 @@ public sealed class DictationSettings : ObservableObject
     // MARK: keys
 
     private DictationHotkey dictationKey;
+    /// <summary>The key held to dictate. <see cref="DictationHotkey.Custom"/> takes effect only with a recorded key
+    /// (<see cref="UseCustomKey"/>).</summary>
     public DictationHotkey DictationKey
     {
         get => dictationKey;
-        set => Store(ref dictationKey, value, () => defaults.Set(Keys.DictationKey, value.RawValue()), nameof(DictationKey));
+        set
+        {
+            if (value == DictationHotkey.Custom)
+            {
+                if (customKey is null) return;
+                CustomDictationKey.Current = customKey;
+            }
+            Store(ref dictationKey, value, () => defaults.Set(Keys.DictationKey, value.RawValue()), nameof(DictationKey));
+        }
+    }
+
+    private CustomDictationKey? customKey;
+    /// <summary>The recorded key while it dictates; null with a preset.</summary>
+    public CustomDictationKey? CustomKey => dictationKey == DictationHotkey.Custom ? customKey : null;
+
+    /// <summary>"Record a key…" ended on <paramref name="key"/>: it dictates from now on.</summary>
+    public void UseCustomKey(CustomDictationKey key)
+    {
+        customKey = key;
+        CustomDictationKey.Current = key;
+        defaults.Set(Keys.DictationCustomKey, key.VirtualKey);
+        if (dictationKey == DictationHotkey.Custom)
+        {
+            // Still Custom, another key: everything that follows the dictation key looks again.
+            OnPropertyChanged(nameof(DictationKey));
+            OnPropertyChanged(nameof(CustomKey));
+            return;
+        }
+        DictationKey = DictationHotkey.Custom;
+        OnPropertyChanged(nameof(CustomKey));
+    }
+
+    /// <summary>The stored dictation key. A recorded key loads as Custom (and becomes <see cref="CustomDictationKey.Current"/>)
+    /// only while it can still be recorded; one that is refused now, or missing, loads as the default.</summary>
+    public static DictationHotkey LoadDictationKey(Preferences defaults) => LoadDictationKey(defaults, out _);
+
+    private static DictationHotkey LoadDictationKey(Preferences defaults, out CustomDictationKey? recordedKey)
+    {
+        var rawValue = defaults.GetString(Keys.DictationKey);
+        recordedKey = defaults.Contains(Keys.DictationCustomKey) ? CustomDictationKey.FromVirtualKey(defaults.GetInt(Keys.DictationCustomKey)) : null;
+        if (rawValue != DictationHotkey.Custom.RawValue()) return DictationHotkeys.FromRawValue(rawValue);
+        if (recordedKey is null) return DictationHotkeys.Default;
+        CustomDictationKey.Current = recordedKey;
+        return DictationHotkey.Custom;
     }
 
     private bool tapKeepsListening;

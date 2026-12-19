@@ -15,6 +15,7 @@ using System.Text.RegularExpressions;
 using OpenClicky.Core.Configuration;
 using OpenClicky.Core.Platform;
 using OpenClicky.Core.Providers;
+using OpenClicky.Core.Localization;
 
 namespace OpenClicky.Core.Speech;
 
@@ -30,6 +31,8 @@ public enum SpeechVoiceChoice
     [RawValue("polly")] Polly,
     [RawValue("sarvam")] Sarvam,
     [RawValue("kokoro")] Kokoro,
+    /// <summary>The person's own speech server (SpeechServer): the voice model picked under Clicky → Your models.</summary>
+    [RawValue("server")] Server,
     [RawValue("mac")] Mac,
 }
 
@@ -47,26 +50,27 @@ public static class SpeechVoiceChoices
 
     public static string Title(this SpeechVoiceChoice choice) => choice switch
     {
-        SpeechVoiceChoice.Automatic => "Automatic",
-        SpeechVoiceChoice.Account => "Free voice (ElevenLabs)",
+        SpeechVoiceChoice.Automatic => L.T("Automatic"),
+        SpeechVoiceChoice.Account => L.T("Free voice (ElevenLabs)"),
         SpeechVoiceChoice.OpenAI => "OpenAI",
-        SpeechVoiceChoice.ElevenLabs => "ElevenLabs (your key)",
+        SpeechVoiceChoice.ElevenLabs => L.T("ElevenLabs (your key)"),
         SpeechVoiceChoice.Google => "Google Cloud",
         SpeechVoiceChoice.Gemini => "Google Gemini",
         SpeechVoiceChoice.Polly => "Amazon Polly",
         SpeechVoiceChoice.Sarvam => "Sarvam",
-        SpeechVoiceChoice.Kokoro => "Kokoro (on this PC)",
-        _ => "This PC",
+        SpeechVoiceChoice.Kokoro => L.T("Kokoro (on this PC)"),
+        SpeechVoiceChoice.Server => "Your speech server",
+        _ => L.T("This PC"),
     };
 
     /// <summary>
-    /// Automatic's order: own keys first (the person chose to pay for them), then the account's ElevenLabs
+    /// Automatic's order: a speech server of the person's own first (they set it up to speak), then own keys (the person chose to pay for them), then the account's ElevenLabs
     /// voice (FlowsXR's grant pays for it, with a generous monthly allowance; #23), then Kokoro if someone
     /// downloaded it, then this PC. Gemini comes last of the keys: its voice takes about four seconds a sentence.
     /// </summary>
     public static IReadOnlyList<SpeechVoiceChoice> AutomaticOrder { get; } =
     [
-        SpeechVoiceChoice.OpenAI, SpeechVoiceChoice.ElevenLabs, SpeechVoiceChoice.Google, SpeechVoiceChoice.Polly,
+        SpeechVoiceChoice.Server, SpeechVoiceChoice.OpenAI, SpeechVoiceChoice.ElevenLabs, SpeechVoiceChoice.Google, SpeechVoiceChoice.Polly,
         SpeechVoiceChoice.Sarvam, SpeechVoiceChoice.Gemini, SpeechVoiceChoice.Account, SpeechVoiceChoice.Kokoro, SpeechVoiceChoice.Mac,
     ];
 
@@ -84,6 +88,7 @@ public static class SpeechVoiceChoices
         SpeechVoiceChoice.Polly => AWSCredentials.TryParse(settings.AmazonPollyCredentials) is not null && CloudVoiceRequests.PollyVoice(languageCode) is not null,
         SpeechVoiceChoice.Sarvam => Has(settings.SarvamKey) && SarvamSpeechWire.SpeechLanguageCode(languageCode) is not null,
         SpeechVoiceChoice.Kokoro => kokoroInstalled && KokoroVoice.SpeakerFor(languageCode, null) is not null,
+        SpeechVoiceChoice.Server => SpeechServer.Speaks(settings),
         _ => true,
     };
 
@@ -296,6 +301,21 @@ public static class CloudVoiceRequests
         ["model_id"] = ElevenLabsModel,
         ["voice_settings"] = new JsonObject { ["stability"] = 0.5, ["similarity_boost"] = 0.75 },
     }.ToJsonString());
+
+    /// <summary>The free voice's /tts body: the text, the gallery voice and the reply language. The backend picks the model
+    /// from the language and refuses a voice off its list.</summary>
+    /// <remarks><paramref name="stream"/> asks for raw PCM played as it arrives; the backend answers a whole MP3 without it.</remarks>
+    public static byte[] AccountSpeechBody(string text, string voiceId, string languageCode, bool stream = false)
+    {
+        var body = new JsonObject
+        {
+            ["text"] = text,
+            ["voice_id"] = voiceId,
+            ["language"] = languageCode,
+        };
+        if (stream) body["stream"] = true;
+        return Encoding.UTF8.GetBytes(body.ToJsonString());
+    }
 
     // MARK: Google Cloud Text-to-Speech
 
@@ -530,6 +550,9 @@ public static class CloudVoiceSpeaker
             }
             case SpeechVoiceChoice.Kokoro:
                 return await (services ?? SpeechVoiceServices.Required).KokoroAudio(text, languageCode, cancellationToken).ConfigureAwait(false);
+            case SpeechVoiceChoice.Server:
+                return await SpeechServer.SpeakAsync(SpeechServer.From(settings) ?? throw CloudVoiceException.NoKey(SpeechServer.VendorName), text,
+                    cancellationToken, client).ConfigureAwait(false);
             default:
                 return await new SystemVoice((services ?? SpeechVoiceServices.Required).SystemVoice).AudioAsync(text, settings, languageCode, cancellationToken).ConfigureAwait(false);
         }

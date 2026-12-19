@@ -27,7 +27,7 @@ public sealed partial class ParakeetDictation : ObservableObject
 
     public static ModelDownload ModelDownload { get; } = new(
         new Uri("https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2"),
-        "5793d0fd397c5778d2cf2126994d58e9d56b1be7c04d13c7a15bb1b4eafb16bf", 487_170_055);
+        "1495e91b59d7fc53ddca91f3431758ec99f8fa253fdb0e1e851be0f72b14b0f9", 487_211_443);
 
     // The model's facts (size, languages, folder, installed) have one home, Dictation's
     // ParakeetFacts, which the resolver and Settings read too; these forward to it.

@@ -8,7 +8,7 @@
 //               --sandbox read-only --color never --json
 //               --disable shell_tool --disable unified_exec ... (see `disabledFeatures`)
 //               -c web_search="disabled" -c model_reasoning_effort="low"
-//               -c developer_instructions="<the request's system prompt>"
+//               -c model_instructions_file="<scratch dir>/instructions.md"   (the request's system prompt)
 //               -C <scratch dir> -i <image files...> -o <scratch dir>/last-message.txt
 //               [-m <model>] -
 //
@@ -23,11 +23,16 @@
 //      commands to read skill files; without it, 6 s and no commands.
 //    - The disabled features and the read-only sandbox leave nothing for the agent to do but
 //      answer. Low reasoning effort keeps a spoken answer quick.
-//    - `developer_instructions` is Codex's slot for instructions on top of its own, the closest it
-//      has to a system prompt; it is passed as a TOML string because `-c` values are parsed as TOML.
+//    - `model_instructions_file` replaces Codex's own coding-agent prompt with the request's system
+//      prompt, the way `--system-prompt` does for Claude Code. `developer_instructions` (what this
+//      used before) only adds to it: measured 2026-11-05 on codex-cli 0.152.1, a one-line question
+//      took 7,910 input tokens that way and 4,359 with the file. The path is a TOML string because
+//      `-c` values are parsed as TOML. An empty system prompt keeps Codex's own.
 //    - `--output-last-message` writes exactly the final answer; `--json` events on stdout carry
 //      the error message when a turn fails. Codex does not stream text here, so `onTextChunk`
-//      gets the whole answer once.
+//      gets the whole answer once. A drawing is the exception: it is asked through
+//      `codex app-server`, which sends the answer in pieces (CodexStreamedAnswer.swift), and
+//      comes here only when that cannot start.
 //    - The request's quick-action tools have no CLI equivalent: they are described in the
 //      developer instructions and asked for as [ACTION: …] lines (PlanToolProtocol.swift), which
 //      are taken out of the answer and returned as tool calls. maxTokens is not sent.
@@ -41,6 +46,10 @@ nonisolated struct CodexAnswerProvider: AnswerProvider {
     let model: String?
     let processRunner: PlanCLIProcessRunning
     let timeoutSeconds: TimeInterval
+    /// Starts `codex app-server` for a drawing; nil keeps every answer on `codex exec`.
+    let appServerLauncher: CodexAppServerLaunching?
+    /// The MCP servers in the person's own Codex config, switched off for a streamed answer.
+    let mcpServerNames: @Sendable () -> [String]
 
     /// Agent capabilities that are on by default and have no place in a one-turn answer.
     static let disabledFeatures = [
@@ -48,17 +57,81 @@ nonisolated struct CodexAnswerProvider: AnswerProvider {
         "browser_use", "computer_use", "skill_search", "hooks", "view_image",
     ]
     static let outputFileName = "last-message.txt"
+    static let instructionsFileName = "instructions.md"
 
     init(
         executablePath: String,
         model: String? = nil,
         processRunner: PlanCLIProcessRunning = PlanCLIProcessRunner(),
-        timeoutSeconds: TimeInterval = 120
+        timeoutSeconds: TimeInterval = 120,
+        appServerLauncher: CodexAppServerLaunching? = CodexAppServerProcessLauncher(),
+        mcpServerNames: @escaping @Sendable () -> [String] = { CodexStreamedAnswer.mcpServerNamesInUserConfig() }
     ) {
         self.executablePath = executablePath
         self.model = model
         self.processRunner = processRunner
         self.timeoutSeconds = timeoutSeconds
+        self.appServerLauncher = appServerLauncher
+        self.mcpServerNames = mcpServerNames
+    }
+
+    /// Whether this request is asked the streamed way: a drawing, which is long and is drawn as
+    /// it arrives. It offers no quick-action tools, so there are no [ACTION: …] lines to hold back.
+    static func streams(_ request: AnswerRequest) -> Bool {
+        request.purpose == .drawing && request.tools.isEmpty
+    }
+
+    /// A drawing through `codex app-server`, piece by piece. Nil when that could not start or
+    /// failed before any text came, so the caller asks the old way; throws once text has been
+    /// handed on, since the drawing is already under way.
+    private func streamedAnswer(_ request: AnswerRequest, launcher: CodexAppServerLaunching, systemPrompt: String,
+                                imageFilePaths: [String], workingDirectory: URL,
+                                onTextChunk: @escaping @Sendable (String) -> Void) async throws -> AnswerResult? {
+        let link: CodexAppServerLink
+        do {
+            link = try launcher.launch(
+                executablePath: executablePath,
+                arguments: CodexStreamedAnswer.commandLineArguments(mcpServerNames: mcpServerNames()),
+                workingDirectory: workingDirectory,
+                environment: PlanCLIs.processEnvironment(forExecutableAt: executablePath))
+        } catch {
+            AppLog.append("answer: codex app-server didn't start; asking with codex exec")
+            return nil
+        }
+        defer { link.close() }
+        let limit = request.timeoutSeconds ?? timeoutSeconds
+        let model = model
+        let startedAt = Date()
+        do {
+            let text = try await withThrowingTaskGroup(of: String.self) { group in
+                group.addTask {
+                    try await CodexStreamedAnswer.run(
+                        link: link, systemPrompt: systemPrompt, promptText: Self.promptText(for: request),
+                        imageFilePaths: imageFilePaths, model: model, workingDirectoryPath: workingDirectory.path,
+                        onTextChunk: onTextChunk)
+                }
+                group.addTask {
+                    try await Task.sleep(nanoseconds: UInt64(limit * 1_000_000_000))
+                    // Closing the link ends the reading task's stream.
+                    link.close()
+                    throw CodexStreamedAnswer.Failure(message: "Codex took longer than \(Int(limit)) seconds to answer.", beforeAnyText: false)
+                }
+                defer { group.cancelAll() }
+                return try await group.next() ?? ""
+            }
+            return AnswerResult(text: text, toolCalls: [])
+        } catch let failure as CodexStreamedAnswer.Failure {
+            // Out of time is out of time, whichever of the two tasks reported first: asking
+            // again through exec would make the person wait as long a second time.
+            if Date().timeIntervalSince(startedAt) >= limit {
+                throw AnswerProviderError(source: .codexPlan, status: 0, message: "Codex took longer than \(Int(limit)) seconds to answer.")
+            }
+            if failure.beforeAnyText {
+                AppLog.append("answer: codex app-server gave no text (\(failure.message)); asking with codex exec")
+                return nil
+            }
+            throw AnswerProviderError(source: .codexPlan, status: 0, message: failure.message)
+        }
     }
 
     func answer(_ request: AnswerRequest, onTextChunk: @escaping @Sendable (String) -> Void) async throws -> AnswerResult {
@@ -77,6 +150,23 @@ nonisolated struct CodexAnswerProvider: AnswerProvider {
             throw AnswerProviderError(source: .codexPlan, status: 0, message: "Couldn't save the screenshot for Codex.")
         }
         let outputFilePath = scratchWorkingDirectory.appendingPathComponent(Self.outputFileName).path
+        let systemPrompt = PlanToolProtocol.systemPrompt(request.systemPrompt, offering: request.tools)
+        if Self.streams(request), let appServerLauncher,
+           let streamed = try await streamedAnswer(request, launcher: appServerLauncher, systemPrompt: systemPrompt,
+                                                   imageFilePaths: imageFilePaths, workingDirectory: scratchWorkingDirectory,
+                                                   onTextChunk: onTextChunk) {
+            return streamed
+        }
+        var instructionsFilePath: String?
+        if !systemPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let instructionsFile = scratchWorkingDirectory.appendingPathComponent(Self.instructionsFileName)
+            do {
+                try systemPrompt.write(to: instructionsFile, atomically: true, encoding: .utf8)
+            } catch {
+                throw AnswerProviderError(source: .codexPlan, status: 0, message: "Couldn't save the instructions for Codex.")
+            }
+            instructionsFilePath = instructionsFile.path
+        }
 
         let output: PlanCLIProcessOutput
         do {
@@ -84,7 +174,7 @@ nonisolated struct CodexAnswerProvider: AnswerProvider {
                 executablePath: executablePath,
                 arguments: Self.commandLineArguments(
                     model: model,
-                    systemPrompt: PlanToolProtocol.systemPrompt(request.systemPrompt, offering: request.tools),
+                    instructionsFilePath: instructionsFilePath,
                     imageFilePaths: imageFilePaths,
                     outputFilePath: outputFilePath,
                     workingDirectoryPath: scratchWorkingDirectory.path
@@ -117,7 +207,7 @@ nonisolated struct CodexAnswerProvider: AnswerProvider {
 
     static func commandLineArguments(
         model: String?,
-        systemPrompt: String,
+        instructionsFilePath: String?,
         imageFilePaths: [String],
         outputFilePath: String,
         workingDirectoryPath: String
@@ -139,8 +229,8 @@ nonisolated struct CodexAnswerProvider: AnswerProvider {
             "-c", "web_search=\"disabled\"",
             "-c", "model_reasoning_effort=\"low\"",
         ]
-        if !systemPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            arguments += ["-c", "developer_instructions=\(tomlBasicString(systemPrompt))"]
+        if let instructionsFilePath {
+            arguments += ["-c", "model_instructions_file=\(tomlBasicString(instructionsFilePath))"]
         }
         if let model = model?.trimmingCharacters(in: .whitespacesAndNewlines), !model.isEmpty {
             arguments += ["-m", model]

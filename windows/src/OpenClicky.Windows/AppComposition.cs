@@ -49,8 +49,14 @@ public sealed class AppComposition : ICompanionHost, IDisposable
     private readonly Action refreshMarkerKeys;
     private readonly IDisposable pointerColorObservation;
     private readonly IDisposable pointerStyleObservation;
+    private readonly IDisposable captionColorObservation;
+    private readonly IDisposable captionGlowObservation;
     private readonly GuidedStepInputSource guidedStepInput;
     private readonly VelopackAppUpdater updater;
+    private readonly UpdateWindows updateWindows;
+    /// <summary>Started by Restart now from the version before (UpdateFlow.RestartedArgument).</summary>
+    private readonly bool restartedAfterUpdate;
+    private readonly NextQuestionsWindow nextQuestionsWindow;
     private readonly TrayIcon trayIcon;
     private readonly DispatcherTimer memoryWatch;
     private readonly nint lowMemoryNotification;
@@ -67,6 +73,10 @@ public sealed class AppComposition : ICompanionHost, IDisposable
         dispatcher = application.Dispatcher;
         platform = new PlatformServices(dispatcher);
         preferences = Preferences.Shared;
+        // The screens' language, before any window is built: their words and fonts are read as they are made.
+        Core.Localization.L.SetLanguage(Core.Localization.AppLanguage.Resolve(
+            preferences.GetString(Core.Localization.AppLanguage.PreferenceKey), ReplyLanguage.CurrentCode));
+        AppLog.Write($"launch: screens in {Core.Localization.L.Language}");
         dictationSettings = DictationSettings.Shared;
 
         OpenClickyConfiguration.EnsureSettingsFileExists();
@@ -96,6 +106,13 @@ public sealed class AppComposition : ICompanionHost, IDisposable
         ApplyPointerLook();
         pointerColorObservation = preferences.Observe(PointerLook.ColorPreferenceKey, () => platform.MainThread.Post(ApplyPointerLook));
         pointerStyleObservation = preferences.Observe(PointerLook.StylePreferenceKey, () => platform.MainThread.Post(ApplyPointerLook));
+        // The caption's colour and glow (Settings → Clicky → Talking), the same way.
+        void ApplyCaptionLook() => Overlay.OverlayWindow.ApplyCaptionLook(
+            CaptionLook.HexFor(preferences.GetString(CaptionLook.ColorPreferenceKey)),
+            CaptionLook.GlowFrom(preferences.GetString(CaptionLook.GlowPreferenceKey)));
+        ApplyCaptionLook();
+        captionColorObservation = preferences.Observe(CaptionLook.ColorPreferenceKey, () => platform.MainThread.Post(ApplyCaptionLook));
+        captionGlowObservation = preferences.Observe(CaptionLook.GlowPreferenceKey, () => platform.MainThread.Post(ApplyCaptionLook));
         guidedStepInput = new GuidedStepInputSource(platform.KeyboardMonitor);
         var services = new CompanionServices
         {
@@ -131,6 +148,8 @@ public sealed class AppComposition : ICompanionHost, IDisposable
         // Its drawings are saved to Videos\OpenClicky as a picture and a video.
         var drawStageWindow = new DrawStageWindow();
         DrawStageController.Shared.Surface = drawStageWindow;
+        // The stage covers the whole screen and comes up over our floating windows; the pointer and the island stay above it.
+        drawStageWindow.CameToFront += companionUi.BringAboveDrawings;
         DrawStageController.Shared.Saver = new DrawingRecorder(drawStageWindow, DrawStageController.Shared);
         // Marking part of the screen to ask about (the island's marker button, Ctrl+Alt+M); its state is Core's ScreenMarker.
         // Its shortcut is held only while drawn answers are on, and follows the Teacher's switch, the drawing switch and Settings.
@@ -146,8 +165,27 @@ public sealed class AppComposition : ICompanionHost, IDisposable
         OpenClickyConfiguration.SettingsChanged += refreshMarkerKeys;
         Companion = new CompanionManager(services,
             new CompanionModels(companionUi.Overlay, companionUi.Island, companionUi.Orb, companionUi.AgentCard), this);
+        // Questions to ask next after an answer, as buttons under the island; a tap asks it.
+        nextQuestionsWindow = new NextQuestionsWindow(dispatcher);
+        Companion.NextQuestionsOffered += questions => nextQuestionsWindow.Show(questions, Companion.AskNextQuestion);
+        Companion.NextQuestionsWithdrawn += nextQuestionsWindow.Hide;
 
-        updater = new VelopackAppUpdater(preferences, new UpdatePromptSheets(dispatcher, dictationSettings));
+        updateWindows = new UpdateWindows(dispatcher);
+        updater = new VelopackAppUpdater(preferences, new UpdatePromptSheets(dispatcher, dictationSettings), updateWindows);
+        restartedAfterUpdate = args.Contains(Core.Updates.UpdateFlow.RestartedArgument);
+        // An update downloaded in the background: the card says it is ready, unless Later was pressed for it today.
+        updater.UpdateReady += version => dispatcher.BeginInvoke(() =>
+        {
+            var laterAt = DateTimeOffset.TryParse(preferences.GetString(Core.Updates.UpdateFlow.LaterAtKey), System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None, out var at) ? at : (DateTimeOffset?)null;
+            if (!Core.Updates.UpdateReadyCard.ShouldShow(version, preferences.GetString(Core.Updates.UpdateFlow.LaterVersionKey), laterAt, DateTimeOffset.UtcNow)) return;
+            updateWindows.ShowReadyCard(version, updater.RestartToUpdate, () =>
+            {
+                AppLog.Write($"updates: {version} later");
+                preferences.Set(Core.Updates.UpdateFlow.LaterVersionKey, version);
+                preferences.Set(Core.Updates.UpdateFlow.LaterAtKey, DateTimeOffset.UtcNow.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
+            }, () => AppWindow.Ui.OpenExternal(Core.Updates.UpdateFlow.ReleaseNotesUrl(VelopackAppUpdater.RepositoryUrl, version)));
+        });
         trayIcon = new TrayIcon(ReadTrayState);
         WireTray();
 
@@ -178,11 +216,41 @@ public sealed class AppComposition : ICompanionHost, IDisposable
         companionUi.Show();
         trayIcon.IsVisible = TrayShouldShow();
         updater.Start();
+        SayWhenUpdated();
         memoryWatch.Start();
         if (Companion.DictationTakeController is { } controller) controller.HideOwnWindows = () => dictationWindow?.Hide();
         // Launching at sign-in is opt-in (`registerAsLoginItem` in shell.json), as on the Mac.
         if (OpenClickyConfiguration.Settings.RegisterAsLoginItem == true && !platform.LoginItem.IsEnabled) platform.LoginItem.SetEnabled(true);
         AppLog.Write("launch: ready");
+        if (restartedAfterUpdate && updater.CurrentVersion is { } updatedTo)
+        {
+            // The update window carried through Open: the new version is up.
+            updateWindows.ShowProgress(Core.Updates.UpdateProgress.Finished(updatedTo));
+            _ = dispatcher.InvokeAsync(async () =>
+            {
+                await Task.Delay(TimeSpan.FromSeconds(2.5));
+                updateWindows.CloseProgress();
+            });
+        }
+    }
+
+    /// <summary>The first start of a new version says so once: the update window's Open step when Restart now restarted into
+    /// it, else a short note. A development build (no installed version) says nothing.</summary>
+    private void SayWhenUpdated()
+    {
+        if (updater.CurrentVersion is not { } current) return;
+        var lastRun = preferences.GetString(Core.Updates.UpdateFlow.LastRunVersionKey);
+        preferences.Set(Core.Updates.UpdateFlow.LastRunVersionKey, current);
+        if (restartedAfterUpdate)
+        {
+            AppLog.Write($"updates: restarted into {current}");
+            updateWindows.ShowProgress(Core.Updates.UpdateProgress.Opening(current));
+            return;
+        }
+        if (Core.Updates.UpdatedNotice.Message(lastRun, current) is not { } message) return;
+        AppLog.Write($"updates: updated from {lastRun} to {current}");
+        updateWindows.ShowUpdatedCard(message, () => AppWindow.Ui.OpenExternal(Core.Updates.UpdateFlow.ReleaseNotesUrl(VelopackAppUpdater.RepositoryUrl, current)),
+            TimeSpan.FromSeconds(12));
     }
 
     // MARK: - The tray
@@ -254,6 +322,7 @@ public sealed class AppComposition : ICompanionHost, IDisposable
             AudioPlayer = platform.AudioPlayer,
             Clipboard = platform.Clipboard,
             TextInserter = platform.TextInserter,
+            Shortcuts = shortcuts,
         };
         dictationWindow = new DictationWindow(mainWindowServices);
         return dictationWindow;
@@ -340,6 +409,8 @@ public sealed class AppComposition : ICompanionHost, IDisposable
         OpenClickyConfiguration.SettingsChanged -= refreshMarkerKeys;
         pointerColorObservation.Dispose();
         pointerStyleObservation.Dispose();
+        captionColorObservation.Dispose();
+        captionGlowObservation.Dispose();
         mouseTalk.Dispose();
         screenMarker.Dispose();
         try

@@ -435,7 +435,7 @@ public class RealtimeTurnTests : IDisposable
         await mainThread.InvokeAsync(() => client.OnStopListeningRequested = () => stopRequests++);
         socket.Receive("""{"type":"response.function_call_arguments.done","name":"stop_listening","call_id":"call_1","response_id":"resp_1","arguments":"{}"}""");
         Assert.True(await Eventually.TrueAsync(() => socket.SentTexts.Any(text => text.Contains("function_call_output") && text.Contains("call_1"))));
-        Assert.Contains(socket.SentTexts, text => text.Contains("Say a short goodbye"));
+        Assert.True(await Eventually.TrueAsync(() => socket.SentTexts.Any(text => text.Contains("Say a short goodbye"))));
         Assert.Equal(0, stopRequests);
 
         socket.Receive("""{"type":"response.done","response":{"status":"completed"}}""");
@@ -455,10 +455,15 @@ public class RealtimeTurnTests : IDisposable
     {
         var (client, socket, _) = await ConnectedClientAsync();
         var action = new TaskCompletionSource<RealtimeToolResult?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var actionStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var screensAttached = 0;
         await mainThread.InvokeAsync(() =>
         {
-            client.OnDesktopAction = (_, _) => action.Task;
+            client.OnDesktopAction = (_, _) =>
+            {
+                actionStarted.TrySetResult();
+                return action.Task;
+            };
             client.ScreenContextProvider = () =>
             {
                 screensAttached++;
@@ -468,13 +473,10 @@ public class RealtimeTurnTests : IDisposable
         socket.Receive("""{"type":"response.created","response":{"id":"r1"}}""");
         socket.Receive("""{"type":"response.done","response":{"id":"r1","status":"completed"}}""");
         socket.Receive("""{"type":"response.function_call_arguments.done","name":"open_url","call_id":"c1","response_id":"r1","arguments":"{\"url\":\"https://mail.google.com\"}"}""");
-        var busy = false;
-        for (var attempt = 0; attempt < 500 && !busy; attempt++)
-        {
-            busy = await mainThread.InvokeAsync(() => client.IsBusy);
-            if (!busy) await Task.Delay(10);
-        }
-        Assert.True(busy);
+        // Wait for the action itself: IsBusy is also true while r1 is still open, and an Esc before the call is
+        // picked up belongs to the turn before it, so the call's continuation would rightly go out (CI, 2026-11-22).
+        await actionStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(await mainThread.InvokeAsync(() => client.IsBusy));
 
         await mainThread.InvokeAsync(client.StopSpeaking);
         action.SetResult(new RealtimeToolResult("Opened Gmail.", ThenLooksAtScreen: true));
@@ -500,11 +502,12 @@ public class RealtimeTurnTests : IDisposable
             client.WriteInPlaceHost = host;
         });
         await mainThread.RunAsync(() => client.SendTextTurnAsync("make this sound professional"));
-        Assert.Contains(socket.SentTexts, text => text.Contains("«hey can u send it»"));
+        // Sent through OrderedSocketSender's queue, which drains on its own task: wait for it (CI, "Filter not matched").
+        Assert.True(await Eventually.TrueAsync(() => socket.SentTexts.Any(text => text.Contains("«hey can u send it»"))));
         socket.Receive("""{"type":"response.function_call_arguments.done","call_id":"w","name":"write_in_place","arguments":"{\"text\":\"Could you send it, please?\"}"}""");
         Assert.True(await Eventually.TrueAsync(() => socket.SentTexts.Any(text => text.Contains("function_call_output"))));
         Assert.Equal(["select all", "insert Could you send it, please?", "copy hey can u send it"], host.Steps);
-        Assert.Contains(socket.SentTexts, text => text.Contains("it's in place") && text.Contains("never read the new text out"));
+        Assert.True(await Eventually.TrueAsync(() => socket.SentTexts.Any(text => text.Contains("it's in place") && text.Contains("never read the new text out"))));
     }
 
     private sealed class RecordingWriteInPlaceHost(WritingFieldSnapshot snapshot) : IWriteInPlaceHost
@@ -544,6 +547,91 @@ public class RealtimeTurnTests : IDisposable
         var outputs = socket.SentTexts.Where(text => text.Contains("function_call_output")).Select(text => JsonNode.Parse(text)!["item"]!["output"]!.GetValue<string>()).ToList();
         Assert.Equal("invalid coordinates: point_at needs finite integer x and y", outputs[0]);
         Assert.Equal("no screenshot attached; describe the location in words", outputs[1]);
+    }
+
+    private static List<string> ResponseRequestsAndCancels(FakeSpeechWebSocket socket) =>
+        SentTypes(socket).Where(type => type is "response.create" or "response.cancel")
+            .Select(type => type == "response.create" ? "create" : "cancel").ToList();
+
+    /// <summary>With `interrupt_response` on, OpenAI cancels the reply itself the moment the person speaks.
+    /// A second cancel from here was answered "Cancellation failed: no active response found", 51 times
+    /// in one tester's log (the Mac, 2026-11-21, issue #72).</summary>
+    [Fact]
+    public async Task AReplyTheServerInterruptsItselfIsNotCancelledAgain()
+    {
+        var (_, socket, _) = await ConnectedClientAsync(mode: RealtimeTurnMode.AlwaysOn);
+        socket.Receive("""{"type":"response.created","response":{"id":"r1"}}""");
+        socket.Receive("""{"type":"input_audio_buffer.speech_started"}""");
+        socket.Receive("""{"type":"input_audio_buffer.speech_stopped"}""");
+        // The next turn's request shows every event before it was handled.
+        socket.Receive("""{"type":"input_audio_buffer.committed"}""");
+        Assert.True(await Eventually.TrueAsync(() => SentTypes(socket).Contains("response.create")));
+        Assert.Equal(["create"], ResponseRequestsAndCancels(socket));
+    }
+
+    /// <summary>The person pauses and goes on: the first half's reply was requested, but the server heard
+    /// the second half begin before that request arrived, so it interrupts nothing and `response.created`
+    /// has not come back yet. Nobody cancelled that reply, and the request for the second half was refused
+    /// ("Conversation already has an active response in progress").</summary>
+    [Fact]
+    public async Task AReplyStillOnItsWayIsCancelledWhenThePersonGoesOnTalking()
+    {
+        var (_, socket, _) = await ConnectedClientAsync(mode: RealtimeTurnMode.AlwaysOn);
+        socket.Receive("""{"type":"input_audio_buffer.committed"}""");
+        Assert.True(await Eventually.TrueAsync(() => SentTypes(socket).Contains("response.create")));
+        socket.Receive("""{"type":"input_audio_buffer.speech_started"}""");
+        socket.Receive("""{"type":"input_audio_buffer.committed"}""");
+        Assert.True(await Eventually.TrueAsync(() => SentTypes(socket).Count(type => type == "response.create") == 2));
+        Assert.Equal(["create", "cancel", "create"], ResponseRequestsAndCancels(socket));
+    }
+
+    /// <summary>A reply cancelled before it began still announces itself; that `response.created` is not
+    /// taken for the reply requested after it, and none of its audio is played.</summary>
+    [Fact]
+    public async Task AReplyCancelledBeforeItBeganIsNotTakenForTheNextOne()
+    {
+        var (client, socket, _) = await ConnectedClientAsync(mode: RealtimeTurnMode.AlwaysOn);
+        var responsesStarted = 0;
+        await mainThread.InvokeAsync(() => client.OnResponseStarted = () => responsesStarted++);
+        socket.Receive("""{"type":"input_audio_buffer.committed"}""");
+        Assert.True(await Eventually.TrueAsync(() => SentTypes(socket).Contains("response.create")));
+        socket.Receive("""{"type":"input_audio_buffer.speech_started"}""");
+        socket.Receive("""{"type":"input_audio_buffer.committed"}""");
+        Assert.True(await Eventually.TrueAsync(() => SentTypes(socket).Count(type => type == "response.create") == 2));
+
+        socket.Receive("""{"type":"response.created","response":{"id":"r_cancelled"}}""");
+        socket.Receive("""{"type":"response.output_audio.delta","response_id":"r_cancelled","delta":"AAAAAAAAAAA="}""");
+        socket.Receive("""{"type":"response.done","response":{"id":"r_cancelled","status":"cancelled"}}""");
+        socket.Receive("""{"type":"response.created","response":{"id":"r2"}}""");
+        Assert.True(await Eventually.TrueAsync(() => responsesStarted == 1));
+        await Task.Delay(100);
+        Assert.Equal(1, responsesStarted);
+        Assert.False(await mainThread.InvokeAsync(() => client.IsSpeaking));
+    }
+
+    /// <summary>A turn is committed while a reply is still being made (its `speech_started` was handled
+    /// before that reply existed): the old reply is cancelled first, then the new one requested.</summary>
+    [Fact]
+    public async Task ANewTurnCancelsTheReplyInProgressBeforeAskingForItsOwn()
+    {
+        var (_, socket, _) = await ConnectedClientAsync(mode: RealtimeTurnMode.AlwaysOn);
+        socket.Receive("""{"type":"response.created","response":{"id":"r1"}}""");
+        socket.Receive("""{"type":"input_audio_buffer.committed"}""");
+        Assert.True(await Eventually.TrueAsync(() => SentTypes(socket).Contains("response.create")));
+        Assert.Equal(["cancel", "create"], ResponseRequestsAndCancels(socket));
+    }
+
+    /// <summary>A tool output must not ask for a second reply while one is already on its way.</summary>
+    [Fact]
+    public async Task AToolOutputAsksForNothingWhileAReplyIsOnItsWay()
+    {
+        var (_, socket, _) = await ConnectedClientAsync(mode: RealtimeTurnMode.AlwaysOn);
+        socket.Receive("""{"type":"input_audio_buffer.committed"}""");
+        Assert.True(await Eventually.TrueAsync(() => SentTypes(socket).Contains("response.create")));
+        socket.Receive("""{"type":"response.function_call_arguments.done","name":"unknown_tool","call_id":"c9","response_id":"r0","arguments":"{}"}""");
+        Assert.True(await Eventually.TrueAsync(() => socket.SentTexts.Any(text => text.Contains("function_call_output"))));
+        await Task.Delay(150);
+        Assert.Equal(1, SentTypes(socket).Count(type => type == "response.create"));
     }
 }
 

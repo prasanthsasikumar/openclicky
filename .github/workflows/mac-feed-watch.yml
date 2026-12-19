@@ -1,0 +1,33 @@
+name: mac-feed-watch
+# Every Mac checks releases/latest/download/appcast.xml for updates. If "latest" ever points at a
+# release without appcast.xml (a Windows- or Linux-only release, a hand edit), every Mac shows
+# "Update Error". This checks hourly, repairs it by pointing latest back at the newest Mac release,
+# and fails the run (GitHub emails the maintainer) so it never goes unnoticed.
+on:
+  schedule: [{ cron: "23 * * * *" }]
+  release:
+    types: [published, edited, released]
+  workflow_dispatch:
+permissions: { contents: write }
+jobs:
+  watch:
+    if: github.repository == 'prasanthsasikumar/openclicky'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the Mac update feed
+        id: check
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/keep-mac-latest.sh --check
+      - name: Repair it
+        if: steps.check.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/keep-mac-latest.sh
+      - name: Tell the maintainer
+        if: steps.check.outcome == 'failure'
+        run: |
+          echo "::error::The Mac update feed was broken and has been repaired; see the log above for what was latest."
+          exit 1

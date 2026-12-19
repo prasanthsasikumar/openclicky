@@ -23,6 +23,9 @@
 //  Mac → Windows: ⌃ → Ctrl, ⌥ → Win, ⌘ → Alt, fn → Caps Lock (held). A Mac `flagsChanged` event is a
 //  key event here whose virtual key is a modifier key (or Caps Lock when it is the dictation key).
 //
+//  A recorded dictation key (DictationHotkey.Custom: F13, Home…) is no modifier: its own key downs and
+//  ups go through the same hold / tap bookkeeping as a modifier's, and auto-repeat downs change nothing.
+//
 
 namespace OpenClicky.Core.Shortcuts;
 
@@ -149,6 +152,8 @@ public sealed class CompanionShortcutRecognizer
     /// <summary>Another key that could dictate went down with nothing else held, and when; null once
     /// anything else moves.</summary>
     private (DictationHotkey Key, double StartedAt)? otherKeyHold;
+    /// <summary>Whether a recorded dictation key (F13) is physically down: its auto-repeat key downs arrive while it is held.</summary>
+    private bool nonModifierKeyIsDown;
 
     /// <summary>Right Ctrl (the default) or left Ctrl dictates: Ctrl+Win is then that key plus Win, so
     /// everything stays on one hand and the other Ctrl is free for copy and paste.</summary>
@@ -185,7 +190,17 @@ public sealed class CompanionShortcutRecognizer
     public IReadOnlyList<CompanionShortcutEvent> Handle(ShortcutKeyEvent keyEvent)
     {
         var time = keyEvent.Timestamp;
-        var eventKind = Classify(keyEvent);
+        // A recorded dictation key arrives as key downs and ups: its own presses are handled below as a
+        // modifier's would be; auto-repeat downs while it is held change nothing.
+        var isOwnKeyEvent = false;
+        if (dictationKey == DictationHotkey.Custom && CustomDictationKey.Current is { IsModifier: false } customKey
+            && keyEvent.VirtualKey == customKey.VirtualKey)
+        {
+            if (keyEvent.IsDown == nonModifierKeyIsDown) return Array.Empty<CompanionShortcutEvent>();
+            nonModifierKeyIsDown = keyEvent.IsDown;
+            isOwnKeyEvent = true;
+        }
+        var eventKind = isOwnKeyEvent ? EventKind.ModifiersChanged : Classify(keyEvent);
         var adoptedKeyEvents = AdoptRightAltOnPress(keyEvent);
         var otherKeyEvents = TrackOtherKeyHold(keyEvent, eventKind);
         if (eventKind != EventKind.ModifiersChanged)
@@ -210,7 +225,7 @@ public sealed class CompanionShortcutRecognizer
         // The dictation key is identified by its own virtual key (right and left Ctrl fold into the same
         // modifier), and its side bit in the modifier state tells down from up. Auto-repeat key-downs of
         // a held modifier move nothing.
-        var dictationKeyIsDownNow = dictationKey.IsDown(keyEvent.VirtualKey, keyEvent.Modifiers);
+        var dictationKeyIsDownNow = isOwnKeyEvent ? nonModifierKeyIsDown : dictationKey.IsDown(keyEvent.VirtualKey, keyEvent.Modifiers);
         var dictationKeyWentDown = dictationKeyIsDownNow == true && !IsDictationKeyHeld;
         var dictationKeyWentUp = dictationKeyIsDownNow == false && IsDictationKeyHeld;
 
@@ -428,6 +443,7 @@ public sealed class CompanionShortcutRecognizer
         keyEventDuringDictationHold = false;
         keyWentDownDuringDictationHold = false;
         dictationKeyPressIsTalk = false;
+        nonModifierKeyIsDown = false;
     }
 
     public void Reset()

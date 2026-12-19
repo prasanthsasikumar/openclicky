@@ -64,7 +64,9 @@
   let inkDoneAt = 0;             // when the ink of everything released has dried
   let spoken = [];               // the lines heard so far ({words, seconds}): the voice's own speed (pace "speech")
   let markCount = 0, errors = 0, uid = 0;
+  const drawn = new Map(); // a 2D mark's number in the program → what was drawn for it (erase / change)
   let remembered = false, recording = false;
+  const quizButton = document.getElementById('tools').querySelector('[data-act="quiz"]');
 
   // What the app (or a preview's address: ?sound=1, ?motion=reduce) asks of a drawing. Nothing asked: no sound, and
   // the system's Reduce Motion setting.
@@ -86,6 +88,8 @@
     restartStream();
     markCount = 0;
     labels = [];
+    drawn.clear();
+    clearQuizzes();
     cards = [];
     strokes = [];
     while (svg.lastChild) svg.removeChild(svg.lastChild);
@@ -388,6 +392,7 @@
     hidePen(true);
     if (Sound) Sound.rest(1);
     send({ type: 'finished' });
+    for (const quiz of quizzes) if (quiz.unspoken) speakQuestion(quiz);
     showTools();
   }
 
@@ -409,6 +414,7 @@
   // card's title) moves the least it can, up or down before sideways, to a free spot inside its card (or the canvas),
   // off the strokes drawn so far when it can be, and an arrow with an end at it moves that end along with it. Labels
   // are drawn in a layer of their own over every stroke, so a stroke drawn after one never covers it.
+  const CARD_EDGE = 10;   // words keep this far from their card's left and right edges
   const LABEL_PAD = 3;    // around a label's letters and their white edge
   const LABEL_REACH = 30; // an arrow's end this close to a label's box (where the model put it) is at the label
   let labels = [];        // labels placed so far: {from: the box the model gave it, box: where it is, dx, dy}
@@ -475,10 +481,25 @@
   }
 
   function placeLabel(m) {
-    const from = measure(labelAttributes(m), m.text);
+    let from = measure(labelAttributes(m), m.text);
     if (!(from.w > 0 && from.h > 0)) return;
-    const centre = [from.x + from.w / 2, from.y + from.h / 2];
-    const frame = cards.slice().reverse().find(card => distanceTo(centre, card) === 0) || { x: 0, y: 0, w: W, h: H };
+    let centre = [from.x + from.w / 2, from.y + from.h / 2];
+    // The card it is written on: the one its middle is on, else the one it covers most (words that start on a card
+    // and run off its edge belong on it), else the whole canvas.
+    const areaOn = card => Math.max(0, Math.min(from.x + from.w, card.x + card.w) - Math.max(from.x, card.x))
+      * Math.max(0, Math.min(from.y + from.h, card.y + card.h) - Math.max(from.y, card.y));
+    const newestFirst = cards.slice().reverse();
+    const frame = newestFirst.find(card => distanceTo(centre, card) === 0)
+      || newestFirst.filter(card => areaOn(card) > 0).sort((a, b) => areaOn(b) - areaOn(a))[0] || { x: 0, y: 0, w: W, h: H };
+    // Words wider than their card are written smaller until they fit across it, down to six tenths of their size.
+    const room = frame.w - 2 * CARD_EDGE;
+    if (from.w > room && room > 0) {
+      const size = labelAttributes(m)['font-size'];
+      m.size = Math.max(Math.floor(size * 0.6), Math.floor(size * room / from.w));
+      log(`label "${m.text}" written at size ${m.size}, not ${size}, to fit across its card`);
+      from = measure(labelAttributes(m), m.text);
+      centre = [from.x + from.w / 2, from.y + from.h / 2];
+    }
     const fits = box => inside(box, frame) && !labels.some(other => overlaps(box, other.box));
     let dx = 0, dy = 0;
     if (!fits(from)) {
@@ -505,10 +526,18 @@
           best = cost; dx = i * step; dy = j * step;
         }
       }
+      // No free spot near it: words that stick out of their card are still brought onto it, by the shortest way,
+      // even over another label. Words off the paper are worse than words that touch.
+      if (best === Infinity && !inside(from, frame)) {
+        const into = (low, size, frameLow, frameSize) => (size > frameSize ? frameLow + (frameSize - size) / 2 - low
+          : Math.max(frameLow - low, Math.min(0, frameLow + frameSize - size - low)));
+        dx = into(from.x, from.w, frame.x + CARD_EDGE, frame.w - 2 * CARD_EDGE);
+        dy = into(from.y, from.h, frame.y, frame.h);
+      }
     }
     labels.push({ from, box: { x: from.x + dx, y: from.y + dy, w: from.w, h: from.h }, dx, dy });
     if (!dx && !dy) return;
-    log(`label "${m.text}" moved by ${Math.round(dx)}, ${Math.round(dy)} to keep off another`);
+    log(`label "${m.text}" moved by ${Math.round(dx)}, ${Math.round(dy)} to keep off another${inside(from, frame) ? '' : ' and on its card'}`);
     m.at = [m.at[0] + dx, m.at[1] + dy];
     // Arrows not drawn yet that end at it go with it.
     for (let k = released; k < items.length; k++) followLabels(items[k].mark);
@@ -668,6 +697,148 @@
     if (canSound()) Sound.tick(delay, strength);
   }
 
+  // ------------------------------------------------------------------ a quiz on the drawing (quiz())
+  // One question at a time beside the drawing, its choices to tap. The app reads each question out (say) once the
+  // drawing has finished speaking, then whether the answer was right; the part it is about swells for a moment; the
+  // score last. The panel sits in the screen's room beside the drawing (placeQuizzes), not on it, and follows it.
+  const quizzes = [];
+  function drawQuiz(m, seconds) {
+    const panel = document.createElement('div');
+    panel.className = 'quiz';
+    document.body.appendChild(panel);
+    panel.animate([{ opacity: 0 }, { opacity: 1 }], { duration: Math.max(150, seconds * 1000), fill: 'both' });
+    const quiz = { panel, questions: m.questions, i: 0, score: 0, unspoken: true, gone: false, answered: false, timers: [], at: null };
+    quizzes.push(quiz);
+    showQuestion(quiz);
+    placeQuizzes();
+    if (finishedSent) speakQuestion(quiz);
+  }
+
+  // Each quiz panel goes where there is most room beside the drawing's box: left or right of it, else below or above it,
+  // else over its bottom edge. It only moves when its place has clearly changed (a figure's tags sway the box a little).
+  function placeQuizzes() {
+    if (!quizzes.length) return;
+    const box = contentBounds();
+    if (!box) return;
+    const gap = 14, edge = 12, vw = window.innerWidth, vh = window.innerHeight;
+    const room = { left: box.x - gap - edge, right: vw - box.x - box.w - gap - edge, below: vh - box.y - box.h - gap - edge, above: box.y - gap - edge };
+    for (const quiz of quizzes) {
+      const panel = quiz.panel;
+      let width, x, y;
+      const side = room.right >= room.left ? 'right' : 'left';
+      if (room[side] >= 300) {
+        width = Math.min(520, room[side]);
+        panel.style.width = width + 'px';
+        const h = panel.offsetHeight;
+        x = side === 'right' ? box.x + box.w + gap : box.x - gap - width;
+        y = clamp(box.y + box.h / 2 - h / 2, edge, Math.max(edge, vh - h - edge));
+      } else {
+        width = Math.min(560, Math.max(280, box.w - 2 * gap));
+        panel.style.width = width + 'px';
+        const h = panel.offsetHeight;
+        x = clamp(box.x + box.w / 2 - width / 2, edge, Math.max(edge, vw - width - edge));
+        y = room.below >= h ? box.y + box.h + gap : room.above >= h ? box.y - gap - h : box.y + box.h - h - gap;
+      }
+      if (!quiz.at || Math.abs(quiz.at.x - x) > 12 || Math.abs(quiz.at.y - y) > 12) {
+        quiz.at = { x, y };
+        panel.style.left = Math.round(x) + 'px';
+        panel.style.top = Math.round(y) + 'px';
+      }
+    }
+  }
+
+  const spokenChoices = choices => choices.length > 1 ? choices.slice(0, -1).join(', ') + ' or ' + choices[choices.length - 1] + '?' : choices[0];
+  function speakQuestion(quiz) {
+    if (quiz.gone || quiz.i >= quiz.questions.length) return;
+    quiz.unspoken = false;
+    const q = quiz.questions[quiz.i];
+    send({ type: 'say', text: q.q + ' ' + spokenChoices(q.choices) });
+  }
+
+  function showQuestion(quiz) {
+    const q = quiz.questions[quiz.i], n = quiz.questions.length;
+    quiz.panel.textContent = '';
+    const add = (tag, className, text) => { const node = document.createElement(tag); node.className = className; if (text != null) node.textContent = text; return node; };
+    quiz.panel.appendChild(add('div', 'count', n > 1 ? 'Question ' + (quiz.i + 1) + ' of ' + n : 'Question'));
+    quiz.panel.appendChild(add('div', 'question', q.q));
+    const choices = add('div', 'choices');
+    // Two columns when the choices are short and there's room; one otherwise.
+    const narrow = quiz.panel.getBoundingClientRect().width < 420 || q.choices.some(c => c.length > 24);
+    choices.style.setProperty('--columns', narrow ? 1 : 2);
+    q.choices.forEach((choice, j) => {
+      const button = add('button', '', choice);
+      button.type = 'button';
+      button.addEventListener('click', () => answer(quiz, j));
+      choices.appendChild(button);
+    });
+    quiz.panel.appendChild(choices);
+    quiz.panel.appendChild(add('div', 'feedback'));
+    quiz.at = null;
+    placeQuizzes();
+  }
+
+  function answer(quiz, j) {
+    if (quiz.gone || quiz.answered) return;
+    quiz.answered = true;
+    const q = quiz.questions[quiz.i], right = j === q.answer;
+    if (right) quiz.score++;
+    quiz.panel.querySelectorAll('.choices button').forEach((button, b) => {
+      button.disabled = true;
+      if (b === q.answer) button.classList.add('right');
+      else if (b === j) button.classList.add('wrong');
+    });
+    const said = right ? (q.right || "Yes, that's right!") : (q.wrong || "Not quite: it's " + q.choices[q.answer] + '.');
+    const feedback = quiz.panel.querySelector('.feedback');
+    feedback.textContent = said;
+    feedback.className = 'feedback ' + (right ? 'right' : 'wrong');
+    send({ type: 'say', text: said });
+    log('quiz: question ' + (quiz.i + 1) + (right ? ' right' : ' wrong'));
+    // The part it is about swells for a moment.
+    if (window.Figure3D) for (const id of q.parts || []) {
+      window.Figure3D.apply({ do: 'change3d', part: id, params: { size: 1.3, secs: 0.35 } }, 0.35, null);
+      quiz.timers.push(setTimeout(() => window.Figure3D.apply({ do: 'change3d', part: id, params: { size: 1 / 1.3, secs: 0.5 } }, 0.5, null), 1600));
+    }
+    // On to the next question once that has been said, or the score.
+    const words = said.split(/\s+/).length;
+    quiz.timers.push(setTimeout(() => {
+      if (quiz.gone) return;
+      quiz.i++;
+      quiz.answered = false;
+      if (quiz.i < quiz.questions.length) { showQuestion(quiz); speakQuestion(quiz); return; }
+      const n = quiz.questions.length, all = quiz.score === n;
+      const score = 'You got ' + quiz.score + ' out of ' + n + (all ? '. Brilliant!' : quiz.score >= n / 2 ? '. Well done!' : '. Good try!');
+      quiz.panel.textContent = '';
+      const done = document.createElement('div');
+      done.className = 'question done';
+      done.textContent = score;
+      quiz.panel.appendChild(done);
+      send({ type: 'say', text: score });
+      log('quiz: ' + quiz.score + ' of ' + n);
+    }, Math.max(2200, (words / Pen.WORDS_PER_SECOND + 1.1) * 1000)));
+  }
+
+  function clearQuizzes() {
+    for (const quiz of quizzes) { quiz.gone = true; quiz.timers.forEach(clearTimeout); quiz.panel.remove(); }
+    quizzes.length = 0;
+  }
+
+  // A follow-up's change to a 2D mark already drawn: hidden (true fades it out, false brings it back), color (its pen
+  // strokes, text and fill).
+  function change2d(m, seconds) {
+    const group = drawn.get(m.target);
+    if (!group) { log('change: no mark ' + m.target + ' on the stage'); return; }
+    const ms = Math.max(150, seconds * 1000);
+    if (m.hidden === true) group.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, fill: 'forwards' });
+    if (m.hidden === false) group.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ms, fill: 'forwards' });
+    const color = m.color ? tone(m.color, null) : null;
+    if (color) {
+      for (const node of group.querySelectorAll('.pen')) node.setAttribute('stroke', color);
+      for (const node of group.querySelectorAll('path.ink')) node.setAttribute('fill', color);
+      for (const node of group.querySelectorAll('text')) node.setAttribute('fill', color);
+      for (const node of group.querySelectorAll('path.fade')) node.setAttribute('fill', color);
+    }
+  }
+
   function fillShape(group, d, m, delay) {
     if (!m.fill) return;
     const fill = el('path', { d, fill: tone(m.fill, TONES.yellow), stroke: 'none', class: 'fade' });
@@ -690,8 +861,12 @@
   // Paints a mark over `seconds`, its ink starting `wait` seconds from now (t), once the pen's cursor has flown to it.
   function paint(item, seconds, wait, t) {
     const m = item.mark, seed = item.index + 1;
+    if (m.do === 'change2d') { change2d(m, seconds); return; }
+    if (m.do === 'quiz') { drawQuiz(m, seconds); return; }
+    if (m.do === 'quiz') { drawQuiz(m, seconds); return; }
     const group = el('g');
     if (m.do === 'text') labelLayer.appendChild(group); else svg.insertBefore(group, labelLayer);
+    if (Number.isInteger(m.n)) drawn.set(m.n, group);
     const colour = tone(m.color, TONES.blue);
     switch (m.do) {
       case 'line': case 'poly': case 'rect': case 'ellipse': {
@@ -749,7 +924,7 @@
         if (canSound() && !still) Sound.stroke(Array.from({ length: 13 }, () => 0.6), seconds, wait, 'marker');
         break;
       }
-      case 'figure': case 'part3d': case 'label3d': case 'motion3d': case 'view3d': {
+      case 'figure': case 'part3d': case 'label3d': case 'motion3d': case 'view3d': case 'change3d': case 'tempo3d': case 'labels3d': {
         if (!window.Figure3D) { log('3D is not loaded; skipped ' + m.do); break; }
         let rect = null;
         if (m.do === 'figure') {
@@ -878,6 +1053,7 @@
       grip.style.top = (box.y + box.h - BOX_PAD - grip.offsetHeight) + 'px';
     }
     dragArea = canMove ? box : null;
+    placeQuizzes();
     svg.style.cursor = canMove ? 'move' : '';
     if (!gesture) reportHits();
   }
@@ -887,6 +1063,7 @@
   function reportHits() {
     const rects = window.Figure3D && !recording ? window.Figure3D.rects() : [];
     if (dragArea && !recording) rects.push(dragArea);
+    if (!recording) for (const quiz of quizzes) { const box = quiz.panel.getBoundingClientRect(); rects.push({ x: box.left, y: box.top, w: box.width, h: box.height }); }
     for (const node of [tools, grip]) {
       if (node.hidden || recording) continue;
       const box = node.getBoundingClientRect();
@@ -900,7 +1077,10 @@
   }
 
   for (const button of tools.querySelectorAll('button')) {
-    button.addEventListener('click', () => { if (!button.disabled) send({ type: 'save', text: button.dataset.save }); });
+    button.addEventListener('click', () => {
+      if (button.disabled) return;
+      if (button.dataset.act === 'quiz') send({ type: 'quiz' }); else send({ type: 'save', text: button.dataset.save });
+    });
   }
 
   // ------------------------------------------------------------------ moving and resizing the drawing
@@ -1022,7 +1202,7 @@
     switch (message.type) {
       case 'beginStream': begin(message); break;
       case 'continueStream': continueStream(message); break;
-      case 'remembered': remembered = true; showTools(); break;
+      case 'remembered': remembered = true; if (quizButton) quizButton.hidden = !message.quiz; showTools(); break;
       case 'recording': {
         recording = !!message.on;
         if (recording) hidePen(true);

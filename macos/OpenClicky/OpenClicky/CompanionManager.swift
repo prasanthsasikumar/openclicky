@@ -71,6 +71,9 @@ final class CompanionManager: ObservableObject {
     @Published var cursorCaptionText: String = ""
     @Published var cursorCaptionOpacity: Double = 0.0
     @Published var isCursorCaptionVisible: Bool = false
+    /// A drawing was asked for and its first line has not been heard yet: the pointer shows a
+    /// pencil sketching instead of the thinking dots (CursorSketchingView).
+    @Published var isPreparingDrawing: Bool = false
 
     let buddyDictationManager = BuddyDictationManager()
     let globalPushToTalkShortcutMonitor = GlobalPushToTalkShortcutMonitor()
@@ -276,7 +279,7 @@ final class CompanionManager: ObservableObject {
             }
         }
         realtimeVoiceClient.onResponseStarted = { [weak self] in
-            guard let self, self.usesRealtimeVoice else { return }
+            guard let self, self.usesRealtimeVoice, !self.aDrawingHasTheVoice else { return }
             if self.voiceState != .listening { self.voiceState = .responding }
         }
         // Speaking over a drawing stops it (as esc does) and sends it to its bubble.
@@ -285,9 +288,23 @@ final class CompanionManager: ObservableObject {
             self.escapeStopsTheDrawing()
         }
         realtimeVoiceClient.onResponseFinished = { [weak self] in
-            guard let self, self.usesRealtimeVoice, self.voiceState != .listening else { return }
+            guard let self, self.usesRealtimeVoice, self.voiceState != .listening, !self.aDrawingHasTheVoice else { return }
             self.voiceState = .idle
             self.scheduleTransientHideIfNeeded()
+        }
+        realtimeVoiceClient.onAnswerListening = { [weak self] change in
+            guard let self, self.usesRealtimeVoice else { return }
+            switch change {
+            case .started:
+                self.transientHideTask?.cancel()
+                self.transientHideTask = nil
+                self.voiceState = .listening
+            case .sent:
+                if self.voiceState == .listening { self.voiceState = .processing }
+            case .heardNothing:
+                if self.voiceState == .listening { self.voiceState = .idle }
+                self.scheduleTransientHideIfNeeded()
+            }
         }
         realtimeVoiceClient.onEvent = { line in print("🎙️ \(line)") }
         realtimeVoiceClient.onStopListeningRequested = { [weak self] in
@@ -523,12 +540,21 @@ final class CompanionManager: ObservableObject {
     /// last turn ran on, so the request opens a fresh one instead of continuing it.
     /// `attachesScreen` false (a task Clicky suggested itself) sends no screenshot: what happens to be
     /// on the screen when a suggested task starts has nothing to do with it.
-    func submitTextToAgent(_ text: String, threadId: String? = nil, startsNewThread: Bool = false, attachesScreen: Bool = true) {
+    /// `access` is what the job may touch: `.web` for a job that reads the web (it gets the work
+    /// folder and nothing else of the person's), `.files` for everything asked by voice or typed.
+    func submitTextToAgent(_ text: String, threadId: String? = nil, startsNewThread: Bool = false, attachesScreen: Bool = true, access: AgentAccess = .files) {
         let trimmedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedText.isEmpty, OpenClickyConfiguration.isConfigured else { return }
         // An account has no agent: the backend would refuse it with not_on_plan, so say that plainly.
         guard AccountCapabilities.current().usesAgent else {
             speakWithSystemVoice(AccountLimitError.notOnPlan.message)
+            return
+        }
+        // No agent tool on this Mac (the downloaded app doesn't carry it): say so before starting,
+        // as the voice lane does by not routing there, instead of blaming the backend afterwards.
+        guard OpenClickyAgentClient.isToolInstalled else {
+            AppLog.append("agent: not started, the openclicky command-line tool isn't on this mac")
+            speakWithSystemVoice(OpenClickyAgentError.toolMissingMessage)
             return
         }
         interruptCurrentAnswer(includingAgentWork: true)
@@ -538,12 +564,21 @@ final class CompanionManager: ObservableObject {
             voiceState = .processing
             let screenCaptures = attachesScreen ? ((try? await CompanionScreenCaptureUtility.captureAllScreensAsJPEG()) ?? []) : []
             do {
-                try await runOpenClickyAgentLane(transcript: trimmedText, screenCaptures: screenCaptures)
+                try await runOpenClickyAgentLane(transcript: trimmedText, screenCaptures: screenCaptures, access: access)
             } catch is CancellationError {
             } catch {
                 print("⚠️ Agent follow-up error: \(error)")
+                AppLog.append("agent: failed (\(error.localizedDescription))")
                 agentActivityText = nil
-                speakCreditsErrorFallback()
+                // A failure of the agent tool is not the backend's: its stderr goes to the log, and
+                // the spoken sentence says where to look. Only another failure gets the backend one.
+                if let agentError = error as? OpenClickyAgentError {
+                    speakWithSystemVoice(agentError.message == OpenClickyAgentError.toolMissingMessage
+                        ? agentError.message
+                        : "the agent stopped with an error. the details are in openclicky's log.")
+                } else {
+                    speakCreditsErrorFallback()
+                }
             }
             await waitForSystemVoiceNoticeToEnd()
             if !Task.isCancelled {
@@ -1210,6 +1245,8 @@ final class CompanionManager: ObservableObject {
                     self.voiceState = .processing
                 } else if isRecording {
                     self.voiceState = .listening
+                    // The free voice's connection opens while the person talks, not after.
+                    self.answerVoicePlayer.warmUpConnection()
                 } else if isPreparing {
                     self.voiceState = .processing
                 } else {
@@ -1289,6 +1326,21 @@ final class CompanionManager: ObservableObject {
     }()
 
     private var dictationKeyCancellable: AnyCancellable?
+    private var talkShortcutCancellable: AnyCancellable?
+    private var voiceOverObservation: NSKeyValueObservation?
+
+    /// Whether VoiceOver is running now (watched, so the talk keys follow it being switched on).
+    @Published private(set) var isVoiceOverRunning = VoiceOverAnnouncer.isVoiceOverRunning
+
+    /// The keys that talk right now: the setting, with "automatic" resolved for VoiceOver.
+    var activeTalkShortcut: TalkShortcut {
+        dictationSettings.talkShortcut.resolved(voiceOverIsRunning: isVoiceOverRunning)
+    }
+
+    /// Answers go to VoiceOver as announcements instead of being spoken over it.
+    var answersGoToVoiceOver: Bool {
+        isVoiceOverRunning && dictationSettings.voiceOverReadsAnswers
+    }
     private lazy var clipboardHistoryMonitor = ClipboardHistoryMonitor(settings: dictationSettings, takeStore: dictationTakeStore) { [weak self] in
         self?.dictationTakeController.historyDidChange()
     }
@@ -1301,6 +1353,19 @@ final class CompanionManager: ObservableObject {
         // The HUD would otherwise stay open over the window, since the pointer is still on it.
         notchHUDManager.dismissPanels()
         dictationWindowController?.show(section: section, settingsPage: settingsPage)
+    }
+
+    /// The app was opened again while running. The window is only for "open in window" from the
+    /// island's settings now: reopening used to put up the window, the old look, which people took
+    /// for an old version of the app. So reopening drops the settings down from the island (or the
+    /// window where there is no island to open them on), and only brings the window forward when
+    /// it is already open (its Dock icon).
+    func handleReopen() {
+        if dictationWindowController?.window?.isVisible == true {
+            showDictationWindow()
+        } else {
+            showSettings(.general)
+        }
     }
 
     /// The window at a settings page (General when none is named): ⌘,, "Settings…", the island.
@@ -1440,21 +1505,76 @@ final class CompanionManager: ObservableObject {
         dictationKeyCancellable = dictationSettings.$dictationKey.sink { [weak self] key in
             self?.globalPushToTalkShortcutMonitor.dictationKey = key
         }
+        // VoiceOver can be switched on and off at any time (⌘F5): the talk keys and the ⌃ double
+        // tap follow it.
+        // Already running when the app starts: VoiceOver sees the anchor appear now.
+        if isVoiceOverRunning { VoiceOverAnnouncementAnchor.shared.voiceOverIsRunning(true, justStarted: false) }
+        voiceOverObservation = NSWorkspace.shared.observe(\.isVoiceOverEnabled, options: [.new]) { [weak self] _, _ in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                let running = VoiceOverAnnouncer.isVoiceOverRunning
+                guard running != self.isVoiceOverRunning else { return }
+                self.isVoiceOverRunning = running
+                VoiceOverAnnouncementAnchor.shared.voiceOverIsRunning(running, justStarted: running)
+                AppLog.append("voiceover: \(running ? "on" : "off")")
+            }
+        }
+        talkShortcutCancellable = Publishers.CombineLatest(dictationSettings.$talkShortcut, $isVoiceOverRunning)
+            .sink { [weak self] talkShortcut, voiceOverIsRunning in
+                guard let self else { return }
+                let resolved = talkShortcut.resolved(voiceOverIsRunning: voiceOverIsRunning)
+                self.globalPushToTalkShortcutMonitor.talkShortcut = resolved
+                self.globalPushToTalkShortcutMonitor.controlDoubleTapOpensComposer = !voiceOverIsRunning
+                AppLog.append("talk keys: \(resolved.keycapLabel)\(voiceOverIsRunning ? " (voiceover on, ⌃ twice off)" : "")")
+            }
         orbPanelManager.onOrbClicked = { [weak self] in self?.dictationTakeController.orbClicked() }
         orbPanelManager.start()
         // The microphone chosen in settings is the one both ways in hear with: fn dictation and the
         // ⌃⌥ question. The question used the Mac's default input, which can be a headset or an
         // unplugged jack, and heard "no" while dictation, on the built-in microphone, heard fine.
-        dictationSettings.preferredMicrophoneUIDDidChange = { [weak self] uid in
-            self?.dictationTakeController.dictationManager.preferredMicrophoneUID = uid
-            self?.buddyDictationManager.preferredMicrophoneUID = uid
-            self?.realtimeVoiceClient.preferredMicrophoneUID = uid
+        dictationSettings.preferredMicrophoneUIDDidChange = { [weak self] _ in
+            self?.applyMicrophoneChoice()
         }
-        dictationTakeController.dictationManager.preferredMicrophoneUID = dictationSettings.preferredMicrophoneUID
-        buddyDictationManager.preferredMicrophoneUID = dictationSettings.preferredMicrophoneUID
-        realtimeVoiceClient.preferredMicrophoneUID = dictationSettings.preferredMicrophoneUID
+        // A handheld's own microphone can stand in while it is connected (Plugins/Handheld); the
+        // plugin says when that may have changed. It never fires while the plugin is off.
+        HandheldPlugin.shared.onMicrophoneChoiceChanged = { [weak self] in
+            self?.applyMicrophoneChoice()
+        }
+        applyMicrophoneChoice()
         AppUpdater.shared.start()
         clipboardHistoryMonitor.start()
+        // The handheld plugin listens for its device only when it is switched on (Plugins/Handheld).
+        HandheldPlugin.shared.attach(to: self)
+    }
+
+    /// A shortcut from something other than the keyboard (a handheld's button, `Plugins/Handheld`).
+    /// It takes the keyboard's own path, so everything that guards a key press guards this too.
+    /// Talk is delivered where the keyboard's talk is: through the shortcut transitions.
+    func performExternalShortcut(_ shortcutEvent: CompanionShortcutEvent) {
+        AppLog.append("external shortcut: \(shortcutEvent)")
+        switch shortcutEvent {
+        case .talkPressed:
+            handleShortcutTransition(.pressed)
+        case .talkReleased:
+            handleShortcutTransition(.released)
+        default:
+            handleCompanionShortcut(shortcutEvent)
+        }
+    }
+
+    /// The one microphone everything records from: the person's choice, or a connected handheld's
+    /// own microphone when that was asked for (`HandheldMicrophone`). One microphone for every
+    /// lane, so what hears a take is never a different device from what hears a question.
+    private var microphoneUIDForEverything: String? {
+        HandheldMicrophone.currentUID(personsChoiceUID: dictationSettings.preferredMicrophoneUID)
+    }
+
+    /// Hands that microphone to everything that records.
+    private func applyMicrophoneChoice() {
+        let microphoneUID = microphoneUIDForEverything
+        dictationTakeController.dictationManager.preferredMicrophoneUID = microphoneUID
+        buddyDictationManager.preferredMicrophoneUID = microphoneUID
+        realtimeVoiceClient.preferredMicrophoneUID = microphoneUID
     }
 
     private func handleCompanionShortcut(_ shortcutEvent: CompanionShortcutEvent) {
@@ -1492,7 +1612,7 @@ final class CompanionManager: ObservableObject {
                 // Nothing else to stop: esc takes a lesson off the screen.
                 TeacherPlugin.clearBoard(reason: "esc")
             }
-        case .talkPressed, .talkReleased:
+        case .talkPressed, .talkReleased, .talkCancelled:
             // Delivered through shortcutTransitionPublisher.
             break
         }
@@ -1533,6 +1653,8 @@ final class CompanionManager: ObservableObject {
         Task { [weak self] in
             guard let self else { return }
             do {
+                // The warm-up may not have run yet (signed in or switched on after launch); without this the turn has no way to act.
+                self.configureRealtimeCallbacksIfNeeded()
                 try await self.realtimeVoiceClient.connectIfNeeded(mode: self.isAlwaysListening ? .alwaysOn : .pushToTalk)
                 await self.realtimeVoiceClient.sendTextTurn(trimmedText)
                 // A typed question is drawn like a spoken one: the draw gate first (the turn above
@@ -1572,7 +1694,7 @@ final class CompanionManager: ObservableObject {
     private func announceHandsFreeChange(how: String?) {
         let feedback = isAlwaysListening
             ? "hands-free is on. just talk, i'm listening. hold control and tap fn twice to stop."
-            : "hands-free is off. hold control + option to talk."
+            : "hands-free is off. hold \(activeTalkShortcut.spokenName) to talk."
         streamCursorCaption(feedback, holdSeconds: 6)
         let state = isAlwaysListening ? "on" : "off"
         let line = how.map { "hands-free \(state) (\($0))" } ?? "hands-free \(state)"
@@ -1648,7 +1770,7 @@ final class CompanionManager: ObservableObject {
                         let question = finalTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
                         AppLog.append("ask: heard \(question.count) chars")
                         guard !question.isEmpty else {
-                            self.showAskCaption("didn't catch that. hold ⌃⌥ and ask again.", holdSeconds: 3)
+                            self.showAskCaption("didn't catch that. hold \(self.activeTalkShortcut.keycapLabel) and ask again.", holdSeconds: 3)
                             return
                         }
                         ClickyAnalytics.trackUserMessageSent(characterCount: finalTranscript.count)
@@ -1682,6 +1804,19 @@ final class CompanionManager: ObservableObject {
                 askOutcome = .transcribing
                 DispatchQueue.main.async { [weak self] in self?.askDictationSessionEnded() }
             }
+        case .cancelled:
+            // The talk keys were part of a keyboard shortcut (a VoiceOver command is ⌃⌥ + a key):
+            // nothing was asked, so nothing is said or shown about it.
+            pendingKeyboardShortcutStartTask?.cancel()
+            pendingKeyboardShortcutStartTask = nil
+            guard askOutcome == .listening else { return }
+            AppLog.append("ask: talk keys were part of a shortcut, nothing asked")
+            askOutcome = .resolved
+            askPressWasStopped = true
+            buddyDictationManager.cancelCurrentDictation(preserveDraftText: false)
+            voiceState = .idle
+            dismissCursorCaption()
+            scheduleTransientHideIfNeeded()
         case .none:
             break
         }
@@ -1906,6 +2041,8 @@ final class CompanionManager: ObservableObject {
                         return
                     }
                     guard !Task.isCancelled else { return }
+                    // Not drawn: the ordinary answer is on its way, and the caption says so again.
+                    showAskCaption("“\(transcript)” · thinking…", holdSeconds: 30)
                 }
                 if !isGuidedStepContinuation, !drawingWasAttempted {
                     TeacherPlugin.startLesson(for: transcript, capture: screenCaptures.first(where: { $0.isCursorScreen }) ?? screenCaptures.first)
@@ -2072,7 +2209,13 @@ final class CompanionManager: ObservableObject {
                 AppLog.append("ask: failed: \((error as NSError).domain) \((error as NSError).code)")
                 lastQuestionFailed = true
                 dismissCursorCaption()
-                if let providerError = error as? AnswerProviderError {
+                if let safetyBlock = error as? SafetyBlockError {
+                    // Not a failure to retry: the same question meets the same filter. Remembered as the
+                    // reply, so a "why?" or a "yes, explain it" next is answered knowing what happened.
+                    AppLog.append("ask: stopped by a safety filter (\(safetyBlock.reason))")
+                    rememberExchange(userTranscript: transcript, assistantResponse: SafetyBlock.sentence)
+                    speakWithSystemVoice(SafetyBlock.sentence)
+                } else if let providerError = error as? AnswerProviderError {
                     // A key or plan the person set up refused: say which and why, in text.
                     AppLog.append("ask: \(providerError.source.rawValue) refused (\(providerError.status))")
                     showAskCaption("\(providerError.source.displayName) couldn’t answer: \(providerError.message)", holdSeconds: 8)
@@ -2433,6 +2576,8 @@ final class CompanionManager: ObservableObject {
             Task { [weak self] in
                 guard let self else { return }
                 do {
+                    // The warm-up may not have run yet (signed in or switched on after launch); without this the turn has no way to act.
+                    self.configureRealtimeCallbacksIfNeeded()
                     try await self.realtimeVoiceClient.connectIfNeeded(mode: self.isAlwaysListening ? .alwaysOn : .pushToTalk)
                     guard self.voiceState == .listening else { return }
                     self.realtimeVoiceClient.beginPushToTalk()
@@ -2452,6 +2597,11 @@ final class CompanionManager: ObservableObject {
             guard voiceState == .listening else { return }
             voiceState = .processing
             realtimeVoiceClient.endPushToTalk()
+        case .cancelled:
+            guard voiceState == .listening else { return }
+            AppLog.append("realtime: talk keys were part of a shortcut, nothing asked")
+            voiceState = .idle
+            realtimeVoiceClient.cancelPushToTalk()
         case .none:
             break
         }
@@ -2462,8 +2612,8 @@ final class CompanionManager: ObservableObject {
     /// Hands the request to a Codex thread through the `openclicky` CLI, attaching the cursor
     /// screen as image context, then speaks the agent's final message. The spinner stays up for
     /// the whole run; milestones are published to the panel via `agentActivityText`.
-    private func runOpenClickyAgentLane(transcript: String, screenCaptures: [CompanionScreenCapture]) async throws {
-        let spokenText = try await performAgentTask(transcript: transcript, screenCaptures: screenCaptures)
+    private func runOpenClickyAgentLane(transcript: String, screenCaptures: [CompanionScreenCapture], access: AgentAccess = .files) async throws {
+        let spokenText = try await performAgentTask(transcript: transcript, screenCaptures: screenCaptures, access: access)
         guard !Task.isCancelled else { return }
         await speakWholeReply(spokenText)
     }
@@ -2473,11 +2623,25 @@ final class CompanionManager: ObservableObject {
     private func makeAnswerSpeaker(onVoiceStarts: @escaping () -> Void, onPointTag: @escaping (String) -> Void) -> StreamingAnswerSpeaker {
         // One session per answer, so a late or failed free voice hands the rest of this answer to
         // the local voice and the next answer tries again (AccountVoiceGuard.swift).
+        if answersGoToVoiceOver {
+            // VoiceOver says the answer, in the person's own VoiceOver voice and rate, instead of a
+            // second voice talking over it.
+            let voiceOverVoice = VoiceOverAnswerVoice()
+            AppLog.append("answer: read by voiceover")
+            return StreamingAnswerSpeaker(
+                speechQueue: SpeechQueue(
+                    fetchAudio: { pieceText in VoiceOverAnswerVoice.audio(for: pieceText) },
+                    playAudio: { audio in try await voiceOverVoice.play(audio) }
+                ),
+                onVoiceStarts: onVoiceStarts,
+                onPointTag: onPointTag
+            )
+        }
         let answerVoiceSession = answerVoicePlayer.makeAnswerSession()
         return StreamingAnswerSpeaker(
             speechQueue: SpeechQueue(
-                fetchAudio: { pieceText in try await answerVoiceSession.audio(for: pieceText) },
-                playAudio: { [answerVoicePlayer] audioData in try await answerVoicePlayer.playToCompletion(audioData) }
+                fetchSpokenAudio: { pieceText in try await answerVoiceSession.audio(for: pieceText) },
+                playSpokenAudio: { [answerVoicePlayer] audio in try await answerVoicePlayer.playToCompletion(audio) }
             ),
             onVoiceStarts: onVoiceStarts,
             onPointTag: onPointTag
@@ -2525,7 +2689,7 @@ final class CompanionManager: ObservableObject {
     /// The agent lane core, shared by the classic voice path and the Realtime `send_to_agent` tool:
     /// attach the cursor screen, run the Codex thread (resumed across turns), publish milestones and
     /// the result card, and return the sentence to speak.
-    private func performAgentTask(transcript: String, screenCaptures: [CompanionScreenCapture]) async throws -> String {
+    private func performAgentTask(transcript: String, screenCaptures: [CompanionScreenCapture], access: AgentAccess = .files) async throws -> String {
         var screenshotPath: String?
         if let cursorScreenCapture = screenCaptures.first(where: { $0.isCursorScreen }) ?? screenCaptures.first {
             let screenshotURL = FileManager.default.temporaryDirectory
@@ -2542,6 +2706,7 @@ final class CompanionManager: ObservableObject {
             task: transcript,
             screenshotPath: screenshotPath,
             threadId: lastAgentThreadId,
+            access: access,
             onEvent: { [weak self] milestone in
                 self?.agentActivityText = milestone
                 self?.islandReply.addStep(milestone)
@@ -2637,6 +2802,12 @@ final class CompanionManager: ObservableObject {
     /// it back before, so the island stayed "speaking" after a notice until the next question.
     func speakWithSystemVoice(_ text: String) {
         let noticeEnded = beginNotice()
+        if answersGoToVoiceOver {
+            VoiceOverAnnouncer.announce(text)
+            let seconds = VoiceOverAnnouncer.estimatedSpeakingSeconds(for: text)
+            DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { noticeEnded() }
+            return
+        }
         // A fixed notice that has a recording plays it, in the app's own voice.
         if let line = RecordedVoice.line(forSpokenText: text), recordedVoice.play(line, onFinished: noticeEnded) {
             return
@@ -2739,9 +2910,13 @@ final class CompanionManager: ObservableObject {
 
     /// Shared by the Realtime prompt and the ask lane's quick-actions line: a command is done, a
     /// question is taught, and nothing is ever sent.
-    static let commandOrQuestionInstruction = "When the user tells you to do something you have a tool for (\"open…\", \"play…\", \"minimize…\", \"search for…\", \"scroll down\", \"click…\", \"look for…\", \"check my email\", \"draft an email\"), do it with the tool and confirm in a few words. Do not explain how they could do it themselves and do not point. When they ask how to do something (\"how do I…\", \"where is…\", \"show me how\"), teach: explain and point, and do not do it for them. If you are not sure which they meant, ask in one short question. You never send email: a draft is left open for the user to read and send."
+    static let commandOrQuestionInstruction = "When the user tells you to do something you have a tool for (\"open…\", \"play…\", \"minimize…\", \"search for…\", \"scroll down\", \"click…\", \"look for…\", \"check my email\", \"draft an email\"), do it with the tool and confirm in a few words. Do not explain how they could do it themselves and do not point. When they ask how to do something (\"how do I…\", \"where is…\", \"show me how\"), teach: explain and point, and do not do it for them. If you are not sure which they meant, ask in one short question."
+    /// The lanes that cannot ask and wait for a yes (everything but the fast voice) never send.
+    static let neverSendsInstruction = "You never send email: a draft is left open for the user to read and send."
+    /// The fast voice presses Send and the like, but only through `click`, which asks them first.
+    static let sendsAfterAYesInstruction = "You never send, buy, pay, delete or confirm anything on your own. When they tell you to (\"send this email\", \"press Delete\"), do not refuse and do not tell them to click it themselves: call click on that button. The app does not press it yet; it tells you to ask them, and presses it when they say yes and you call click again."
 
-    static let accountToolsInstruction = "When the user asks you to open an app or a website, search the web, make or show a folder, change the volume, control playback or play a song, minimize everything, check your email or draft an email, call the matching tool instead of describing the steps. For anything else you can only explain and point. " + commandOrQuestionInstruction
+    static let accountToolsInstruction = "When the user asks you to open an app or a website, search the web, make or show a folder, change the volume, control playback or play a song, minimize everything, check your email or draft an email, call the matching tool instead of describing the steps. For anything else you can only explain and point. " + commandOrQuestionInstruction + " " + neverSendsInstruction
 
     /// What the companion says: the answer, then what each quick action did.
     static func spokenReply(text: String, toolOutcomes: [String]) -> String {
@@ -2928,7 +3103,7 @@ final class CompanionManager: ObservableObject {
     }
 
     private func startOnboardingPromptStream() {
-        streamCursorCaption("press control + option and introduce yourself")
+        streamCursorCaption("press \(activeTalkShortcut.spokenName) and introduce yourself")
     }
 
     // MARK: - Ask lane feedback
@@ -2963,7 +3138,7 @@ final class CompanionManager: ObservableObject {
         guard askOutcome == .transcribing else { return }
         askOutcome = .resolved
         AppLog.append("ask: nothing heard")
-        showAskCaption("didn't catch that. hold ⌃⌥ and ask again.", holdSeconds: 3)
+        showAskCaption("didn't catch that. hold \(activeTalkShortcut.keycapLabel) and ask again.", holdSeconds: 3)
     }
 
     private func showAskDictationError(_ errorMessage: String) {
@@ -3067,8 +3242,9 @@ final class CompanionManager: ObservableObject {
     /// The Home tab's (i): the buddy types out what OpenClicky does, next to itself; a hidden
     /// buddy is shown for the duration.
     func explainWhatOpenClickyDoes() {
-        let message = "hi, i'm openclicky. hold control + option and ask about anything on your screen. "
-            + "i'll answer out loud and point at what you need. tap control twice to type instead, "
+        let typeHint = isVoiceOverRunning ? "" : "tap control twice to type instead, "
+        let message = "hi, i'm openclicky. hold \(activeTalkShortcut.spokenName) and ask about anything on your screen. "
+            + "i'll answer out loud and point at what you need. \(typeHint)"
             + "hold fn to dictate into any app, and real work goes to the agent."
         if !isOverlayVisible {
             transientHideTask?.cancel()
@@ -3202,7 +3378,7 @@ extension CompanionManager {
         guard !isStandardHandsFreeOn else { return }
         isStandardHandsFreeOn = true
         standardHandsFreeQuietSince = Date()
-        let microphone = buddyDictationManager.preferredMicrophoneUID
+        let microphone = microphoneUIDForEverything
         Task { [weak self] in
             guard let self else { return }
             do {

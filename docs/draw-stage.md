@@ -77,6 +77,7 @@ running up to about 3× faster or 2× slower than its natural speed so they fini
 | `measure` | answer with the drawing's box (`bounds`) |
 | `recording {on}` | while the drawing is recorded: no caption, no buttons, no mouse, paper behind the drawing's box |
 | `saving {text, state, fraction?}` | how a save is going (`working`, with how far through when known) or ended (`done`, `failed`): a bar beside the drawing |
+| `scrolled {moves: [{id, dx, dy, from, to}]}` | the screen under these marks scrolled: each glides by `dx`, `dy` page pixels; `from`..`to` is the part that scrolled, along the way it moved (a mark that leaves it has scrolled out of sight) |
 
 | Page → app | |
 |---|---|
@@ -89,6 +90,7 @@ running up to about 3× faster or 2× slower than its natural speed so they fini
 | `figurePart {text}` / `save {text}` | a part of a figure was clicked / the Picture or Video button was (`text`: `picture`, `video`) |
 | `close` | the drawing's close button was clicked: it goes, with its answer and any save, as with esc |
 | `bounds {x, y, w, h, pageWidth, pageHeight}` | the drawing's box: its cards, photos, figures and their tags |
+| `screenMarks {marks: [{id, x, y, w, h}]}` | the marks pointing at the screen under them, with their boxes in page pixels, whenever they change |
 | `log {text}` / `error {text}` | warnings, statement errors, a stopped program |
 
 ## Answering a question by drawing (phase 1)
@@ -207,6 +209,16 @@ shape is worked out in the worker:
 | `{name: 'water'}` | a known molecule, by name or formula: water, carbon dioxide, carbon monoxide, oxygen, ozone, nitrogen, hydrogen, methane, ammonia, ethanol, ethylene, acetic acid, hydrogen peroxide, sulfuric acid, sodium chloride, benzene, glucose, caffeine, aspirin |
 | `{smiles: 'CC(=O)Oc1ccccc1C(=O)O'}` | any other, as SMILES: atoms (lowercase in an aromatic ring, `[Na+]` `[NH4+]` `[nH]` in brackets), bonds `- = # :`, branches, ring closures (`1`, `%12`) |
 | `{atoms: ['C', 'C', 'O'], bonds: [[0, 1], [1, 2]]}` | or as lists, `[a, b, 2]` for a double bond |
+
+`style: 'flat'` draws the structural formula instead, in pen on the card, the way a chemistry book writes it (issue
+#119: models asked for a structure built one from circles, lines and words, and got it wrong). A corner or a line's
+end with no letter is a carbon; an end carbon is written (CH₃), and so is every other element with its hydrogens
+(OH, NH₂, Cl); a double bond is two lines (the second inside a ring), a triple bond three; an aromatic ring has a
+circle in it. The places are the 3D shape seen from its flat side and then pulled flat: every bond one length, 120°
+at a corner, straight through a triple bond, a ring a regular polygon, what hangs off a ring pointing out of it.
+`m.label(atom, words)` writes beside the atom with a thin line to it and `m.atom('O')` gives `{x, y}`. The prompt
+tells the model to use it for a structure, isomers, a functional group or a reaction's equation, to keep the 3D model
+for shape in space, and never to place atoms and bonds by hand.
 
 Hydrogens left out are added up to each atom's usual valence. Options: `style: 'space'` (space-filling), `labels`
 (`false`, or `'all'` on a small molecule; by default each element's name is tagged once, on its outermost atom),
@@ -330,6 +342,8 @@ clearing it. When the question may be about it (`DrawStageLesson.MayBeAFollowUp`
 asks for more of the drawing, another view, a part of it), the model gets the drawing's program
 (`DrawStageLesson.FollowUpPrompt`) and answers one of three ways:
 
+- **Change it in place** ("make the nucleus bigger", "colour the arteries red", "slow it down", "hide the labels"):
+  the program starts with `keep()` and changes what is already drawn instead of drawing it again. See below.
 - **Add to it**: the program starts with `keep()` and has only the new beats. The stage gets `continueStream`, and the
   new statements run in the same worker after the old ones, so `c`, `f` and the parts are still there to label, move or
   turn to (`f.view`). `DrawingAnswer` waits for the program's first statement before choosing.
@@ -337,6 +351,47 @@ asks for more of the drawing, another view, a part of it), the model gets the dr
 - **`NONE`**: it isn't about the drawing. The drawing goes, and the question is answered as usual.
 
 A question that can't be about it (opening an app, small talk, a question for the agent) clears it first.
+
+### A quiz on the drawing
+
+`quiz([{q, choices, answer, right, wrong, part}, …])` asks a few questions on what was drawn. The page shows one at a
+time in a panel beside the drawing, its choices to tap: in the screen's room left or right of the drawing's box, else
+below or above it, else over its bottom edge, following the drawing when it is moved or resized (`placeQuizzes`). It
+asks the app to say each question with its choices (`say`, once the drawing has finished speaking), then the program's
+`right` or `wrong` line (or a plain one), and the score at the end; the right choice turns green and a wrong pick red,
+and the question's `part` (a 3D part or a builder's part) swells for a moment. `answer` is the right choice's number
+from 0, or its words. The model writes a quiz as a follow-up (`keep()`, one inviting line, `quiz([…])`).
+
+When a quiz comes is Settings → Clicky → Drawings → **Quiz after a drawing** (`drawingQuiz` in shell.json):
+
+| Choice | What happens |
+|---|---|
+| Off | no quizzes, unless asked for |
+| Offer (default) | a **Quiz me** button on each finished drawing (the page shows it when `remembered` says `quiz: true`) |
+| Always | a quiz straight after every new drawing (not after a follow-up or a quiz), for a child or a class |
+
+The button and Always both ask `DrawStageLesson.QuizQuestion` ("Quiz me on this drawing.") as a follow-up to the drawing
+up. Saying "quiz me" or "test me on this" while a drawing is up does the same, whatever the setting
+(`DrawStageLesson.IsQuizRequest`). The app says the quiz's lines in the answer voice (this PC's voice if that fails); a
+new line cuts the one being said, and closing the drawing stops it. The panel is left out of a saved video.
+
+### Changing a drawing in place
+
+A follow-up's program runs in the same worker as the drawing's, so it can reach what the drawing made and change it:
+
+| Call | Changes |
+|---|---|
+| `part.change({size, color, opacity, hidden, secs})` | a 3D part, eased over `secs` (0.8): `size` is times as big as it is now, `hidden` takes it away or brings it back |
+| `part.hide()`, `part.show()` | the same as `change({hidden: true / false})` |
+| `cl.part(name)` | a builder's part by name, every piece of it together (`cell`, `circulation`, `mitosis`, `mechanism`; `molecule`'s atoms as for labels) |
+| `f.tempo(k)`, `cl.tempo(k)` | every motion in the figure at `k` times its speed (0.5: half), eased in; a figure keeps its own motion clock for this |
+| `f.labels(false)`, `cl.labels(false)` | hides the figure's labels (`true` shows them) |
+| `erase(mark)`, `change(mark, {color, hidden})` | a 2D mark already drawn, as `line()`, `arrow()`, `text()`… returned it; a list of them; or any of the above |
+
+Each mark the worker sends carries its number (`n`), so `stage.js` keeps what it drew for each and `change2d` fades or
+recolours it (pen strokes, text and fill). In `figure3d.js`, `change3d` eases a part's size, colour and opacity (its
+ink outline stays ink) and a part sized away hides its labels; `tempo3d` and `labels3d` act on a figure. A builder that
+couldn't draw hands back a `part()` that does nothing, so a follow-up's changes to it don't stop the program.
 
 ### Cells
 
@@ -387,6 +442,28 @@ is bigger, so they stay sharp. While there is a card the stage window takes the 
 card's box with the figures'), so the card can be grabbed even while it is still being drawn; marks drawn straight
 over the screen (pointing at what is under them) are never movable. A new drawing goes where it is drawn; a replay for
 a video keeps it where it was moved.
+
+## Following a scrolling page
+
+Marks drawn straight over the screen point at what is under them: a ring round a button, an arrow from the card to a
+line of code, a highlight, a word beside something. When that part of the screen scrolls they go with it. A mark is
+one of these when it is outside every card and photo (or any mark, when the drawing has none); an arrow from a card
+to the screen keeps its tail on the card and only its end moves. The page lists them with their boxes
+(`screenMarks`); while there are any, the app grabs a strip of the screen under each one, 240 pixels wide and the
+monitor's height, about ten times a second (the stage window is left out of screen grabs, so it sees the page, not
+the drawing). Marks close together share a strip.
+
+How a strip moved comes from matching rows of pixels (`ScrollFollow`): each row is hashed, and each row that changed
+votes for the shift that puts it on an identical row of the last grab. Rows of one colour and rows that didn't change
+don't vote, so a still screen, or a page whose lines repeat, never looks scrolled. The rows that agree give the part of
+the screen that scrolled: a mark there glides by the shift (an ease of about a fifth of a second), one on a toolbar
+above it stays, and one that the shift takes out of that part has scrolled out of sight: it fades and is forgotten.
+Columns do the same for a sideways scroll. A move is only believed up to 1.5 s after the person's last input (a wheel
+turned, a key, the mouse), so a video or an animation under a mark moves nothing; while the person does nothing the
+strips are grabbed twice a second. When OpenClicky's windows are let into screen captures
+(`--openclicky-capturable-windows`) the grab would see the drawing itself, so marks stay where they were drawn.
+`--openclicky-drawstage-smoke --scroll <folder>` checks it with a test page that scrolls by itself (before.png,
+after.png and the log go in the folder).
 
 ## Marking part of the screen
 
@@ -481,6 +558,8 @@ dotnet build OpenClicky.Windows.sln
 .\src\OpenClicky.Windows\bin\Debug\net8.0-windows10.0.19041.0\OpenClicky.exe --openclicky-drawstage-smoke "lesson:how does a jet engine work?" --voice
 # a follow-up that adds to the drawing, then saving it (a PNG and an MP4 in Videos\OpenClicky)
 .\src\OpenClicky.Windows\bin\Debug\net8.0-windows10.0.19041.0\OpenClicky.exe --openclicky-drawstage-smoke reply:src\OpenClicky.Windows\Assets\DrawStage\samples\jet-engine-cutaway-3d.js --then reply:src\OpenClicky.Windows\Assets\DrawStage\samples\jet-engine-followup-reply.md --voice --save
+# marks pointing at the screen follow a test page as it scrolls (before.png, after.png and log.txt in the folder)
+.\src\OpenClicky.Windows\bin\Debug\net8.0-windows10.0.19041.0\OpenClicky.exe --openclicky-drawstage-smoke --scroll scroll-test
 ```
 
 Set `OPENCLICKY_DRAWSTAGE_DEVTOOLS=1` to allow the page's dev tools and context menu. To preview the page in an

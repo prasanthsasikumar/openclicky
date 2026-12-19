@@ -863,12 +863,38 @@ final class NotchHUDManager {
 
     /// The extras that need a background hand (the agents watcher, the usage store) follow
     /// their switch in Settings.
+    /// Notices for sessions in a terminal (`AgentSessionNotifier`): made only while the Coding
+    /// agents plugin and its notices switch are both on, dropped when either goes off.
+    private(set) var agentSessionNotifier: AgentSessionNotifier?
+
+    private func syncAgentSessionNotices(agentsOn: Bool) {
+        let noticesOn = agentsOn && UserDefaults.standard.bool(forKey: AgentSessionNotifier.enabledKey)
+        guard noticesOn != (agentSessionNotifier != nil) else { return }
+        agentSessions.noticesAreOn = noticesOn
+        guard noticesOn else {
+            agentSessionNotifier = nil
+            agentSessions.onRefresh = nil
+            return
+        }
+        let notifier = AgentSessionNotifier(
+            post: { [weak self] notice, action in
+                guard let companionManager = self?.companionManager else { return }
+                companionManager.islandNotices.post(notice, action: action)
+                companionManager.dictationTakeController.earcons.play(.notify)
+            },
+            focusTerminal: { session in TerminalWindowFinder.bringForward(session) })
+        agentSessionNotifier = notifier
+        agentSessions.onRefresh = { [weak notifier] sessions in notifier?.observe(sessions) }
+        agentSessions.refreshNow()
+    }
+
     private func syncOptionalComponents() {
         let enabled = instances.first?.model.enabledComponentIDs
             ?? IslandComponentSettings.enabledIDs(in: IslandComponentRegistry.all, settings: IslandComponentSettings(defaults: .standard))
         let agentsOn = enabled.contains(IslandPluginRegistry.agentsID)
         agentSessions.setEnabled(agentsOn)
         claudeUsage.setEnabled(agentsOn)
+        syncAgentSessionNotices(agentsOn: agentsOn)
         media.setEnabled(enabled.contains(IslandPluginRegistry.mediaID))
     }
     #if DEBUG
@@ -1253,7 +1279,7 @@ final class NotchHUDManager {
                 guard companionManager?.dictationSettings.haptics ?? true else { return }
                 NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
             }
-            model.reduceMotionProvider = { [settings = companionManager.dictationSettings] in settings.reduceAnimation }
+            model.reduceMotionProvider = { [settings = companionManager.dictationSettings] in MotionPreference.isReduced(appSetting: settings.reduceAnimation) }
             model.setBusy(isBusy)
             model.setSpeaking(isSpeaking)
             model.setGuideStep(companionManager.guideStepUnderWay)
@@ -1376,7 +1402,7 @@ final class NotchHUDManager {
         companionManager.dictationSettings.$reduceAnimation
             .removeDuplicates()
             .sink { [weak self] reduceMotion in
-                self?.instances.forEach { $0.model.reduceMotionProvider = { reduceMotion } }
+                self?.instances.forEach { $0.model.reduceMotionProvider = { MotionPreference.isReduced(appSetting: reduceMotion) } }
             }
             .store(in: &busyCancellables)
         NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
@@ -1624,7 +1650,10 @@ struct NotchHUDView: View {
             height: surfaceHeight,
             look: model.look,
             isSideDrawer: model.placement.isSideDrawer,
-            drawerSide: model.placement
+            drawerSide: model.placement,
+            // Only the busy strip glows, and nothing glows while nothing is going on.
+            glow: expansion == .compact && !model.placement.isSideDrawer ? glowTone : nil,
+            reduceMotion: model.reduceMotion
         )
     }
 
@@ -1633,19 +1662,6 @@ struct NotchHUDView: View {
             // Collapsed the island is the notch itself: black, no shadow, no outline. On a display
             // without a notch nothing is drawn while collapsed (no fake notch over the menu bar): only
             // the thin handle below marks where to hover.
-            // The light under the busy strip's corners, and the sweep along its edge while an agent
-            // works. Neither exists while nothing is going on.
-            if expansion == .compact, !model.placement.isSideDrawer, let tone = glowTone {
-                IslandGlowView(tone: tone, reduceMotion: model.reduceMotion)
-                    // Around the island's body (`model.width`, without the flared top corners): the
-                    // glow's corners are the body's bottom corners, and the window ends `reach` past them.
-                    .frame(width: model.width + 2 * IslandGlowMetrics.reach, height: surfaceHeight + IslandGlowMetrics.reach)
-                    .animation(widthAnimation, value: surfaceWidth)
-                    .animation(heightAnimation, value: surfaceHeight)
-                    .allowsHitTesting(false)
-                    .transition(.opacity.animation(Motion.swap))
-                    .accessibilityHidden(true)
-            }
             if expansion != .collapsed || (model.placement == .notch && model.geometry.hasHardwareNotch) {
                 islandBackground
                     .frame(width: surfaceWidth)

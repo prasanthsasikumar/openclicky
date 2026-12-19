@@ -7,6 +7,7 @@
 //  starts, runs the quick actions and write_in_place, and waits for a guided step to be done.
 //
 
+using OpenClicky.Core.Localization;
 using OpenClicky.Core.Actions;
 using OpenClicky.Core.Answers;
 using OpenClicky.Core.Configuration;
@@ -61,6 +62,7 @@ public sealed partial class CompanionManager
     {
         StopWatchingForGuidedStep();
         host.StopSettingsTour();
+        WithdrawNextQuestions();
         StopActiveAnswer();
         currentResponseCancellation?.Cancel();
         IsAskInFlight = false;
@@ -77,6 +79,7 @@ public sealed partial class CompanionManager
         activeAnswerPlayback?.Cancel();
         activeAnswerSpeaker = null;
         activeAnswerPlayback = null;
+        Overlay.DismissSpokenCaption();
     }
 
     // MARK: - The pipeline
@@ -88,6 +91,12 @@ public sealed partial class CompanionManager
     private void SendTranscriptToClaudeWithScreenshot(string transcript, bool isGuidedStepContinuation = false)
     {
         StopSavingTheDrawing();
+        // "Play it again" with a drawing up draws it again with its voice; nothing is asked.
+        if (!isGuidedStepContinuation && TryReplayDrawing(transcript))
+        {
+            IsAskInFlight = false;
+            return;
+        }
         // "Save it" with a drawing up saves the drawing; nothing is asked.
         if (!isGuidedStepContinuation && TrySaveDrawing(transcript))
         {
@@ -129,7 +138,7 @@ public sealed partial class CompanionManager
         }
         catch (Exception error)
         {
-            await SayWhyTheQuestionFailedAsync(error);
+            await SayWhyTheQuestionFailedAsync(error, transcript);
         }
 
         // A notice in the system voice is still being said: the turn is over when it ends.
@@ -287,15 +296,26 @@ public sealed partial class CompanionManager
 
         string fullResponseText;
         IReadOnlyList<Answers.ClaudeToolCall> toolCalls;
+        // An outage before any of the answer arrived is tried once more, quietly; a second one is said plainly.
+        var answerArrived = 0;
         try
         {
-            (fullResponseText, toolCalls, _) = await claudeAPI.AnalyzeImageStreamingAsync(
-                labeledImages,
-                systemPrompt,
-                historyForApi,
-                AskLanePrompts.AskUserPrompt(transcript, writingTarget, selectedText, pointer, isRepeatedQuestion, markedAreaLine),
-                askTools,
-                accumulatedAnswer => services.MainThread.Post(() => answerSpeaker.Receive(accumulatedAnswer)),
+            (fullResponseText, toolCalls, _) = await AskLaneFailures.RetryOnceAfterOutageAsync(
+                () => claudeAPI.AnalyzeImageStreamingAsync(
+                    labeledImages,
+                    systemPrompt,
+                    historyForApi,
+                    AskLanePrompts.AskUserPrompt(transcript, writingTarget, selectedText, pointer, isRepeatedQuestion, markedAreaLine),
+                    askTools,
+                    accumulatedAnswer =>
+                    {
+                        Interlocked.Exchange(ref answerArrived, 1);
+                        services.MainThread.Post(() => answerSpeaker.Receive(accumulatedAnswer));
+                    },
+                    cancellationToken),
+                () => Volatile.Read(ref answerArrived) == 1,
+                AskLaneFailures.OutageRetryDelay,
+                error => AppLog.Write($"ask: the AI had an outage ({error.GetType().Name} {error.HResult}); trying once more"),
                 cancellationToken);
         }
         catch
@@ -330,6 +350,12 @@ public sealed partial class CompanionManager
                 var rewrite = await WriteInPlace.ReplaceAsync(writingTarget, call.Arguments.GetValueOrDefault("text") ?? "", services.WriteInPlace, AppLog.Write);
                 if (rewrite.DidReplace()) LastSuccessfulQuickActionAt = DateTimeOffset.Now;
                 toolOutcomes.Add(rewrite.SpokenSentence());
+                continue;
+            }
+            if (call.Name == AnswerStyle.ToolName)
+            {
+                // "use easier words": remembered for every lane, and said after the answer.
+                if (AnswerStyle.Perform(call.Arguments, AppLog.Write) is { } styleSentence) toolOutcomes.Add(styleSentence);
                 continue;
             }
             if (call.Name == AskLaneClick.ToolName)
@@ -403,6 +429,7 @@ public sealed partial class CompanionManager
         try
         {
             await answerPlayback;
+            Overlay.FadeSpokenCaptionAfter(AnswerCaptions.SecondsAfterTheVoice);
         }
         catch (SpeechQueueFailure failure)
         {
@@ -432,13 +459,27 @@ public sealed partial class CompanionManager
     }
 
     /// <summary>What the person hears or reads when a question fails.</summary>
-    private async Task SayWhyTheQuestionFailedAsync(Exception error)
+    private async Task SayWhyTheQuestionFailedAsync(Exception error, string transcript)
     {
         AppLog.Write($"ask: failed: {error.GetType().Name} {error.HResult}");
         LastQuestionFailed = true;
         Overlay.DismissCursorCaption();
         AgentActivityText = null;
-        if (error is AnswerProviderException providerError)
+        if (error is SafetyBlockException safetyBlock)
+        {
+            // Not a failure to retry: the same question meets the same filter. Remembered as the reply, so
+            // a "why?" or a "yes, explain it" next is answered knowing what happened.
+            AppLog.Write($"ask: stopped by a safety filter ({safetyBlock.Reason})");
+            RememberExchange(transcript, AskLaneFailures.SafetyBlockSentence);
+            SpeakWithSystemVoice(AskLaneFailures.SafetyBlockSentence);
+        }
+        else if (error is AnswerProviderException outage && AskLaneFailures.IsOutage(outage))
+        {
+            // An own key's provider is down or overloaded, not refusing the key: said plainly, like the account's.
+            AppLog.Write($"ask: {outage.AnswerSource.RawValue()} is having an outage ({outage.Status})");
+            SpeakWithSystemVoice(AskLaneFailures.OutageSentence);
+        }
+        else if (error is AnswerProviderException providerError)
         {
             // A key or plan the person set up refused: say which and why, in text.
             AppLog.Write($"ask: {providerError.AnswerSource.RawValue()} refused ({providerError.Status})");
@@ -474,11 +515,18 @@ public sealed partial class CompanionManager
         // One session per answer, so a late or failed free voice hands the rest of this answer to the local voice
         // and the next answer tries again (AccountVoiceGuard.cs).
         var answerVoiceSession = answerVoicePlayer.MakeAnswerSession();
-        return new(new SpeechQueue(
+        StreamingAnswerSpeaker? speaker = null;
+        // Captions: each piece's words beside the pointer while it is said (AnswerCaptions).
+        Action<string>? onPieceStarts = AnswerCaptionsAreShown()
+            ? pieceText => services.MainThread.Post(() => { if (speaker?.IsCancelled == false) Overlay.ShowSpokenCaption(pieceText); })
+            : null;
+        speaker = new(new SpeechQueue(
                 answerVoiceSession.AudioAsync,
                 (audio, cancellationToken) => answerVoicePlayer.PlayToCompletionAsync(audio, cancellationToken)),
             onVoiceStarts: () => services.MainThread.Post(onVoiceStarts),
-            onPointTag: pointTag => services.MainThread.Post(() => onPointTag(pointTag)));
+            onPointTag: pointTag => services.MainThread.Post(() => onPointTag(pointTag)),
+            onPieceStarts: onPieceStarts);
+        return speaker;
     }
 
     /// <summary>
@@ -503,6 +551,7 @@ public sealed partial class CompanionManager
         try
         {
             await answerPlayback;
+            Overlay.FadeSpokenCaptionAfter(AnswerCaptions.SecondsAfterTheVoice);
         }
         catch (SpeechQueueFailure failure)
         {
@@ -538,18 +587,23 @@ public sealed partial class CompanionManager
         void NoticeEnded() => services.MainThread.Post(() => SystemVoiceNoticeEnded(noticeNumber));
         VoiceState = CompanionVoiceState.Responding;
         AppLog.Write($"voice: notice ({text.Length} chars)");
-        // A fixed notice that has a recording plays it, in the app's own voice.
-        if (RecordedVoice.LineFor(text) is { } line && RecordedVoice.Play(line, NoticeEnded)) return;
+        if (AnswerCaptionsAreShown()) Overlay.ShowSpokenCaption(text);
+        // A fixed notice that has a recording plays it, in the app's own voice; the recordings are English, so in
+        // another screen language the notice is said in that language by the answer voice.
+        if (L.Language == "en" && RecordedVoice.LineFor(text) is { } line && RecordedVoice.Play(line, NoticeEnded)) return;
         var cancellation = new CancellationTokenSource();
         systemVoiceNoticeCancellation = cancellation;
-        _ = SpeakNoticeAsync(text, cancellation.Token, NoticeEnded);
+        _ = SpeakNoticeAsync(L.Sentence(text), cancellation.Token, NoticeEnded);
     }
 
     private async Task SpeakNoticeAsync(string text, CancellationToken cancellationToken, Action noticeEnded)
     {
         try
         {
-            var audio = await systemVoice.AudioAsync(text, cancellationToken: cancellationToken);
+            // This PC's voice only speaks English here; Urdu (and any other screen language) is said by the answer voice.
+            var audio = L.Language == "en"
+                ? await systemVoice.AudioAsync(text, cancellationToken: cancellationToken)
+                : await answerVoicePlayer.FetchAudioAsync(text, cancellationToken);
             await noticePlayer.PlayToCompletionAsync(audio, cancellationToken);
         }
         catch (Exception error) when (error is not OperationCanceledException)
@@ -567,6 +621,7 @@ public sealed partial class CompanionManager
     {
         if (noticeNumber != systemVoiceNoticeNumber || !isSystemVoiceNoticeSpeaking) return;
         isSystemVoiceNoticeSpeaking = false;
+        Overlay.FadeSpokenCaptionAfter(AnswerCaptions.SecondsAfterTheVoice);
         ResumeSystemVoiceNoticeEndWaiters();
         // A notice is the last thing a turn says: once it has been said, the turn is over.
         if (VoiceState != CompanionVoiceState.Responding) return;
@@ -583,6 +638,7 @@ public sealed partial class CompanionManager
         systemVoiceNoticeCancellation = null;
         noticePlayer.StopPlayback();
         RecordedVoice.Stop();
+        Overlay.DismissSpokenCaption();
         ResumeSystemVoiceNoticeEndWaiters();
     }
 
@@ -766,6 +822,8 @@ public sealed partial class CompanionManager
         {
             conversationHistory.RemoveRange(0, conversationHistory.Count - AskLanePrompts.MaximumRememberedExchanges);
         }
+        // Every finished exchange (the ask lane, the fast voice, a drawing, an agent) may have questions to ask next.
+        OfferNextQuestions(userTranscript, assistantResponse);
     }
 
     // MARK: - Pure rules (AskLaneFailureTests)

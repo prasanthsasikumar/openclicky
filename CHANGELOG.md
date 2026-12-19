@@ -19,12 +19,144 @@ downloads table. Under a platform heading, don't start bullets with "Windows:" a
 
 ### All platforms
 
-- **The island is black by default.** The open island is now solid black like the notch, for everyone: this update switches the style to *Black* once, even if you had picked *Liquid Glass* or *Blend*. To have glass back, choose it again in Settings → Island → *Style*; your choice is kept from then on.
+- **A drawing on your ChatGPT plan starts while Codex is still writing it (Mac and Windows).** With Codex (your ChatGPT plan) answering, a drawing showed nothing until Codex had finished the whole thing, often twenty seconds or more. The first strokes now appear after about four seconds and the rest follows as it is written. Your own Codex tool servers and notify command are switched off for these answers.
+- **Chemistry drawings come out right, and words stay on the card (Mac and Windows).** Asked to draw a compound, the drawing could be a few circles and lines placed by guesswork, with words running off the edge of the card. A structure is now drawn as its structural formula, the way a chemistry book writes it (bonds as lines, CH₃, OH and Cl written out, a circle in an aromatic ring), worked out from the compound itself. Words that would run off their card are moved back onto it, and written smaller when they are wider than it. Caffeine and other ring compounds with nitrogen or sulfur in the ring no longer get extra hydrogens in the 3D model.
+- **Gemini 4 models answer.** A Gemini 4 model named in `shell.json` (`answerModels.gemini`, for example `gemini-4-hydrogen`) spent its whole answer thinking and often said nothing. Every Gemini model from 3 on is now asked to think briefly, as Gemini 3 already was.
 
 ### Mac
 
 - **Fast voice hears the first thing you say.** Holding ⌃⌥ after Clicky had been quiet for a while could record nothing: macOS stopped the microphone a moment after it opened and Clicky never started it again, so only the second try worked. It now restarts by itself.
-- **The light under the island is a glow again.** While Clicky listened, the light showed as a tinted rectangle around the island; it is now a soft glow under its bottom corners.
+- **Answers on your Claude or ChatGPT plan start about half a second sooner.** OpenClicky looked up where the Claude Code and Codex tools are before every answer and again before the follow-up questions. It now remembers the place for ten minutes.
+- **Fast voice no longer waits three seconds over Spotify or a web page.** With an app like Spotify in front, or a browser with the page itself focused, every question waited 2.5 seconds for a text box that was not there. That wait now happens once, not before each question.
+- **Saying yes to one of the day's jobs no longer blames the backend when the agent can't run.** Without the `openclicky` command-line tool on the Mac, OpenClicky now says so; when the agent itself fails, it says the details are in the log (where they now are) instead of "check the backend".
+- **Clicky can carry out a task on screen, step by step.** Ask by voice for something that takes several steps in an app ("search for flights to Boston", "open settings and turn on dark mode") and Clicky does it itself: it clicks, types into the box and presses keys, looking at the screen again after every step. It never types into a password field or a terminal, takes at most 20 actions for one request, and esc stops it. Before, it could click a link but not type or press Return, and anything with several steps went to the agent, which works on files rather than app windows.
+- **Send, Delete, Pay and the like are pressed once you say yes.** A button that sends, buys, deletes or confirms something used to be pointed at and left for you. Clicky now asks first ("Shall I press Send?") and presses it only when your next words say yes; the same goes for Return in a message or an email. Anything else you say leaves it alone.
+- **After "Shall I press Send?", just answer.** With fast voice on the talk keys, the microphone opens by itself once Clicky has asked, so a yes no longer needs the keys held again. It sends your answer when you go quiet, and closes after five seconds if you say nothing.
+- **Clicking finds the button on a wide screen or a long page.** "Click Send" in a Gmail draft could land far from the button, or be refused as not found, on a wide monitor or over a long inbox. Clicky now also asks the app which controls sit around its guess and in the window you are typing in, and "Send" beats "More send options" beside it.
+- **Cards with a countdown ring close after 3 seconds.** Answers, follow-up questions and notices stayed for 8 to 30 seconds. They now all leave after 3; rest the pointer on a card to keep it open.
+- **A first voice request no longer does nothing.** Right after signing in or switching fast voice on, the first request could be heard and then fail with "OpenClicky is not available", leaving the island on "looking at your screen". The voice session is now connected to the app before every turn.
+- **Window screenshots work while OpenClicky is running.** Pressing ⇧⌘4, then space, and clicking a window saved an empty full-screen image instead of that window, because the screenshot tool picked OpenClicky's invisible overlay. It now picks the window you clicked.
+- **A quick, wordless tap of the dictation key no longer types a stray word.** A tap that caught only a moment of room noise could be written down as "you" or "thank you" and pasted. A take in which the microphone heard no voice now pastes nothing, however short it was, and a tap that brief no longer tells you to check the microphone.
+- **Models on your own computer, or any provider that speaks OpenAI's chat format, can answer.** Settings → Keys & Account has a new group, "Another provider or your own computer": type the address (for Ollama, `http://localhost:11434/v1`) and, if the service asks for one, a key. It works with Ollama, LM Studio, llama.cpp, Requesty and similar services; with a model on your own Mac, nothing about your question leaves it. Name a model, or leave it empty for the first one the service has that can see images (one that cannot see images cannot answer about your screen). Plain `http` is accepted only for a computer on your own network. The Windows app has had this since 0.11.0, under Settings → Clicky → Models; the names in `shell.json` are the same (`customOpenAIUrl`, `customOpenAIKey`, `answerModels.customOpenAI`).
+- **Research jobs can reach the web, safely.** The agent's commands had no network, so research jobs from the day's offers came back saying they could not reach their sources. A job now gets one of two things, never both: the web with only its work folder (it cannot read your documents, projects or settings), or your folders with no internet. A web page can no longer talk the agent into reading your files and sending them somewhere.
+- **Keys and browser data are closed to every job.** SSH keys, cloud credentials, `.env` files, browser profiles and OpenClicky's own keys cannot be read by anything the agent runs.
+- **Finished Jobs in the menu bar.** The menu bar icon lists the jobs the agent has finished; choose one to see its result again, or open the folder its files are in.
+- **A job you said yes to is not offered again.** The day's offers remember what you took and skipped for three weeks, not just yesterday.
+- **Gemini Live no longer talks over a drawing.** With Fast voice on a Gemini key and Draw to explain on, a drawing question was answered by two voices at once: the drawing's own, and Gemini Live's. Gemini Live now steps aside for the drawing.
+- **Answers in Italian and Portuguese.** Settings → Clicky → Language offers Italiano and Português.
+
+### Windows
+
+- **Answers in Italian and Portuguese.** Settings → Clicky → Language offers Italiano and Português.
+- **Dictation goes into web comment boxes.** YouTube's comment box, and other boxes a web page builds itself, were answered with "no text box. copied, press Ctrl+V". They are now recognised as text boxes.
+- **Dictation on a PC whose user name has accented or non-Latin letters.** On-device dictation could fail with "the helper failed: Object reference not set to an instance of an object" when the speech engine could not open its model's files. It now reaches them by a name it can read, and if the model still will not load it says so in plain words.
+- **A dictation that fails on this PC leaves its reason in the log.** "The helper failed" now comes with what went wrong and where in `app.log`, so a report can be acted on.
+
+### Linux
+
+- **Models on your own computer, or any provider that speaks OpenAI's chat format, can answer**, the same as on the Mac: an address, an optional key and an optional model under Settings → Keys & Plans, or `customOpenAIUrl`, `customOpenAIKey` and `answerModels.customOpenAI` in `shell.json`. With Ollama or llama.cpp this gives answers with nothing leaving the computer.
+
+## 0.15.2
+
+### Mac
+
+- **Nothing new on the Mac this time.** This release fixes an install problem on Windows 10.
+
+### Windows
+
+- **Parakeet and the offline voice install on Windows 10.** Their downloads ended in "it couldn't be unpacked: tar exited with 1", because Windows 10's own unpacker can't read the archive. When that happens the app now unpacks it itself. Nothing changes on a PC where the download already worked.
+
+## 0.15.1
+
+### All platforms
+
+- **The free voice starts sooner.** It now plays while the sentence is still arriving instead of after it has downloaded, and the connection to our server opens while you are still talking. From India the first word now comes after about 1.1–1.2 s on Mac and Windows, instead of 1.6–3.4 s.
+
+## 0.15.0
+
+### All platforms
+
+- **Pick the free voice.** Settings → Clicky → Voice now shows 16 free voices as tiles, each with a short sample: tap one to hear it, and answers use it from the next question. Picking one also makes the free voice the one that speaks.
+- **A more natural free voice, and more of it.** The free voice now uses ElevenLabs' more natural model (Flash still reads Telugu, Bengali, Marathi, Kannada and Malayalam), and it lasts longer: 500,000 characters a month for an account and 60,000 before a guest confirms their email.
+- **The free voice speaks instead of handing over to the local voice.** The server no longer checks the ElevenLabs plan before each answer, and the app now waits up to 4 seconds (was 2.5) for the first sentence. Before, an answer often started in the free voice's place with Kokoro or the system voice.
+
+## 0.14.1
+
+### Mac
+
+- **Parakeet downloads again.** The offline Parakeet dictation model was replaced where we download it from on 7 November, so a fresh download stopped with "the download didn't match its checksum" and dictation stayed on Apple's recogniser. It installs again now; if it never finished for you, it downloads by itself after this update, or press *Download* in Settings → Dictation.
+
+### Windows
+
+- **Parakeet downloads again.** The offline Parakeet dictation model was replaced where we download it from on 7 November, so a fresh download stopped with "the download didn't match its checksum". It installs again now: press *Download* for Parakeet in Settings → Dictation. Thanks to Seneca57 for the report.
+
+## 0.14.0
+
+### Mac
+
+- **Opening OpenClicky again opens its settings in the island.** From Spotlight, Finder or the Dock, while it is already running, you now get the settings dropping down from the notch instead of the older-looking window, which is still there behind *Open in window*.
+- **Pick your talk keys.** Settings → Shortcuts → Talk to Clicky: ⌃⌥ (as before), ⌥⇧ or ⌃⇧. On Automatic, the default, it is ⌃⌥, or ⌥⇧ while VoiceOver is on, because ⌃⌥ is VoiceOver's own key. Pressing another key while holding the talk keys is now a keyboard shortcut, not a question, so a VoiceOver command or a ⌃⌥ shortcut in another app no longer starts Clicky listening. Thanks to u/linzjalinzj for spotting the clash.
+- **VoiceOver reads the answers.** While VoiceOver is on, Clicky's answers and notices go to VoiceOver, in your own VoiceOver voice and speed, instead of a second voice talking over it (fast voice still answers in its own voice), and the pointer tells VoiceOver what it landed on ("pointing at save button"). Tapping ⌃ twice opens no text box while VoiceOver is on, since a ⌃ tap is how VoiceOver is silenced. Settings → General → VoiceOver reads answers.
+- **Quicker answers on your ChatGPT plan.** Codex now answers with Clicky's own instructions in place of its coding-agent prompt, rather than on top of it: about 3,500 fewer tokens for every question. Thanks to u/cmon_io.
+- **Pick your own dictation key.** Settings → Dictation → Dictation key → *Record a key…*: press any F-key, Home/End-style key, Left ⌥ or Right ⇧ and hold it to dictate, for keyboards whose fn key never reaches the Mac (many external ones keep it to themselves). While it is the dictation key, that key does nothing else.
+- **Only one OpenClicky runs at a time.** Opening it again while it is already running brings the running one forward instead of starting a second copy that spoke every answer twice. macOS also no longer quits it for having no window open.
+- **Choose any OpenRouter model.** Settings → Keys → OpenRouter → *Model*: type any OpenRouter model that can see the screen, or leave it empty for the default.
+
+### Windows
+
+- **Answers with your OpenCode Zen key.** Paste a key from [opencode.ai/zen](https://opencode.ai/zen) in Settings → Account → Your keys and Clicky answers through Zen, straight from your PC. It asks Kimi K3, which can see your screen; set another Zen model under `answerModels` → `openCode` in `%USERPROFILE%\.openclicky\shell.json`, as long as it reads images. Dictation clean-up on that key uses the quicker GLM 5.3 Flash.
+- **Hands-free hears the rest of your sentence.** If you paused and then went on talking, the reply to the first half could block the reply to the rest, so Clicky answered only part of what you said. A reply that is still on its way is now dropped the moment you speak again.
+- **Pick your own dictation key.** Settings → Dictation → Dictation key → *Record a key…*: press any F-key or Home/End-style key and hold it to dictate, for keyboards whose keys never reach the usual choices.
+- **Choose any OpenRouter model.** Settings → Keys → OpenRouter → *Model*: type any OpenRouter model that can see the screen, or leave it empty for the default.
+
+## 0.13.2
+
+### Mac
+
+- **Check Now no longer hides its answer.** Sparkle's windows ("You're up to date!", a new version, an error) now open above Settings and the island instead of underneath them, where the hidden alert made the app look frozen until its OK was found.
+- **A DeepSeek key can answer.** Settings → Keys & Account → DeepSeek. The key goes straight to DeepSeek. Questions use `deepseek-flash`, which can see the screen, with thinking turned off so the spoken answer is not spent on it. Pick it under Clicky → Answers come from when another key is already set.
+- **Dictation can be pinned to Chinese.** Settings → Dictation → Language → Pin one now includes Chinese. Apple's recogniser and the online engines hear it; Parakeet does not.
+- **A follow-up changes the drawing that is up.** Ask "make the nucleus bigger", "colour the big gear red", "slow it down" or "hide the labels" and the drawing on screen changes, instead of being drawn again or drawn over.
+- **Urdu and Arabic answers are spoken sentence by sentence.** The voice now starts at the first Urdu full stop (۔) or Arabic question mark (؟) instead of waiting for a long piece of the answer.
+- **A safety filter is said plainly.** When the AI's safety filter stops a question or its answer, Clicky says so and offers to explain the ideas behind it, instead of "something went wrong". It remembers that, so "why?" next is answered knowing what happened.
+
+### Windows
+
+- **Dictation can be pinned to Chinese.** Settings → Dictation → Language → Pin one now includes Chinese. This PC's recogniser and the online engines hear it; Parakeet does not.
+
+## 0.13.1
+
+### Windows
+
+- **Captions of what Clicky says.** The answer is written beside the pointer as it is spoken, for a noisy room, a laptop with the sound off, or anyone who reads along. By default they show when the answer can't be heard (you typed the question, or the sound is off or low); choose *Always* or *Off*, and the words' colour and glow, in Settings → Clicky → Talking → *Captions*.
+- **Next questions.** After an answer, a card under the island offers up to three questions you might ask next; a tap asks one. They are made by your own key or model and never use the free credits. Switch it off in Settings → Clicky → Talking → *Next questions*.
+- **A quiz on a drawing.** A finished drawing has a *Quiz me* button: a few questions on what was drawn, read aloud, answered by tapping, with the part each one is about swelling for a moment and a score at the end. Saying "quiz me" works too. Settings → Clicky → Drawings → *Quiz after a drawing* turns the button off, or asks after every drawing, for a child or a class.
+- **A follow-up changes the drawing that is up.** Ask "make the nucleus bigger", "colour the big gear red", "slow it down" or "hide the labels" and the drawing on screen changes, instead of being drawn again or drawn over.
+- **Play a drawing again.** *Play again* on a finished drawing, or saying "play it again", draws it once more with its own voice, without asking the question again.
+- **Drawings follow the page when it scrolls.** A ring round a button, a highlight or an arrow to a line of code now moves with what it points at when that part of the screen scrolls, and fades when it scrolls out of sight. Cards, photos and 3D figures stay where they are.
+- **The pointer and the island stay above a drawing.** A drawing used to hide the pointer pointing at it, its caption, the island and the orb.
+- **Hear and speak with your own speech server.** Questions can be heard, and answers spoken, by models you run yourself on this PC or another one on your network: Ollama, Speaches or any server that speaks OpenAI's audio API. No account or key is needed, and nothing leaves your network. Set it up in Settings → Clicky → Your models → *Speech server*.
+- **Clicky remembers how you want answers.** Say "use easier words", "keep it short" or "yes or no first" once and it stays that way. The three switches are in Settings → Clicky → *How it answers*.
+- **The screens in Urdu.** With the screen language set to Urdu (Settings → Clicky → Talking → *Screen language*), the island, the first-run tour, the pointer's phrases, every notice, the tray menu, the Settings window, the island's plugins and the calendar are in Urdu, right to left, in a Nastaliq font.
+- **Urdu and Arabic answers are spoken sentence by sentence.** The voice now starts at the first Urdu full stop (۔) or Arabic question mark (؟) instead of waiting for a long piece of the answer.
+- **A safety filter is said plainly.** When the AI's safety filter stops a question or its answer, Clicky says so and offers to explain the ideas behind it, instead of "something went wrong". It remembers that, so "why?" next is answered knowing what happened.
+- **An outage is said plainly, after one quiet retry.** When the AI that answers is down or overloaded, Clicky tries once more two seconds later, then says it is having trouble and to ask again in a minute, on your own key too.
+- **Updates show as they happen.** When a new version has downloaded, a card under the island says it is ready, with *Restart now*, *Later* and *What's new*. Restart now shows the three steps, Download, Install and Open, and carries on into the new version. Later waits a day, and the update still goes in the next time OpenClicky starts.
+- **Pick the pointer's colour and shape from tiles.** Settings → Clicky → Pointer shows each colour and shape as the pointer itself, instead of two lists.
+
+## 0.13.0
+
+### All platforms
+
+- **The island is black by default.** The open island is now solid black like the notch, for everyone: this update switches the style to *Black* once, even if you had picked *Liquid Glass* or *Blend*. To have glass back, choose it again in Settings → Island → *Style*; your choice is kept from then on.
+
+### Mac
+
+- **The island's glow stays inside the island.** The coloured light at its bottom corners used to spill past the island and was cut off in a square; it now sits inside the black shape.
+- **A drawing on its way now shows and says so.** Ask "how does a jet engine work?" and, while the drawing is being prepared, a pencil sketches beside the pointer with a short caption, and Clicky says "Let me work out how to show that" after about a second. Before, there could be many seconds of nothing, and it looked as if the question had been lost.
+- **A handheld push-to-talk device can drive Clicky.** If you own a WhisPrompt handheld, switch on *Handheld devices* in Settings → Island → *More*. Its buttons then work without the maker's app running: by default the main key dictates (press to start and stop, or hold), pressed twice it opens the box to type a question, and the other two keys are Enter, Delete (hold it to keep deleting) and ⌘Z. Pressing the wheel opens a stack of your open windows: turn the wheel to choose one and press again to go to it. Pressing the wheel twice switches *tab cycling* on: the wheel then moves between the tabs of the app in front (Terminal, a browser), and pressing twice again ends it; it also ends by itself after 30 seconds. A *Handheld* page appears in Settings while the switch is on: choose what every press, double press and hold does, including a key or shortcut of your own. *See the device in 3D* on that page downloads a picture of the handheld (13 MB, once) to click its buttons on. *Use its microphone while it is connected* records everything Clicky listens to through the device, and Settings → Dictation then shows it as the microphone in use; pick another there to stop. The touch pad keeps working as a mouse, and so does the wheel outside those two modes. Everyone else sees one switch and nothing runs until it is on.
+- **A microphone at a different sample rate is no longer silent.** Choosing a microphone that runs at another rate than the Mac's own (a 16 kHz USB microphone, for example) could record nothing at all, so every take ended in "didn't catch that". It is now recorded in its own format.
+- **Clicky can say when a coding agent in a terminal is done.** With the *Coding agents* tool on, switch on *Tell me when a session finishes or needs me* (Settings → Island): the island says when Claude Code or Codex finishes, and when a session has sat on one step for a while and may be waiting for you. *Go to it* brings that terminal forward. The second notice is a guess from the session's log, which does not record a permission prompt.
 - **Typed questions are drawn too.** With fast voice on, a question typed into the island (⌃ twice) such as *how does a depth camera work* was only answered in words; it is now drawn and explained like a spoken one.
 - **The pointer moves with more life.** When Clicky points at something, the pointer leaves a short streak on a long flight, lands a touch small and fills out, and a ring opens where it arrives; while it stays there its glow breathes. Short hops are quicker (0.4 s instead of 0.6 s). Beside your mouse it follows a little more softly, bobs gently for a few seconds when you stop and while Clicky speaks, shows a soft halo around the bars while it listens, and three dots taking turns (instead of a spinner) while it thinks. With Reduce Motion on, in macOS or in Clicky's settings, none of this loops: flights go straight, and the halo, glow and dots hold still.
 - **Drawings are drawn by a pen you can see, and hear.** When Clicky explains something by drawing, a small pen now flies to each mark and draws it: ink that presses in and lifts off like a real stroke, quicker over short marks and longer over long ones, each one starting as the last is finishing, and timed so a sentence's marks end as the sentence does. With *Sounds* on (Settings → Dictation), the pen makes a quiet hiss that rises and falls with its speed and a soft tick when a dot, a card or a photo lands; every sound is made by the app as it draws. With Reduce Motion on, marks simply appear in place, still in step with the voice.

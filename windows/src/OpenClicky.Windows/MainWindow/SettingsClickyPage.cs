@@ -8,12 +8,14 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using OpenClicky.Core.Answers;
 using OpenClicky.Core.Configuration;
 using OpenClicky.Core.Pointing;
 using OpenClicky.Core.Providers;
 using OpenClicky.Core.Settings;
 using OpenClicky.Core.Shortcuts;
 using OpenClicky.Core.Speech;
+using OpenClicky.Core.Localization;
 
 namespace OpenClicky.Windows.AppWindow;
 
@@ -25,15 +27,10 @@ internal sealed partial class SettingsRowFactory
         switch (item.Id)
         {
             case "clicky.pointerColor":
-                return Ui.Card(Ui.Row(item.Title, item.Detail, query,
-                    Ui.Picker(PointerLook.Colors.Select(color => (color.Name, color.Title)),
-                        services.Preferences.GetString(PointerLook.ColorPreferenceKey) ?? PointerLook.DefaultColor,
-                        name => services.Preferences.Set(PointerLook.ColorPreferenceKey, name), 160)));
             case "clicky.pointerStyle":
-                return Ui.Card(Ui.Row(item.Title, item.Detail, query,
-                    Ui.Picker(PointerLook.Styles.Select(style => (style, style.Title())),
-                        PointerLook.StyleFrom(services.Preferences.GetString(PointerLook.StylePreferenceKey)),
-                        style => services.Preferences.Set(PointerLook.StylePreferenceKey, style.RawValue()), 160)));
+                // Tiles, each a glowing pointer: the colour row in the chosen shape, the shape row in the chosen colour.
+                return new LiveContent(() => Ui.Card(PointerTiles.Row(item, query, services.Preferences)),
+                    Changes.Preferences(services.Preferences, PointerLook.ColorPreferenceKey, PointerLook.StylePreferenceKey));
             case "keyboard.mouseTalk":
             {
                 var picked = MouseTalkButtons.FromRawValue(services.Preferences.GetString(MouseTalkButtons.PreferenceKey));
@@ -43,6 +40,12 @@ internal sealed partial class SettingsRowFactory
             }
             case "clicky.assistantName":
                 return Ui.Card(AssistantNameRow(item, query));
+            case "clicky.answerSimpler":
+                return AnswerStyleToggle(item, query, AnswerStyleChoice.Simpler);
+            case "clicky.answerShorter":
+                return AnswerStyleToggle(item, query, AnswerStyleChoice.Shorter);
+            case "clicky.answerYesNoFirst":
+                return AnswerStyleToggle(item, query, AnswerStyleChoice.YesOrNoFirst);
             case "clicky.answerSource":
                 return new LiveContent(() => Ui.Card(AnswerSourceRow(item, query)), Changes.Shell);
             case "clicky.model":
@@ -66,15 +69,19 @@ internal sealed partial class SettingsRowFactory
                 return CompanionToggle(item, query, () => companion.IsAgentModeEnabled, companion.SetAgentModeEnabled, nameof(ICompanionSettings.IsAgentModeEnabled));
             case "clicky.workspace":
                 return new LiveContent(() => Ui.Card(Ui.Row(item.Title, SettingsCatalog.DisplayPath(OpenClickyConfiguration.WorkspacePath), query,
-                    Ui.HStack(8, Ui.Button("Show in Explorer", () =>
+                    Ui.HStack(8, Ui.Button(L.T("Show in Explorer"), () =>
                     {
                         Directory.CreateDirectory(OpenClickyConfiguration.WorkspacePath);
                         Ui.RevealInExplorer(OpenClickyConfiguration.WorkspacePath);
-                    }), Ui.Button("Change…", ChooseWorkspaceFolder)))), Changes.Shell);
+                    }), Ui.Button(L.T("Change…"), ChooseWorkspaceFolder)))), Changes.Shell);
             default:
                 return null;
         }
     }
+
+    /// <summary>One remembered answer style (shell.json's answerStyle): it follows a change made by asking, too.</summary>
+    private static LiveContent AnswerStyleToggle(SettingsItem item, string query, AnswerStyleChoice choice) =>
+        new(() => Ui.Card(Ui.Row(item.Title, item.Detail, query, Ui.Toggle(AnswerStyle.IsOn(choice), on => AnswerStyle.Set(choice, on)))), Changes.Shell);
 
     private LiveContent CompanionToggle(SettingsItem item, string query, Func<bool> read, Action<bool> write, string propertyName) =>
         new(() => Ui.Card(Ui.Row(item.Title, item.Detail, query, Ui.Toggle(read(), write))), Changes.Of(services.Companion, propertyName));
@@ -87,7 +94,7 @@ internal sealed partial class SettingsRowFactory
             Width = 190, Text = AssistantName.Cleaned(OpenClickyConfiguration.Settings.AssistantName) ?? "", PlaceholderText = AssistantName.Default,
             MaxLength = AssistantName.MaximumLength, VerticalAlignment = VerticalAlignment.Center,
         };
-        Ui.AutomationProperties(field, "Assistant name");
+        Ui.AutomationProperties(field, L.T("Assistant name"));
         void Save()
         {
             var name = AssistantName.Cleaned(field.Text);
@@ -107,23 +114,23 @@ internal sealed partial class SettingsRowFactory
         var credentials = ProviderCredentials.Current();
         var available = credentials.AnswerSourcesInOrder;
         var picked = AnswerSources.FromRawValue(OpenClickyConfiguration.Settings.AnswerSource);
-        var options = new List<(string Id, string Title)> { ("auto", "Automatic") };
+        var options = new List<(string Id, string Title)> { ("auto", L.T("Automatic")) };
         options.AddRange(available.Select(source => (source.Id(), source.DisplayName())));
         // A pick that is no longer set up stays visible, so the menu does not jump.
-        if (picked is { } stale && !available.Contains(stale)) options.Add((stale.Id(), $"{stale.DisplayName()} (not set up)"));
+        if (picked is { } stale && !available.Contains(stale)) options.Add((stale.Id(), L.F("{0} (not set up)", stale.DisplayName())));
         var picker = Ui.Picker(options, picked?.Id() ?? "auto", choice =>
         {
             OpenClickyConfiguration.Update(shell => shell.AnswerSource = choice == "auto" ? null : choice);
             ShellSettingsRevision.NoteChanged();
         }, 220);
-        return Ui.Row(item.Title, $"Now: {AccountRows.NowAnswering(credentials)}", query, picker);
+        return Ui.Row(item.Title, L.F("Now: {0}", AccountRows.NowAnswering(credentials)), query, picker);
     }
 
     private void ChooseWorkspaceFolder()
     {
         var dialog = new Microsoft.Win32.OpenFolderDialog
         {
-            Title = "Choose the agents' workspace",
+            Title = L.T("Choose the agents' workspace"),
             InitialDirectory = Directory.Exists(OpenClickyConfiguration.WorkspacePath) ? OpenClickyConfiguration.WorkspacePath : OpenClickyPaths.HomeDirectory,
         };
         if (dialog.ShowDialog(actions.OwnerWindow) != true) return;
@@ -138,11 +145,16 @@ internal sealed partial class SettingsRowFactory
         var companion = services.Companion;
         switch (item.Id)
         {
+            case "clicky.screenLanguage":
+                return Ui.Card(Ui.Row(item.Title, item.Detail, query,
+                    Ui.Picker(Core.Localization.AppLanguage.Choices,
+                        services.Preferences.GetString(Core.Localization.AppLanguage.PreferenceKey) ?? Core.Localization.AppLanguage.SameAsSpoken,
+                        value => services.Preferences.Set(Core.Localization.AppLanguage.PreferenceKey, value), 220)));
             case "clicky.language":
                 return new LiveContent(() =>
                 {
                     var currentCode = ReplyLanguage.CurrentCode;
-                    return Ui.Card(Ui.Row(item.Title, "Clicky speaks and listens in this. Dictation has its own, on the Dictation page.", query,
+                    return Ui.Card(Ui.Row(item.Title, L.T("Clicky speaks and listens in this. Dictation has its own, on the Dictation page."), query,
                         Ui.Picker(ReplyLanguage.ChoicesFor(Settings.Region, currentCode).Select(choice => (choice.Code, choice.Name)), currentCode, code =>
                         {
                             OpenClickyConfiguration.Update(shell => shell.Language = code);
@@ -152,13 +164,33 @@ internal sealed partial class SettingsRowFactory
             case "clicky.speechVoice":
                 return new LiveContent(() => SpeechVoiceRows(item, query), Changes.Shell, Changes.Of(Settings, nameof(Core.Dictation.DictationSettings.Region)),
                     Changes.Of(services.Services.Kokoro));
+            case "clicky.nextQuestions":
+                return Ui.Card(Ui.Row(item.Title, item.Detail, query,
+                    Ui.Toggle(Core.Answers.NextQuestions.IsOn(services.Preferences), isOn => Core.Answers.NextQuestions.SetOn(services.Preferences, isOn))));
+            case "clicky.captions":
+                return new LiveContent(() => Ui.Card(Ui.Row(item.Title, item.Detail, query,
+                    Ui.Picker(AnswerCaptions.AllCases.Select(choice => (choice, choice.Title())), AnswerCaptions.Current, choice =>
+                    {
+                        AnswerCaptions.Set(choice);
+                        ShellSettingsRevision.NoteChanged();
+                    }, 200))), Changes.Shell);
+            case "clicky.captionColor":
+                return Ui.Card(Ui.Row(item.Title, item.Detail, query,
+                    Ui.Picker(CaptionLook.Colors.Select(color => (color.Name, color.Title)),
+                        CaptionLook.ColorFrom(services.Preferences.GetString(CaptionLook.ColorPreferenceKey)),
+                        name => services.Preferences.Set(CaptionLook.ColorPreferenceKey, name), 160)));
+            case "clicky.captionGlow":
+                return Ui.Card(Ui.Row(item.Title, item.Detail, query,
+                    Ui.Picker(CaptionLook.Glows.Select(glow => (glow, glow.Title())),
+                        CaptionLook.GlowFrom(services.Preferences.GetString(CaptionLook.GlowPreferenceKey)),
+                        glow => services.Preferences.Set(CaptionLook.GlowPreferenceKey, glow.RawValue()), 160)));
             case "clicky.emailApp":
                 // emailApp in shell.json: automatic saves nothing; anything unknown (the Mac's "mail") shows as automatic.
                 return new LiveContent(() =>
                 {
                     var picked = Core.Actions.EmailApps.Named(OpenClickyConfiguration.Settings.EmailApp)?.RawValue() ?? "auto";
                     return Ui.Card(Ui.Row(item.Title, item.Detail, query,
-                        Ui.Picker(new[] { ("auto", "Automatic"), ("gmail", "Gmail"), ("outlook", "Outlook") }, picked, choice =>
+                        Ui.Picker(new[] { ("auto", L.T("Automatic")), ("gmail", "Gmail"), ("outlook", "Outlook") }, picked, choice =>
                         {
                             OpenClickyConfiguration.Update(shell => shell.EmailApp = choice == "auto" ? null : choice);
                             ShellSettingsRevision.NoteChanged();
@@ -177,7 +209,7 @@ internal sealed partial class SettingsRowFactory
                         companion.RealtimeProviderChanged();
                     }, 170))), Changes.Shell);
             case "clicky.fastVoiceNeedsKey":
-                return Ui.Card(Ui.Row(item.Title, item.Detail, query, Ui.Button("Add Key…", () => actions.ShowSettings(DictationSettingsPage.Account))));
+                return Ui.Card(Ui.Row(item.Title, item.Detail, query, Ui.Button(L.T("Add Key…"), () => actions.ShowSettings(DictationSettingsPage.Account))));
             default:
                 return null;
         }
@@ -193,22 +225,26 @@ internal sealed partial class SettingsRowFactory
         var voices = services.Services;
         var picker = voices.VoicePicker(Settings.Region);
         var stack = new StackPanel();
-        stack.Children.Add(Ui.Card(Ui.Row(item.Title, $"Now: {picker.NowSpeakingSentence}", query,
+        stack.Children.Add(Ui.Card(Ui.Row(item.Title, L.F("Now: {0}", picker.NowSpeakingSentence), query,
             Ui.Picker(picker.Offered.Select(option => (option.Id, option.Title)), picker.PickedId, voiceId =>
             {
                 voices.PickVoice(voiceId);
                 ShellSettingsRevision.NoteChanged();
             }, 200))));
+        if (AccountVoiceChoice.GalleryIsShown(OpenClickyConfiguration.HasAccountToken, SpeechVoiceChoices.Current()))
+        {
+            stack.Children.Add(AccountVoiceTiles.Card(voices, services.AudioPlayer, freeVoiceSpeaks: true));
+        }
         if (picker.ShowsKokoroRows) foreach (var row in KokoroRows()) stack.Children.Add(row);
         if (!string.IsNullOrWhiteSpace(OpenClickyConfiguration.Settings.GeminiApiKey)) stack.Children.Add(GeminiVoiceRow());
         if (picker.ShowsSystemVoiceRow) foreach (var row in SystemVoiceRows()) stack.Children.Add(row);
         if (picker.HasMoreVoices)
         {
             var vendors = Settings.Region.OffersIndianOptions()
-                ? "OpenAI, ElevenLabs, Gemini, Google Cloud, Amazon Polly or Sarvam"
-                : "OpenAI, ElevenLabs, Gemini, Google Cloud or Amazon Polly";
-            stack.Children.Add(Ui.Card(Ui.Row("More voices", $"Add an {vendors} key under Keys & Account, and its voice shows up here.", query,
-                Ui.Button("Add a Key…", () => actions.ShowSettings(DictationSettingsPage.Account)))));
+                ? L.T("OpenAI, ElevenLabs, Gemini, Google Cloud, Amazon Polly or Sarvam")
+                : L.T("OpenAI, ElevenLabs, Gemini, Google Cloud or Amazon Polly");
+            stack.Children.Add(Ui.Card(Ui.Row(L.T("More voices"), L.F("Add an {0} key under Keys & Account, and its voice shows up here.", vendors), query,
+                Ui.Button(L.T("Add a Key…"), () => actions.ShowSettings(DictationSettingsPage.Account)))));
         }
         return stack;
     }
@@ -226,12 +262,12 @@ internal sealed partial class SettingsRowFactory
             _ = services.Services.PreviewVoiceAsync("gemini");
         }, 200, maxWidth: 240);
         var language = ReplyLanguage.EnglishName(ReplyLanguage.CurrentCode);
-        var detail = $"Gemini speaks {language} natively, without an English accent. Picking one says a line in it; the fast voice on Gemini uses it too.";
+        var detail = L.F("Gemini speaks {0} natively, without an English accent. Picking one says a line in it; the fast voice on Gemini uses it too.", language);
         if (ReplyLanguage.CurrentCode != "en" && SpeechVoiceChoices.FromStored(shell.SpeechVoice) != SpeechVoiceChoice.Gemini)
         {
-            detail += $" Pick “{SpeechVoiceChoice.Gemini.Title()}” above for {language} answers in it.";
+            detail += L.F(" Pick “{0}” above for {1} answers in it.", SpeechVoiceChoice.Gemini.Title(), language);
         }
-        return Ui.Card(Ui.Row("Gemini voice", detail, "", Ui.HStack(8, picker, Ui.Button("Preview", () => _ = services.Services.PreviewVoiceAsync("gemini")))));
+        return Ui.Card(Ui.Row(L.T("Gemini voice"), detail, "", Ui.HStack(8, picker, Ui.Button(L.T("Preview"), () => _ = services.Services.PreviewVoiceAsync("gemini")))));
     }
 
     /// <summary>Kokoro's rows: the download (progress, cancel, retry), then which speaker, a preview, and removing the download.</summary>
@@ -242,18 +278,18 @@ internal sealed partial class SettingsRowFactory
         switch (state.Kind)
         {
             case ModelDownloadState.Stage.NotInstalled:
-                yield return Ui.Card(Ui.Row("Kokoro", $"An open voice model that runs on this PC, free and offline. {kokoro.DownloadSizeText} to download.", "",
-                    Ui.Button("Download", kokoro.Download)));
+                yield return Ui.Card(Ui.Row("Kokoro", L.F("An open voice model that runs on this PC, free and offline. {0} to download.", kokoro.DownloadSizeText), "",
+                    Ui.Button(L.T("Download"), kokoro.Download)));
                 break;
             case ModelDownloadState.Stage.Downloading:
-                yield return Ui.Card(Ui.Row("Downloading Kokoro", $"{(int)Math.Round(state.Fraction * 100)}% of {kokoro.DownloadSizeText}. Answers keep the current voice until it’s ready.", "",
-                    Ui.HStack(8, new ProgressBar { Width = 120, Maximum = 1, Value = state.Fraction }, Ui.Button("Cancel", kokoro.CancelDownload))));
+                yield return Ui.Card(Ui.Row(L.T("Downloading Kokoro"), L.F("{0}% of {1}. Answers keep the current voice until it’s ready.", (int)Math.Round(state.Fraction * 100), kokoro.DownloadSizeText), "",
+                    Ui.HStack(8, new ProgressBar { Width = 120, Maximum = 1, Value = state.Fraction }, Ui.Button(L.T("Cancel"), kokoro.CancelDownload))));
                 break;
             case ModelDownloadState.Stage.Unpacking:
-                yield return Ui.Card(Ui.Row("Unpacking Kokoro", "Almost there.", "", new Wpf.Ui.Controls.ProgressRing { IsIndeterminate = true, Width = 18, Height = 18 }));
+                yield return Ui.Card(Ui.Row(L.T("Unpacking Kokoro"), L.T("Almost there."), "", new Wpf.Ui.Controls.ProgressRing { IsIndeterminate = true, Width = 18, Height = 18 }));
                 break;
             case ModelDownloadState.Stage.Failed:
-                yield return Ui.Card(Ui.Row("Kokoro", state.Message, "", Ui.Button("Try Again", kokoro.Download), SettingsLook.Danger));
+                yield return Ui.Card(Ui.Row("Kokoro", state.Message, "", Ui.Button(L.T("Try Again"), kokoro.Download), SettingsLook.Danger));
                 break;
             default:
                 var language = ReplyLanguage.CurrentCode;
@@ -268,9 +304,9 @@ internal sealed partial class SettingsRowFactory
                             _ = services.Services.PreviewVoiceAsync("kokoro");
                         }, 180, maxWidth: 220)
                         : null,
-                    Ui.Button("Preview", () => _ = services.Services.PreviewVoiceAsync("kokoro")));
-                yield return Ui.Card(Ui.Row("Kokoro voice", "The first answer after launch takes a few seconds while the model loads.", "", speakerControls));
-                yield return Ui.Card(Ui.Row("Kokoro download", "About 400 MB in %LOCALAPPDATA%\\OpenClicky.", "", Ui.Button("Remove", () =>
+                    Ui.Button(L.T("Preview"), () => _ = services.Services.PreviewVoiceAsync("kokoro")));
+                yield return Ui.Card(Ui.Row(L.T("Kokoro voice"), L.T("The first answer after launch takes a few seconds while the model loads."), "", speakerControls));
+                yield return Ui.Card(Ui.Row(L.T("Kokoro download"), L.T("About 400 MB in %LOCALAPPDATA%\\OpenClicky."), "", Ui.Button(L.T("Remove"), () =>
                 {
                     kokoro.Remove();
                     if (OpenClickyConfiguration.Settings.SpeechVoice == "kokoro")
@@ -303,18 +339,18 @@ internal sealed partial class SettingsRowFactory
             ShellSettingsRevision.NoteChanged();
             _ = PreviewSystemVoiceAsync(voiceId);
         }, 200, maxWidth: 240);
-        yield return Ui.Card(Ui.Row("This PC’s voice", installed.Count == 0 ? "No voice for this language is installed yet." : "Picking one says a line in it.", "",
-            Ui.HStack(8, picker, Ui.Button("Preview", () => _ = PreviewSystemVoiceAsync(OpenClickyConfiguration.Settings.MacVoiceIdentifier)))));
-        yield return Ui.Card(Ui.Row("Better voices",
-            "Windows downloads more natural voices once, then they run offline. Get Voices opens Settings › Time & language › Speech.", "",
-            Ui.Button("Get Voices…", () => Ui.OpenExternal("ms-settings:speech"))));
+        yield return Ui.Card(Ui.Row(L.T("This PC’s voice"), installed.Count == 0 ? L.T("No voice for this language is installed yet.") : L.T("Picking one says a line in it."), "",
+            Ui.HStack(8, picker, Ui.Button(L.T("Preview"), () => _ = PreviewSystemVoiceAsync(OpenClickyConfiguration.Settings.MacVoiceIdentifier)))));
+        yield return Ui.Card(Ui.Row(L.T("Better voices"),
+            L.T("Windows downloads more natural voices once, then they run offline. Get Voices opens Settings › Time & language › Speech."), "",
+            Ui.Button(L.T("Get Voices…"), () => Ui.OpenExternal("ms-settings:speech"))));
     }
 
     private async Task PreviewSystemVoiceAsync(string? voiceId)
     {
         try
         {
-            var wav = await services.SystemVoice.RenderWavAsync("hi, i'm clicky. this is how i sound.", ReplyLanguage.CurrentCode, voiceId);
+            var wav = await services.SystemVoice.RenderWavAsync(L.T("hi, i'm clicky. this is how i sound."), ReplyLanguage.CurrentCode, voiceId);
             await services.AudioPlayer.PlayToCompletionAsync(wav);
         }
         catch (Exception error)

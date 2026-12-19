@@ -18,12 +18,10 @@ public static class AnswerProviderFactory
                                                         Func<Task<string?>>? locateCodex = null,
                                                         CancellationToken cancellationToken = default)
     {
-        var model = modelOverrides.TryGetValue(source.Id(), out var overriddenModel) && !string.IsNullOrEmpty(overriddenModel)
-            ? overriddenModel
-            : source.DefaultModel();
+        var model = AnswerModelOverrides.Model(source, modelOverrides) ?? source.DefaultModel();
         switch (source)
         {
-            case AnswerSource.OpenAI or AnswerSource.OpenRouter or AnswerSource.Groq or AnswerSource.Mistral or AnswerSource.Xai:
+            case AnswerSource.OpenAI or AnswerSource.OpenRouter or AnswerSource.Groq or AnswerSource.Mistral or AnswerSource.Xai or AnswerSource.OpenCode:
                 if (credentials.Key(source) is not { } key || model is null) throw Missing(source, "add its key in settings, account.");
                 return new OpenAIChatAnswerProvider(source, key, model);
             case AnswerSource.Ollama or AnswerSource.LMStudio or AnswerSource.CustomOpenAI:

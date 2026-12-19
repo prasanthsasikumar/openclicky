@@ -50,6 +50,21 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         // (fully buffered, nothing appears until the app exits).
         setvbuf(stdout, nil, _IOLBF, 0)
 
+        // One copy at a time: two copies each spoke every answer and fought over the keys. A second
+        // copy brings the first one's window forward and quits. Scripted runs (--openclicky-…)
+        // are headless checks and may run beside the app.
+        let isScriptedRun = CommandLine.arguments.contains { $0.hasPrefix("--openclicky-") }
+        if !isScriptedRun, let firstCopy = OtherAppCopy.running(bundleIdentifier: Bundle.main.bundleIdentifier,
+                                                                 ownProcessIdentifier: ProcessInfo.processInfo.processIdentifier) {
+            AppLog.append("launch: another copy is running (pid \(firstCopy.processIdentifier)); quitting this one")
+            firstCopy.activate()
+            NSApp.terminate(nil)
+            return
+        }
+        // A menu-bar app often has no window open, which macOS reads as "idle, may quit it"
+        // (it did, during setup, to the app this one grew from). OpenClicky is never idle that way.
+        ProcessInfo.processInfo.disableAutomaticTermination("OpenClicky lives in the menu bar")
+
         // The island's style goes back to black once, before anything reads it.
         IslandLook.resetToBlackOnce()
 
@@ -142,6 +157,29 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
                             return await TeacherPlugin.perform(toolName: toolName, arguments: arguments, capture: capture)
                         }
                     }
+                    // OPENCLICKY_SMOKE_CUT_REPLY=1 cuts the reply as the person's words arrive, as a
+                    // drawing that takes the question over does (issue #124: Gemini Live's reply,
+                    // which nothing announces before the words, played on regardless). Passes when
+                    // no reply is heard.
+                    let cutsTheReply = ProcessInfo.processInfo.environment["OPENCLICKY_SMOKE_CUT_REPLY"] == "1"
+                    var heardWords = false
+                    var replyAfterTheCut = false
+                    if cutsTheReply {
+                        client.onTranscript = { role, text in
+                            print("smoke: \(role == .user ? "you" : "openclicky"): \(text)")
+                            if role == .user {
+                                heardWords = true
+                                client.stopSpeaking()
+                                print("smoke: cut the reply as the words arrived")
+                            } else {
+                                replyAfterTheCut = true
+                            }
+                        }
+                        client.onResponseStarted = {
+                            if heardWords { replyAfterTheCut = true }
+                            print("smoke: a reply started")
+                        }
+                    }
                     // Installed after connect (like a skill toggled / app switch mid-session) so the
                     // key-up tail refresh has a changed prompt to send: expect `instructions updated (N chars)`.
                     client.instructionsProvider = {
@@ -168,8 +206,14 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
                     while !finished && waited < 20 {
                         try? await Task.sleep(nanoseconds: 250_000_000)
                         waited += 0.25
+                        if cutsTheReply, client.isSpeaking { replyAfterTheCut = true }
                     }
                     print("smoke: \(await client.debugSummary())")
+                    if cutsTheReply {
+                        print("smoke: words heard: \(heardWords); a reply after the cut: \(replyAfterTheCut)")
+                        client.disconnect(reason: "smoke done")
+                        exit(heardWords && !replyAfterTheCut ? 0 : 1)
+                    }
                     // A `point_at` that fell back to Claude is still resolving when the reply ends.
                     await client.awaitPendingPointing()
                     try? await Task.sleep(nanoseconds: 3_000_000_000)
@@ -743,9 +787,10 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         companionManager.stop()
     }
 
-    /// The Dock icon (while the window is open) or `open -a OpenClicky`: show the window.
+    /// Opening the app again (Spotlight, Finder, `open -a OpenClicky`) opens the island's settings;
+    /// the Dock icon while the window is open brings the window forward.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        companionManager.showDictationWindow()
+        companionManager.handleReopen()
         return false
     }
 
@@ -809,5 +854,18 @@ extension CompanionAppDelegate {
         }
         if let error { throw error }
         return Data(bytes: out.int16ChannelData![0], count: Int(out.frameLength) * 2)
+    }
+}
+
+/// Another running copy of this app (same bundle identifier, another process), if there is one.
+enum OtherAppCopy {
+    static func running(bundleIdentifier: String?, ownProcessIdentifier: pid_t) -> NSRunningApplication? {
+        guard let bundleIdentifier else { return nil }
+        return NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier)
+            .first { otherCopy(processIdentifier: $0.processIdentifier, isTerminated: $0.isTerminated, ownProcessIdentifier: ownProcessIdentifier) }
+    }
+
+    static func otherCopy(processIdentifier: pid_t, isTerminated: Bool, ownProcessIdentifier: pid_t) -> Bool {
+        processIdentifier != ownProcessIdentifier && !isTerminated
     }
 }

@@ -7,7 +7,7 @@
 // The page answers ready, line (each say() as it runs), programRan (all of it ran), lineDue, finished, log and error.
 //
 // continueStream runs a follow-up's program after the one drawn (the drawing and its names stay). Once the app has
-// remembered a finished drawing, Picture and Video buttons sit in its corner (they say save); a close button (it says
+// remembered a finished drawing, Play again (it says replay), Picture and Video buttons sit in its corner (they say save); a close button (it says
 // close) is there from the first stroke, and for a drawing on a card a PiP button (shrinks it into the screen's corner
 // and back) and resize grips in both bottom corners. measure answers with the drawing's box (bounds), recording hides
 // the caption and the buttons while the app records the drawing, and saving shows what the app is doing just outside
@@ -55,7 +55,9 @@
   let pending = [];              // complete statements not run yet
   let lines = [], items = [], released = 0, penFreeAt = 0, finishing = false, finishedSent = false, ranSent = false;
   let markCount = 0, errors = 0, uid = 0;
+  const drawn = new Map(); // a 2D mark's number in the program → what was drawn for it (erase / change)
   let remembered = false, recording = false;
+  const quizButton = document.querySelector('#tools [data-act="quiz"]');
 
   const now = () => performance.now() / 1000;
 
@@ -65,6 +67,8 @@
     restartStream();
     markCount = 0;
     labels = [];
+    drawn.clear();
+    clearQuizzes();
     cards = [];
     strokes = [];
     while (svg.lastChild) svg.removeChild(svg.lastChild);
@@ -73,6 +77,10 @@
     svg.appendChild(defs());
     labelLayer = el('g', { class: 'labels' });
     svg.appendChild(labelLayer);
+    screenMarks = new Map();
+    if (glideFrame) cancelAnimationFrame(glideFrame);
+    glideFrame = 0;
+    reportScreenMarks();
   }
 
   // A new stream of statements: nothing pending, no lines, no button (what is drawn stays).
@@ -324,6 +332,7 @@
     finishedSent = true;
     showCaption(null);
     send({ type: 'finished' });
+    for (const quiz of quizzes) if (quiz.unspoken) speakQuestion(quiz);
     showTools();
   }
 
@@ -521,6 +530,9 @@
       case 'label3d': return 0.45;
       case 'view3d': return 0.5;
       case 'motion3d': return 0.05;
+      case 'change3d': case 'tempo3d': case 'labels3d': return 0.15;
+      case 'change2d': return 0.4;
+      case 'quiz': return 0.6;
       default: return 0.2;
     }
   }
@@ -581,6 +593,147 @@
     if (m.dashed) pen.animate([{ opacity: 0 }, { opacity: 1 }], { duration: seconds * 1000, delay: (delay || 0) * 1000, fill: 'both' });
   }
 
+  // ------------------------------------------------------------------ a quiz on the drawing (quiz())
+  // One question at a time beside the drawing, its choices to tap. The app reads each question out (say) once the
+  // drawing has finished speaking, then whether the answer was right; the part it is about swells for a moment; the
+  // score last. The panel sits in the screen's room beside the drawing (placeQuizzes), not on it, and follows it.
+  const quizzes = [];
+  function drawQuiz(m, seconds) {
+    const panel = document.createElement('div');
+    panel.className = 'quiz';
+    document.body.appendChild(panel);
+    panel.animate([{ opacity: 0 }, { opacity: 1 }], { duration: Math.max(150, seconds * 1000), fill: 'both' });
+    const quiz = { panel, questions: m.questions, i: 0, score: 0, unspoken: true, gone: false, answered: false, timers: [], at: null };
+    quizzes.push(quiz);
+    showQuestion(quiz);
+    placeQuizzes();
+    if (finishedSent) speakQuestion(quiz);
+  }
+
+  // Each quiz panel goes where there is most room beside the drawing's box: left or right of it, else below or above it,
+  // else over its bottom edge. It only moves when its place has clearly changed (a figure's tags sway the box a little).
+  function placeQuizzes() {
+    if (!quizzes.length) return;
+    const box = contentBounds();
+    if (!box) return;
+    const gap = 14, edge = 12, vw = window.innerWidth, vh = window.innerHeight;
+    const room = { left: box.x - gap - edge, right: vw - box.x - box.w - gap - edge, below: vh - box.y - box.h - gap - edge, above: box.y - gap - edge };
+    for (const quiz of quizzes) {
+      const panel = quiz.panel;
+      let width, x, y;
+      const side = room.right >= room.left ? 'right' : 'left';
+      if (room[side] >= 300) {
+        width = Math.min(520, room[side]);
+        panel.style.width = width + 'px';
+        const h = panel.offsetHeight;
+        x = side === 'right' ? box.x + box.w + gap : box.x - gap - width;
+        y = clamp(box.y + box.h / 2 - h / 2, edge, Math.max(edge, vh - h - edge));
+      } else {
+        width = Math.min(560, Math.max(280, box.w - 2 * gap));
+        panel.style.width = width + 'px';
+        const h = panel.offsetHeight;
+        x = clamp(box.x + box.w / 2 - width / 2, edge, Math.max(edge, vw - width - edge));
+        y = room.below >= h ? box.y + box.h + gap : room.above >= h ? box.y - gap - h : box.y + box.h - h - gap;
+      }
+      if (!quiz.at || Math.abs(quiz.at.x - x) > 12 || Math.abs(quiz.at.y - y) > 12) {
+        quiz.at = { x, y };
+        panel.style.left = Math.round(x) + 'px';
+        panel.style.top = Math.round(y) + 'px';
+      }
+    }
+  }
+
+  const spokenChoices = choices => choices.length > 1 ? choices.slice(0, -1).join(', ') + ' or ' + choices[choices.length - 1] + '?' : choices[0];
+  function speakQuestion(quiz) {
+    if (quiz.gone || quiz.i >= quiz.questions.length) return;
+    quiz.unspoken = false;
+    const q = quiz.questions[quiz.i];
+    send({ type: 'say', text: q.q + ' ' + spokenChoices(q.choices) });
+  }
+
+  function showQuestion(quiz) {
+    const q = quiz.questions[quiz.i], n = quiz.questions.length;
+    quiz.panel.textContent = '';
+    const add = (tag, className, text) => { const node = document.createElement(tag); node.className = className; if (text != null) node.textContent = text; return node; };
+    quiz.panel.appendChild(add('div', 'count', n > 1 ? 'Question ' + (quiz.i + 1) + ' of ' + n : 'Question'));
+    quiz.panel.appendChild(add('div', 'question', q.q));
+    const choices = add('div', 'choices');
+    // Two columns when the choices are short and there's room; one otherwise.
+    const narrow = quiz.panel.getBoundingClientRect().width < 420 || q.choices.some(c => c.length > 24);
+    choices.style.setProperty('--columns', narrow ? 1 : 2);
+    q.choices.forEach((choice, j) => {
+      const button = add('button', '', choice);
+      button.type = 'button';
+      button.addEventListener('click', () => answer(quiz, j));
+      choices.appendChild(button);
+    });
+    quiz.panel.appendChild(choices);
+    quiz.panel.appendChild(add('div', 'feedback'));
+    quiz.at = null;
+    placeQuizzes();
+  }
+
+  function answer(quiz, j) {
+    if (quiz.gone || quiz.answered) return;
+    quiz.answered = true;
+    const q = quiz.questions[quiz.i], right = j === q.answer;
+    if (right) quiz.score++;
+    quiz.panel.querySelectorAll('.choices button').forEach((button, b) => {
+      button.disabled = true;
+      if (b === q.answer) button.classList.add('right');
+      else if (b === j) button.classList.add('wrong');
+    });
+    const said = right ? (q.right || "Yes, that's right!") : (q.wrong || "Not quite: it's " + q.choices[q.answer] + '.');
+    const feedback = quiz.panel.querySelector('.feedback');
+    feedback.textContent = said;
+    feedback.className = 'feedback ' + (right ? 'right' : 'wrong');
+    send({ type: 'say', text: said });
+    log('quiz: question ' + (quiz.i + 1) + (right ? ' right' : ' wrong'));
+    // The part it is about swells for a moment.
+    if (window.Figure3D) for (const id of q.parts || []) {
+      window.Figure3D.apply({ do: 'change3d', part: id, params: { size: 1.3, secs: 0.35 } }, 0.35, null);
+      quiz.timers.push(setTimeout(() => window.Figure3D.apply({ do: 'change3d', part: id, params: { size: 1 / 1.3, secs: 0.5 } }, 0.5, null), 1600));
+    }
+    // On to the next question once that has been said, or the score.
+    const words = said.split(/\s+/).length;
+    quiz.timers.push(setTimeout(() => {
+      if (quiz.gone) return;
+      quiz.i++;
+      quiz.answered = false;
+      if (quiz.i < quiz.questions.length) { showQuestion(quiz); speakQuestion(quiz); return; }
+      const n = quiz.questions.length, all = quiz.score === n;
+      const score = 'You got ' + quiz.score + ' out of ' + n + (all ? '. Brilliant!' : quiz.score >= n / 2 ? '. Well done!' : '. Good try!');
+      quiz.panel.textContent = '';
+      const done = document.createElement('div');
+      done.className = 'question done';
+      done.textContent = score;
+      quiz.panel.appendChild(done);
+      send({ type: 'say', text: score });
+      log('quiz: ' + quiz.score + ' of ' + n);
+    }, Math.max(2200, (words / WORDS_PER_SECOND + 1.1) * 1000)));
+  }
+
+  function clearQuizzes() {
+    for (const quiz of quizzes) { quiz.gone = true; quiz.timers.forEach(clearTimeout); quiz.panel.remove(); }
+    quizzes.length = 0;
+  }
+
+  // A follow-up's change to a 2D mark already drawn: hidden (true fades it out, false brings it back), color (its pen
+  // strokes, text and fill).
+  function change2d(m, seconds) {
+    const group = drawn.get(m.target);
+    if (!group) { log('change: no mark ' + m.target + ' on the stage'); return; }
+    const ms = Math.max(150, seconds * 1000);
+    if (m.hidden === true) group.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, fill: 'forwards' });
+    if (m.hidden === false) group.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ms, fill: 'forwards' });
+    const color = m.color ? tone(m.color, null) : null;
+    if (color) {
+      for (const node of group.querySelectorAll('.pen')) node.setAttribute('stroke', color);
+      for (const node of group.querySelectorAll('text')) node.setAttribute('fill', color);
+      for (const node of group.querySelectorAll('path.fade')) node.setAttribute('fill', color);
+    }
+  }
+
   function fillShape(group, d, m, delay) {
     if (!m.fill) return;
     const fill = el('path', { d, fill: tone(m.fill, TONES.yellow), stroke: 'none', class: 'fade' });
@@ -627,25 +780,15 @@
   }
 
   function paint(m, seconds, index) {
+    if (m.do === 'change2d') { change2d(m, seconds); return; }
+    if (m.do === 'quiz') { drawQuiz(m, seconds); return; }
     const group = el('g');
     if (m.do === 'text') labelLayer.appendChild(group); else svg.insertBefore(group, labelLayer);
+    if (Number.isInteger(m.n)) drawn.set(m.n, group);
     const rnd = random(index + 1);
     switch (m.do) {
-      case 'line': {
-        const pts = m.smooth ? m.pts : handPoints(m.pts, rnd, false);
-        stroke(group, smoothPath(pts), m, seconds);
-        break;
-      }
-      case 'arrow': {
-        const shaft = Math.max(0.1, seconds - 0.15);
-        stroke(group, smoothPath(m.smooth ? m.pts : handPoints(m.pts, rnd, false)), m, shaft);
-        const tip = m.pts[m.pts.length - 1], back = m.pts[m.pts.length - 2];
-        const angle = Math.atan2(tip[1] - back[1], tip[0] - back[0]);
-        const size = Math.min(22, Math.max(10, length(m.pts) * 0.25));
-        for (const side of [-1, 1]) {
-          const a = angle + Math.PI + side * 0.5;
-          stroke(group, smoothPath([tip, [tip[0] + Math.cos(a) * size, tip[1] + Math.sin(a) * size]]), m, 0.12, shaft);
-        }
+      case 'line': case 'arrow': {
+        lineInto(group, m, m.pts, seconds, rnd);
         break;
       }
       case 'poly': {
@@ -693,7 +836,7 @@
         reveal(group, mark, { x, y, width: m.w, height: m.h }, seconds);
         break;
       }
-      case 'figure': case 'part3d': case 'label3d': case 'motion3d': case 'view3d': {
+      case 'figure': case 'part3d': case 'label3d': case 'motion3d': case 'view3d': case 'change3d': case 'tempo3d': case 'labels3d': {
         if (!window.Figure3D) { log('3D is not loaded; skipped ' + m.do); break; }
         let rect = null;
         if (m.do === 'figure') {
@@ -746,6 +889,149 @@
       default:
         log('unknown mark: ' + m.do);
     }
+    followScreen(m, group, index);
+  }
+
+  // A line or an arrow along pts (the hand's wobble unless smooth): an arrow's head is drawn in its last 0.15 s. With
+  // seconds 0 it is there at once (an arrow drawn again where the screen moved it).
+  function lineInto(group, m, pts, seconds, rnd) {
+    const path = smoothPath(m.smooth ? pts : handPoints(pts, rnd, false));
+    if (m.do !== 'arrow') { stroke(group, path, m, seconds); return; }
+    const shaft = seconds > 0 ? Math.max(0.1, seconds - 0.15) : 0;
+    stroke(group, path, m, shaft);
+    const tip = pts[pts.length - 1], back = pts[pts.length - 2];
+    const angle = Math.atan2(tip[1] - back[1], tip[0] - back[0]);
+    const size = Math.min(22, Math.max(10, length(pts) * 0.25));
+    for (const side of [-1, 1]) {
+      const a = angle + Math.PI + side * 0.5;
+      stroke(group, smoothPath([tip, [tip[0] + Math.cos(a) * size, tip[1] + Math.sin(a) * size]]), m, seconds > 0 ? 0.12 : 0, shaft);
+    }
+  }
+
+  // ------------------------------------------------------------------ marks that follow the screen
+  // A mark drawn straight over the screen (outside every card and photo, or any mark when there is none) points at what
+  // is under it: a ring round a button, an arrow to a line of code. The page lists those marks for the app (screenMarks:
+  // each one's id and box in page pixels), which watches the screen under them; when that scrolls the app says so
+  // (scrolled) and they glide along with it. One that goes out of the part that scrolled has scrolled out of sight: it
+  // fades and is forgotten. An arrow from a card to the screen keeps its tail on the card; only its points outside move.
+  const FOLLOWS = new Set(['line', 'arrow', 'poly', 'rect', 'ellipse', 'dot', 'text', 'highlight']);
+  const GLIDE = 0.22, FORGET = 0.3, PROBE_PAD = 6;
+  let screenMarks = new Map(), screenMarkCount = 0, lastScreenMarks = '[]', glideFrame = 0;
+
+  const boxOf = pts => {
+    const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+    const x = Math.min(...xs), y = Math.min(...ys);
+    return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+  };
+
+  // What is drawn in canvas units, for each kind that can point at the screen.
+  function markBox(m, group) {
+    switch (m.do) {
+      case 'line': case 'arrow': case 'poly': return boxOf(m.pts);
+      case 'rect': case 'highlight': return { x: m.at[0], y: m.at[1], w: m.w, h: m.h };
+      case 'ellipse': return { x: m.at[0] - m.rx, y: m.at[1] - m.ry, w: 2 * m.rx, h: 2 * m.ry };
+      case 'dot': return { x: m.at[0] - m.r, y: m.at[1] - m.r, w: 2 * m.r, h: 2 * m.r };
+      case 'text': {
+        const text = group.querySelector('text');
+        const b = text ? text.getBBox() : null;
+        return b ? { x: b.x, y: b.y, w: b.width, h: b.height } : null;
+      }
+      default: return null;
+    }
+  }
+
+  function followScreen(m, group, index) {
+    if (!FOLLOWS.has(m.do)) return;
+    const frames = cards.slice();
+    for (const photo of photos.values()) frames.push(photo.box);
+    const onScreen = p => !frames.some(f => p[0] >= f.x && p[0] <= f.x + f.w && p[1] >= f.y && p[1] <= f.y + f.h);
+    let outside = null, box;
+    if (m.do === 'line' || m.do === 'arrow') {
+      outside = m.pts.map(onScreen);
+      if (!outside.some(Boolean)) return;
+      if (outside.every(Boolean)) outside = null;
+      box = boxOf(outside ? m.pts.filter((_, i) => outside[i]) : m.pts);
+    } else {
+      box = markBox(m, group);
+      if (!box || !onScreen([box.x + box.w / 2, box.y + box.h / 2])) return;
+    }
+    // An unseen box over what the mark points at: where it is on the page, whatever moved the board.
+    const probe = el('rect', {
+      x: box.x - PROBE_PAD, y: box.y - PROBE_PAD, width: box.w + 2 * PROBE_PAD, height: box.h + 2 * PROBE_PAD,
+      fill: 'none', stroke: 'none', 'pointer-events': 'none'
+    });
+    group.appendChild(probe);
+    const id = 'm' + (++screenMarkCount);
+    screenMarks.set(id, {
+      id, m, group, probe, index, outside, from: [box.x - PROBE_PAD, box.y - PROBE_PAD],
+      at: [0, 0], start: [0, 0], to: [0, 0], since: 0, leaving: false
+    });
+    reportScreenMarks();
+  }
+
+  function reportScreenMarks() {
+    const marks = [];
+    for (const mark of screenMarks.values()) {
+      if (mark.leaving) continue;
+      const r = mark.probe.getBoundingClientRect();
+      marks.push({ id: mark.id, x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) });
+    }
+    const key = JSON.stringify(marks);
+    if (key === lastScreenMarks) return;
+    lastScreenMarks = key;
+    send({ type: 'screenMarks', marks });
+  }
+
+  // The app's "scrolled": each mark moves by (dx, dy) page pixels; the part of the screen that scrolled runs from..to
+  // along the way it moved (page pixels).
+  function followScroll(message) {
+    const t = now();
+    for (const move of Array.isArray(message.moves) ? message.moves : []) {
+      const mark = screenMarks.get(move.id);
+      if (!mark || mark.leaving || !isFinite(move.dx) || !isFinite(move.dy)) continue;
+      const r = mark.probe.getBoundingClientRect(), wide = Number(mark.probe.getAttribute('width'));
+      const k = wide > 0 && r.width > 0 ? r.width / wide : 1;
+      mark.start = mark.at.slice();
+      mark.to = [mark.to[0] + move.dx / k, mark.to[1] + move.dy / k];
+      mark.since = t;
+      const centre = move.dx !== 0 ? r.left + r.width / 2 + move.dx : r.top + r.height / 2 + move.dy;
+      if (isFinite(move.from) && isFinite(move.to) && (centre < move.from || centre >= move.to)) mark.leaving = true;
+    }
+    if (!glideFrame) glideFrame = requestAnimationFrame(glideMarks);
+    reportScreenMarks();
+  }
+
+  function glideMarks() {
+    glideFrame = 0;
+    const t = now();
+    let moving = false;
+    for (const mark of [...screenMarks.values()]) {
+      const p = clamp((t - mark.since) / GLIDE, 0, 1), eased = 1 - Math.pow(1 - p, 3);
+      placeMark(mark, [mark.start[0] + (mark.to[0] - mark.start[0]) * eased, mark.start[1] + (mark.to[1] - mark.start[1]) * eased]);
+      if (p < 1) moving = true;
+      else if (mark.leaving) forgetMark(mark);
+    }
+    if (moving) glideFrame = requestAnimationFrame(glideMarks);
+    else reportScreenMarks();
+  }
+
+  function placeMark(mark, at) {
+    if (at[0] === mark.at[0] && at[1] === mark.at[1]) return;
+    mark.at = at;
+    mark.probe.setAttribute('x', mark.from[0] + (mark.outside ? at[0] : 0));
+    mark.probe.setAttribute('y', mark.from[1] + (mark.outside ? at[1] : 0));
+    if (!mark.outside) { mark.group.setAttribute('transform', `translate(${at[0].toFixed(2)} ${at[1].toFixed(2)})`); return; }
+    // An arrow from a card: drawn again with its points outside the card moved.
+    for (const node of [...mark.group.childNodes]) if (node !== mark.probe) node.remove();
+    const pts = mark.m.pts.map((p, i) => mark.outside[i] ? [p[0] + at[0], p[1] + at[1]] : p);
+    lineInto(mark.group, mark.m, pts, 0, random(mark.index + 1));
+    mark.group.appendChild(mark.probe);
+  }
+
+  function forgetMark(mark) {
+    screenMarks.delete(mark.id);
+    const gone = mark.group.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FORGET * 1000, fill: 'forwards' });
+    gone.onfinish = () => mark.group.remove();
   }
 
   // ------------------------------------------------------------------ photos the app found
@@ -807,11 +1093,13 @@
   // bottom corner from the start.
   let dragArea = null, hitsCheckedAt = 0, lastHits = '';
   function showTools() {
+    reportScreenMarks();
     const finished = remembered && finishedSent && !recording;
     const canMove = movable();
     const box = recording ? null : contentBounds();
-    // Picture and Video show from the start too, waiting (dimmed) until the drawing has finished and while a save runs.
-    for (const button of tools.querySelectorAll('[data-save]')) {
+    // Play again, Picture and Video show from the start too, waiting (dimmed) until the drawing has finished and while a
+    // save runs.
+    for (const button of tools.querySelectorAll('[data-save], [data-replay]')) {
       button.dataset.title = button.dataset.title || button.title;
       button.disabled = !finished || savingBusy;
       button.title = finished ? button.dataset.title : 'Ready when the drawing has finished';
@@ -830,6 +1118,7 @@
       grip.style.top = gripLeft.style.top = (box.y + box.h - BOX_PAD - grip.offsetHeight) + 'px';
     }
     dragArea = canMove ? box : null;
+    placeQuizzes();
     svg.style.cursor = canMove ? 'move' : '';
     if (!gesture) reportHits();
   }
@@ -839,6 +1128,7 @@
   function reportHits() {
     const rects = window.Figure3D && !recording ? window.Figure3D.rects() : [];
     if (dragArea && !recording) rects.push(dragArea);
+    if (!recording) for (const quiz of quizzes) { const box = quiz.panel.getBoundingClientRect(); rects.push({ x: box.left, y: box.top, w: box.width, h: box.height }); }
     for (const node of [tools, grip, gripLeft]) {
       if (node.hidden || recording) continue;
       const box = node.getBoundingClientRect();
@@ -854,8 +1144,10 @@
   for (const button of tools.querySelectorAll('button')) {
     button.addEventListener('click', () => {
       if (button.disabled) return;
-      if (button.dataset.save) send({ type: 'save', text: button.dataset.save });
+      if (button.dataset.replay) send({ type: 'replay' });
+      else if (button.dataset.save) send({ type: 'save', text: button.dataset.save });
       else if (button.dataset.act === 'close') send({ type: 'close' });
+      else if (button.dataset.act === 'quiz') send({ type: 'quiz' });
       else if (button.dataset.act === 'pip') togglePip();
     });
   }
@@ -1026,7 +1318,7 @@
     switch (message.type) {
       case 'beginStream': begin(message); break;
       case 'continueStream': continueStream(message); break;
-      case 'remembered': remembered = true; showTools(); break;
+      case 'remembered': remembered = true; quizButton.hidden = !message.quiz; showTools(); break;
       case 'recording': {
         recording = !!message.on;
         document.body.classList.toggle('recording', recording);
@@ -1067,6 +1359,7 @@
       case 'finishNow': finishing = true; break;
       case 'photo': showPhoto(message); break;
       case 'piece': if (window.Figure3D) window.Figure3D.pieceArrived(message); break;
+      case 'scrolled': followScroll(message); break;
       case 'saving': showSaving(message); break;
       case 'clear': reset(); resetPlace(); hideSaving(); break;
       default: log('unknown message: ' + message.type);

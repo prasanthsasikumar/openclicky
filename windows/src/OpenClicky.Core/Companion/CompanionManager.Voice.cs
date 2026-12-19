@@ -3,6 +3,7 @@
 //  OpenClicky (Windows port of CompanionManager.swift: the shortcuts, push-to-talk, hands-free)
 //
 
+using OpenClicky.Core.Localization;
 using OpenClicky.Core.Answers;
 using OpenClicky.Core.Configuration;
 using OpenClicky.Core.Plugins.DrawStage;
@@ -64,7 +65,12 @@ public sealed partial class CompanionManager
         // The answer pipeline manages .responding itself until it finishes.
         if (VoiceState == CompanionVoiceState.Responding) return;
         if (BuddyDictationManager.IsFinalizingTranscript) VoiceState = CompanionVoiceState.Processing;
-        else if (BuddyDictationManager.IsRecordingFromKeyboardShortcut) VoiceState = CompanionVoiceState.Listening;
+        else if (BuddyDictationManager.IsRecordingFromKeyboardShortcut)
+        {
+            VoiceState = CompanionVoiceState.Listening;
+            // The free voice's connection opens while the person talks, not after.
+            answerVoicePlayer.WarmUpConnection();
+        }
         else if (BuddyDictationManager.IsPreparingToRecord) VoiceState = CompanionVoiceState.Processing;
         else if (!UsesRealtimeVoice || VoiceState != CompanionVoiceState.Listening)
         {
@@ -146,6 +152,13 @@ public sealed partial class CompanionManager
     {
         var trimmedText = text.Trim();
         if (trimmedText.Length == 0) return;
+        // "Play it again" with a drawing up: no question goes anywhere (the fast voice would otherwise answer it in words).
+        if (TryReplayDrawing(trimmedText))
+        {
+            lastQuestionWasTyped = true;
+            AppLog.Write($"ask: typed request ({trimmedText.Length} chars), a replay of the drawing");
+            return;
+        }
         Overlay.CancelTransientHide();
         if (!IsClickyCursorEnabled && !Overlay.IsOverlayVisible) Overlay.ShowOverlayOnAllScreens();
         InterruptCurrentAnswer(includingAgentWork: true);
@@ -323,5 +336,5 @@ public sealed partial class CompanionManager
     }
 
     /// <summary>A caption by the pointer for the ask lane.</summary>
-    private void ShowAskCaption(string message, double holdSeconds) => Overlay.ShowCaption(message, holdSeconds);
+    private void ShowAskCaption(string message, double holdSeconds) => Overlay.ShowCaption(L.Sentence(message), holdSeconds);
 }

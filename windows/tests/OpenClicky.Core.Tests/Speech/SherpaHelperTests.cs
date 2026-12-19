@@ -36,6 +36,34 @@ public class SherpaHelperTests
         Assert.Null(SherpaHelperProtocol.ErrorOf("{\"text\":\"fine\"}"));
     }
 
+    // Issue #111: dictation failed with "the helper failed: Object reference not set to an instance
+    // of an object", and nothing anywhere said where. What threw now goes to the helper's stderr,
+    // marked, and the app writes the marked lines to app.log.
+    [Fact]
+    public void AFailedRequestSaysWhatThrewAndWhere()
+    {
+        var diagnostics = new StringWriter { NewLine = "\n" };
+        var reply = SherpaHelperProtocol.Answer<ParakeetEngineRequest, ParakeetEngineReply>(
+            "{\"pcm16Base64\":\"AAA=\",\"modelFolder\":\"m\"}", ThrowsANullReference, diagnostics);
+        Assert.Equal("Object reference not set to an instance of an object.", SherpaHelperProtocol.ErrorOf(reply));
+        var lines = diagnostics.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.All(lines, line => Assert.StartsWith(SherpaHelperProtocol.DiagnosticPrefix, line));
+        Assert.StartsWith("System.NullReferenceException: Object reference", SherpaHelperProtocol.DiagnosticOf(lines[0]));
+        Assert.Contains(lines, line => line.Contains(nameof(ThrowsANullReference), StringComparison.Ordinal));
+        Assert.InRange(lines.Length, 2, SherpaHelperProtocol.MostDiagnosticLines);
+        // The engine's own chatter is not the helper's.
+        Assert.Null(SherpaHelperProtocol.DiagnosticOf("onnxruntime: loading model"));
+        // Without somewhere to write, a failure is still only an error line.
+        Assert.NotNull(SherpaHelperProtocol.ErrorOf(
+            SherpaHelperProtocol.Answer<ParakeetEngineRequest, ParakeetEngineReply>("{\"pcm16Base64\":\"AAA=\",\"modelFolder\":\"m\"}", ThrowsANullReference)));
+    }
+
+    private static ParakeetEngineReply ThrowsANullReference(ParakeetEngineRequest request)
+    {
+        string? missing = null;
+        return new ParakeetEngineReply(missing!.Trim());
+    }
+
     [Fact]
     public void RequestsUseTheSwiftKeys()
     {

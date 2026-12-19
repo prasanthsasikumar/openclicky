@@ -602,9 +602,9 @@ final class FirstRunTourController: ObservableObject {
     /// has the quick actions (folders, apps, sites, volume).
     private var taskExamples: String {
         if AccountCapabilities.current().usesAgent {
-            return "hold control + option and say “add a note to my notes: buy milk”, or “organize my downloads folder so it’s easier to find things”."
+            return "hold \(TalkShortcut.current.spokenName) and say “add a note to my notes: buy milk”, or “organize my downloads folder so it’s easier to find things”."
         }
-        return "hold control + option and say “make a folder on my desktop called hello clicky”, or “open notes”."
+        return "hold \(TalkShortcut.current.spokenName) and say “make a folder on my desktop called hello clicky”, or “open notes”."
     }
 
     /// fn is the dictation key but macOS still opens the emoji picker with it.
@@ -666,15 +666,15 @@ final class FirstRunTourController: ObservableObject {
             return FirstRunTourCard(
                 step: .talk, title: canAsk ? "your turn: ask me something" : "you can ask me things too",
                 detail: canAsk
-                    ? "hold control + option and ask “what’s this?” about anything on your screen. i answer out loud and point."
+                    ? "hold \(TalkShortcut.current.spokenName) and ask “what’s this?” about anything on your screen. i answer out loud and point."
                     : "about anything on your screen, out loud, and i’ll point at it. add your email to switch it on, free.",
-                keys: ["⌃", "⌥"], status: status, statusIsGood: statusIsGood,
+                keys: TalkShortcut.current.keycaps, status: status, statusIsGood: statusIsGood,
                 primaryTitle: canAsk ? "next" : "add email", secondaryTitle: "skip")
         case .act:
             return FirstRunTourCard(
                 step: .act, title: canAsk ? "hand me a task" : "i can do things for you too",
                 detail: canAsk ? taskExamples : "open apps, make folders, and more, just by asking. add your email to switch it on, free.",
-                keys: ["⌃", "⌥"], status: status, statusIsGood: statusIsGood,
+                keys: TalkShortcut.current.keycaps, status: status, statusIsGood: statusIsGood,
                 primaryTitle: canAsk ? "next" : "add email", secondaryTitle: "skip")
         case .done:
             return FirstRunTourCard(

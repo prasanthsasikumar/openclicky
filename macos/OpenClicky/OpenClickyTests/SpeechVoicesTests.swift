@@ -115,9 +115,9 @@ struct SpeechVoicesTests {
         #expect(try CloudVoiceRequests.decodeGoogleSpeech(answer) == audio)
     }
 
-    // The account's free voice (/tts, relayed to ElevenLabs) and an own ElevenLabs key ask for the
-    // same model and settings, from one body builder.
-    @Test func theFreeVoiceAndAnOwnElevenLabsKeySendTheSameBody() throws {
+    // An own ElevenLabs key asks for Flash and these settings. (The free voice sends its own body:
+    // AccountVoicesTests.)
+    @Test func anOwnElevenLabsKeySendsFlashWithTheseSettings() throws {
         let body = try #require(try JSONSerialization.jsonObject(with: CloudVoiceRequests.elevenLabsSpeechBody(text: "hi")) as? [String: Any])
         #expect(body["text"] as? String == "hi")
         #expect(body["model_id"] as? String == "eleven_flash_v2_5")

@@ -1,0 +1,117 @@
+{
+  "default": "EXAVITQu4vr4xnSDxMaL",
+  "voices": [
+    {
+      "id": "EXAVITQu4vr4xnSDxMaL",
+      "name": "Sarah",
+      "trait": "Reassuring",
+      "icon": "leaf",
+      "accent": "american"
+    },
+    {
+      "id": "SAz9YHcvj6GT2YYXdXww",
+      "name": "River",
+      "trait": "Relaxed",
+      "icon": "water",
+      "accent": "american"
+    },
+    {
+      "id": "Xb7hH8MSUJpSbSDYk0k2",
+      "name": "Alice",
+      "trait": "Articulate",
+      "icon": "book",
+      "accent": "british"
+    },
+    {
+      "id": "XrExE9yKIg1WjnnlVkGX",
+      "name": "Matilda",
+      "trait": "Professional",
+      "icon": "briefcase",
+      "accent": "american"
+    },
+    {
+      "id": "hpp4J3VqNfWAUOO0d1Us",
+      "name": "Bella",
+      "trait": "Sunny",
+      "icon": "sun",
+      "accent": "american"
+    },
+    {
+      "id": "cgSgspJ2msm6clMCkdW9",
+      "name": "Jessica",
+      "trait": "Playful",
+      "icon": "sparkles",
+      "accent": "american"
+    },
+    {
+      "id": "pFZP5JQG7iQjIQuC4Bku",
+      "name": "Lily",
+      "trait": "Velvety",
+      "icon": "moon",
+      "accent": "british"
+    },
+    {
+      "id": "JBFqnCBsd6RMkjVDRZzb",
+      "name": "George",
+      "trait": "Storyteller",
+      "icon": "flame",
+      "accent": "british"
+    },
+    {
+      "id": "onwK4e9ZLuTAKqWW03F9",
+      "name": "Daniel",
+      "trait": "Steady",
+      "icon": "radio",
+      "accent": "british"
+    },
+    {
+      "id": "nPczCjzI2devNBz1zQrb",
+      "name": "Brian",
+      "trait": "Comforting",
+      "icon": "heart",
+      "accent": "american"
+    },
+    {
+      "id": "cjVigY5qzO86Huf0OWal",
+      "name": "Eric",
+      "trait": "Trustworthy",
+      "icon": "shield",
+      "accent": "american"
+    },
+    {
+      "id": "iP95p4xoKVk53GoZ742B",
+      "name": "Chris",
+      "trait": "Down-to-earth",
+      "icon": "mountain",
+      "accent": "american"
+    },
+    {
+      "id": "bIHbv24MWmeRgasZH58o",
+      "name": "Will",
+      "trait": "Optimistic",
+      "icon": "cloud",
+      "accent": "american"
+    },
+    {
+      "id": "CwhRBWXzGAHq8TQ4Fs17",
+      "name": "Roger",
+      "trait": "Laid-back",
+      "icon": "cup",
+      "accent": "american"
+    },
+    {
+      "id": "pqHfZKP75CvOlQylNhV4",
+      "name": "Bill",
+      "trait": "Wise",
+      "icon": "tree",
+      "accent": "american"
+    },
+    {
+      "id": "IKne3meq5aSn9XLyUdCD",
+      "name": "Charlie",
+      "trait": "Energetic",
+      "icon": "bolt",
+      "accent": "australian"
+    }
+  ]
+}

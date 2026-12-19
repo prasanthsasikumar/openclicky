@@ -51,13 +51,19 @@ struct OpenClickyShellSettings: Codable {
     var sarvamKey: String? = nil
     /// More keys that can answer questions (AnswerProvider.swift), each straight to its vendor:
     /// OpenRouter (one key for Claude, GPT, Gemini, Llama…), Google Gemini, Groq, Mistral, xAI,
-    /// OpenCode Zen (opencode.ai/zen).
+    /// DeepSeek, OpenCode Zen (opencode.ai/zen).
     var openRouterApiKey: String? = nil
     var geminiApiKey: String? = nil
     var groqApiKey: String? = nil
     var mistralApiKey: String? = nil
     var xaiApiKey: String? = nil
+    var deepseekApiKey: String? = nil
     var openCodeApiKey: String? = nil
+    /// Any other service that speaks OpenAI's chat format (CustomEndpoint.swift): its address
+    /// ("http://localhost:11434/v1" for Ollama) and its key when it wants one. Its model is
+    /// `answerModels.customOpenAI`. The key goes only to that address.
+    var customOpenAIUrl: String? = nil
+    var customOpenAIKey: String? = nil
     /// Answer questions through a plan the person already pays for: the Claude Code CLI signed in
     /// to their Claude plan, or Codex signed in with ChatGPT. Off until switched on in Settings.
     var useClaudeCodePlan: Bool? = nil
@@ -68,7 +74,8 @@ struct OpenClickyShellSettings: Codable {
     /// Who runs the fast voice lane and hands-free (RealtimeVoiceProvider): nil or "auto" uses
     /// OpenAI when its key is set, else Gemini; "openai" or "gemini" picks one.
     var realtimeProvider: String? = nil
-    /// Model overrides per provider ("openrouter": "anthropic/claude-sonnet-4.6"); absent → default.
+    /// Model overrides per provider, keyed by AnswerSource's raw value ("openRouter":
+    /// "anthropic/claude-sonnet-4.6"); absent or empty → default. Settings → Keys → OpenRouter → Model.
     var answerModels: [String: String]? = nil
     /// Who speaks answers (SpeechVoiceChoice): nil, "auto" or the older "cloud" picks in order (your
     /// keys, then the free voice); otherwise "account", "openai", "elevenlabs", "google", "polly",
@@ -87,6 +94,9 @@ struct OpenClickyShellSettings: Codable {
     var spotifyCredentials: String? = nil
     /// The Kokoro speaker picked in Settings (its id in the model); nil → the language's default.
     var kokoroSpeaker: Int? = nil
+    /// The free voice picked in Settings' gallery (an ElevenLabs voice id from AccountVoices); nil
+    /// or a voice no longer on the list → the default.
+    var accountVoiceID: String? = nil
     /// The Mac voice picked in Settings (an AVSpeechSynthesisVoice identifier); nil → the best one
     /// installed for the reply language.
     var macVoiceIdentifier: String? = nil
@@ -127,7 +137,10 @@ extension OpenClickyShellSettings {
         groqApiKey = try container.decodeIfPresent(String.self, forKey: .groqApiKey)
         mistralApiKey = try container.decodeIfPresent(String.self, forKey: .mistralApiKey)
         xaiApiKey = try container.decodeIfPresent(String.self, forKey: .xaiApiKey)
+        deepseekApiKey = try container.decodeIfPresent(String.self, forKey: .deepseekApiKey)
         openCodeApiKey = try container.decodeIfPresent(String.self, forKey: .openCodeApiKey)
+        customOpenAIUrl = try container.decodeIfPresent(String.self, forKey: .customOpenAIUrl)
+        customOpenAIKey = try container.decodeIfPresent(String.self, forKey: .customOpenAIKey)
         useClaudeCodePlan = try container.decodeIfPresent(Bool.self, forKey: .useClaudeCodePlan)
         useCodexPlan = try container.decodeIfPresent(Bool.self, forKey: .useCodexPlan)
         answerSource = try container.decodeIfPresent(String.self, forKey: .answerSource)
@@ -141,6 +154,7 @@ extension OpenClickyShellSettings {
         emailApp = try container.decodeIfPresent(String.self, forKey: .emailApp)
         spotifyCredentials = try container.decodeIfPresent(String.self, forKey: .spotifyCredentials)
         kokoroSpeaker = try container.decodeIfPresent(Int.self, forKey: .kokoroSpeaker)
+        accountVoiceID = try container.decodeIfPresent(String.self, forKey: .accountVoiceID)
         refreshToken = try container.decodeIfPresent(String.self, forKey: .refreshToken)
         tokenExpiresAt = try container.decodeIfPresent(Double.self, forKey: .tokenExpiresAt)
         accountEmail = try container.decodeIfPresent(String.self, forKey: .accountEmail)

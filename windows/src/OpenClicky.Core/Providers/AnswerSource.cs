@@ -3,6 +3,7 @@
 // providers themselves (OpenClicky.Core.Answers) use this type.
 
 using OpenClicky.Core.Configuration;
+using OpenClicky.Core.Localization;
 
 namespace OpenClicky.Core.Providers;
 
@@ -15,6 +16,9 @@ public enum AnswerSource
     Groq,
     Mistral,
     Xai,
+    /// <summary>OpenCode Zen (opencode.ai/zen): Kimi, GLM, DeepSeek and more on one key. Not OpenCode Go, whose
+    /// endpoint is meant for coding agents only.</summary>
+    OpenCode,
     /// <summary>Models on this PC or the person's own server (OpenAI-compatible, no key needed): Ollama, LM Studio,
     /// and any other endpoint the person sets up.</summary>
     Ollama,
@@ -45,6 +49,7 @@ public static class AnswerSources
         AnswerSource.Groq => "Groq",
         AnswerSource.Mistral => "Mistral",
         AnswerSource.Xai => "Grok",
+        AnswerSource.OpenCode => "OpenCode",
         AnswerSource.Ollama => "Ollama",
         AnswerSource.LMStudio => "LM Studio",
         AnswerSource.CustomOpenAI => "your server",
@@ -56,19 +61,20 @@ public static class AnswerSources
 
     public static string DisplayName(this AnswerSource source) => source switch
     {
-        AnswerSource.Anthropic => "Claude (Anthropic key)",
+        AnswerSource.Anthropic => L.T("Claude (Anthropic key)"),
         AnswerSource.OpenAI => "OpenAI",
         AnswerSource.OpenRouter => "OpenRouter",
         AnswerSource.Gemini => "Google Gemini",
         AnswerSource.Groq => "Groq",
         AnswerSource.Mistral => "Mistral",
         AnswerSource.Xai => "xAI (Grok)",
-        AnswerSource.Ollama => "Ollama (on this PC)",
-        AnswerSource.LMStudio => "LM Studio (on this PC)",
-        AnswerSource.CustomOpenAI => "Your OpenAI-compatible server",
-        AnswerSource.ClaudeCodePlan => "Claude Code (your Claude plan)",
-        AnswerSource.CodexPlan => "Codex (your ChatGPT plan)",
-        AnswerSource.OpenClickyAccount => "OpenClicky free credits",
+        AnswerSource.OpenCode => "OpenCode Zen",
+        AnswerSource.Ollama => L.T("Ollama (on this PC)"),
+        AnswerSource.LMStudio => L.T("LM Studio (on this PC)"),
+        AnswerSource.CustomOpenAI => L.T("Your OpenAI-compatible server"),
+        AnswerSource.ClaudeCodePlan => L.T("Claude Code (your Claude plan)"),
+        AnswerSource.CodexPlan => L.T("Codex (your ChatGPT plan)"),
+        AnswerSource.OpenClickyAccount => L.T("OpenClicky free credits"),
         _ => source.ToString(),
     };
 
@@ -82,6 +88,9 @@ public static class AnswerSources
         AnswerSource.Groq => "meta-llama/llama-4-scout-17b-16e-instruct",
         AnswerSource.Mistral => "mistral-medium-latest",
         AnswerSource.Xai => "grok-4",
+        // Kimi K3 reads screenshots on Zen's chat completions endpoint; K2.5 and K2.6 answered
+        // "Model access is disabled" on 2026-11-05.
+        AnswerSource.OpenCode => "kimi-k3",
         _ => null, // the CLI's or backend's own; a local source's is the first model it serves (LocalModels)
     };
 
@@ -105,6 +114,7 @@ public static class AnswerSources
         AnswerSource.Groq => new Uri("https://api.groq.com/openai/v1/chat/completions"),
         AnswerSource.Mistral => new Uri("https://api.mistral.ai/v1/chat/completions"),
         AnswerSource.Xai => new Uri("https://api.x.ai/v1/chat/completions"),
+        AnswerSource.OpenCode => new Uri("https://opencode.ai/inference/openai/v1/chat/completions"),
         _ => null,
     };
 }

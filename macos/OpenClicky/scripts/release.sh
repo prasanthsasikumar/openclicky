@@ -99,17 +99,36 @@ fi
 
 # A secure timestamp is what notarization checks; a local install does not need one, and Apple's
 # timestamp server fails often enough that an unattended `--no-notarize` build should not depend on it.
+TSA_IPV4_URL=""   # set once the IPv4 fallback has worked, so later files go straight to it
 sign_with_timestamp() {
   local attempt
   if [[ -z "$NOTARY_PROFILE" ]]; then
     codesign --force --options runtime --timestamp=none "$@"
     return $?
   fi
-  for attempt in 1 2 3 4; do
+  if [[ -n "$TSA_IPV4_URL" ]] && codesign --force --options runtime --timestamp="$TSA_IPV4_URL" "$@"; then
+    return 0
+  fi
+  for attempt in 1 2; do
     if codesign --force --options runtime --timestamp "$@"; then return 0; fi
     echo "  codesign (timestamp) failed, attempt $attempt; retrying in 5 s" >&2
     sleep 5
   done
+  # timestamp.apple.com also resolves to IPv6, and on some networks IPv6 to it silently drops the
+  # request (2026-11-30: every attempt failed for an hour while the IPv4 address answered at once).
+  # Fall back to the IPv4 address itself.
+  local tsa_ip
+  tsa_ip="$(dig +short -t A timestamp.apple.com 2>/dev/null | grep -E '^[0-9]+(\.[0-9]+){3}$' | head -1)"
+  if [[ -n "$tsa_ip" ]]; then
+    for attempt in 1 2 3; do
+      if codesign --force --options runtime --timestamp="http://$tsa_ip/ts01" "$@"; then
+        TSA_IPV4_URL="http://$tsa_ip/ts01"
+        return 0
+      fi
+      echo "  codesign (timestamp via $tsa_ip) failed, attempt $attempt; retrying in 10 s" >&2
+      sleep 10
+    done
+  fi
   return 1
 }
 echo "▸ OpenClicky $VERSION (build $BUILD_NUMBER, $COMMIT) — signing as '$SIGN_IDENTITY' team $TEAM_ID"
@@ -271,11 +290,17 @@ if [[ $PUBLISH -eq 1 ]]; then
   node "$NOTES_SCRIPT" github "$VERSION" --platforms mac --mac-signing "$MAC_SIGNING" --repo "$GITHUB_REPO" > "$NOTES_FILE"
   RELEASE_ASSETS=("$ZIP_PATH" "$DMG_PATH")
   [[ -n "$APPCAST_PATH" ]] && RELEASE_ASSETS+=("$APPCAST_PATH")
+  # Every Mac's update check reads releases/latest/download/appcast.xml, so only a release that
+  # carries appcast.xml may be latest (scripts/keep-mac-latest.sh, mac-feed-watch.yml).
+  if [[ -n "$APPCAST_PATH" ]]; then LATEST_FLAG="--latest"; else LATEST_FLAG="--latest=false"; fi
   if gh release view "$TAG" --repo "$GITHUB_REPO" >/dev/null 2>&1; then
     gh release upload "$TAG" "${RELEASE_ASSETS[@]}" --repo "$GITHUB_REPO" --clobber
+    [[ -n "$APPCAST_PATH" ]] && gh release edit "$TAG" --repo "$GITHUB_REPO" --latest >/dev/null
   else
-    gh release create "$TAG" "${RELEASE_ASSETS[@]}" --repo "$GITHUB_REPO" --title "OpenClicky $VERSION" --notes-file "$NOTES_FILE"
+    gh release create "$TAG" "${RELEASE_ASSETS[@]}" --repo "$GITHUB_REPO" "$LATEST_FLAG" --title "OpenClicky $VERSION" --notes-file "$NOTES_FILE"
   fi
+  [[ -z "$APPCAST_PATH" ]] && echo "▸ WARNING: no appcast.xml attached, so $TAG was NOT made latest; Macs keep the previous release"
+  GITHUB_REPOSITORY="$GITHUB_REPO" "$REPO_DIR/scripts/keep-mac-latest.sh" --check || echo "▸ WARNING: the Mac update feed is broken; run scripts/keep-mac-latest.sh"
   gh release view "$TAG" --repo "$GITHUB_REPO" --json url --jq .url
   # The Homebrew cask (flowsxr/homebrew-tap) installs and checks the new dmg, then bumps
   # itself; this only starts it now instead of at its next six-hourly run.

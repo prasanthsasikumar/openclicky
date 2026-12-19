@@ -275,7 +275,8 @@ public sealed class ClaudeAPI
         if (route.Kind == ProviderRouteKind.AnswerProvider)
         {
             var result = await AnswerThroughProviderAsync(route.Source!.Value, images, systemPrompt, conversationHistory,
-                                                          userPrompt, tools, maxTokens, onTextChunk, cancellationToken).ConfigureAwait(false);
+                                                          userPrompt, tools, maxTokens, onTextChunk, cancellationToken,
+                                                          forDrawing ? AnswerPurpose.Drawing : AnswerPurpose.Answer).ConfigureAwait(false);
             return (result.Text, result.ToolCalls, stopwatch.Elapsed);
         }
 
@@ -342,9 +343,16 @@ public sealed class ClaudeAPI
                     throw streamFailure;
                 }
                 // A cut-off answer is still spoken as it is; the log says why it ended early.
-                if (StopReason(eventPayload) == "max_tokens")
+                var stopReason = StopReason(eventPayload);
+                if (stopReason == "max_tokens")
                 {
                     AppLog.Write($"claude: answer cut off at max_tokens ({accumulatedResponseText.Length} chars)");
+                }
+                // Claude's safety classifier stopped the answer (it may have started): said plainly, not spoken half.
+                if (stopReason == SafetyBlock.AnthropicStopReason)
+                {
+                    AppLog.Write($"claude: answer stopped by the safety filter after {accumulatedResponseText.Length} chars");
+                    throw new SafetyBlockException(stopReason);
                 }
 
                 // We care about content_block_delta events that contain text chunks
@@ -378,7 +386,8 @@ public sealed class ClaudeAPI
         IReadOnlyList<JsonObject> tools,
         int maxTokens,
         Action<string> onTextChunk,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        AnswerPurpose purpose = AnswerPurpose.Answer)
     {
         var provider = await makeAnswerProvider(source, Credentials(), cancellationToken).ConfigureAwait(false);
         var answerRequest = new AnswerRequest(
@@ -387,7 +396,11 @@ public sealed class ClaudeAPI
             conversationHistory.Select(turn => new AnswerRequest.Turn(turn.UserPlaceholder, turn.AssistantResponse)),
             userPrompt,
             tools.Select(AnswerTool).OfType<AnswerRequest.Tool>(),
-            maxTokens);
+            maxTokens)
+        {
+            // A drawing says so: Codex on a ChatGPT plan then sends it in pieces.
+            Purpose = purpose,
+        };
         var answerSoFar = new StringBuilder();
         var piecesLock = new object();
         var result = await provider.AnswerAsync(answerRequest, piece =>
