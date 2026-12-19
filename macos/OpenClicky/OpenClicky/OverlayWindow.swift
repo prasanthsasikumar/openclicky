@@ -227,8 +227,12 @@ struct BlueCursorView: View {
 
     var body: some View {
         ZStack {
-            // Nearly transparent background (helps with compositing)
-            Color.black.opacity(0.001)
+            // Fills the screen so everything below is laid out against it. It must be fully clear:
+            // with even a 0.001 tint here, a window screenshot (⇧⌘4, space) picked this overlay
+            // instead of the window under the pointer and saved an empty full-screen image
+            // (seen on macOS 27.2, 2026-12-13; `sharingType = .none` is no cure, the overlay is
+            // still picked and the capture then fails).
+            Color.clear
 
             // Welcome speech bubble (first launch only)
             if isCursorOnThisScreen && showWelcome && !welcomeText.isEmpty {

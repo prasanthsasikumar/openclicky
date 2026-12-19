@@ -105,7 +105,7 @@ internal static class PointerTiles
     }
 
     /// <summary>The chosen tile's check: an accent circle with a white tick, at its top right corner.</summary>
-    private static FrameworkElement Check()
+    internal static FrameworkElement Check()
     {
         var circle = new Ellipse { Width = 18, Height = 18 };
         circle.SetResourceReference(Shape.FillProperty, SettingsLook.Accent);

@@ -81,7 +81,7 @@ means existing users hear a new voice after the backend deploy.
 default. Backend picks the model from `language`. The OpenAI fallback inside `speakOnGrant` is unchanged.
 
 **Settings.** On the Voice section of the Clicky page (Mac `SettingsClickyPage.swift`, Windows
-`SettingsClickyPage.cs`), for anyone signed in (`hasAccount`), a grid of tiles: icon, name, trait, a check
+`SettingsClickyPage.cs`), only while the free voice is the one speaking (picked, or Automatic landing on it; changed 2026-12-03 after Prasanth saw it under Kokoro), a grid of tiles: icon, name, trait, a check
 on the chosen one. Clicking a tile chooses it, plays its sample, and sets the answer voice to the free voice (`.account`), so someone with their own key hears what they picked (Prasanth, 2026-12-03). Stored as a new setting
 (`accountVoiceID`), synced into the `/tts` request by `AnswerVoicePlayer` on both platforms.
 

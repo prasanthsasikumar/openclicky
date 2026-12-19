@@ -36,6 +36,8 @@ enum ReplyLanguage {
         Choice(code: "es", name: "Español"),
         Choice(code: "fr", name: "Français"),
         Choice(code: "de", name: "Deutsch"),
+        Choice(code: "it", name: "Italiano"),
+        Choice(code: "pt", name: "Português"),
         Choice(code: "ja", name: "日本語"),
         Choice(code: "ko", name: "한국어"),
         Choice(code: "zh", name: "中文"),

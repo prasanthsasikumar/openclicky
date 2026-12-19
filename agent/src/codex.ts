@@ -1,3 +1,4 @@
+import { PROFILE_ID, effectiveAccess, recordWebThread, usesPermissionProfiles, type AccessMode } from "./access.js";
 import { spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import { JsonRpcStdio } from "./jsonrpc.js";
@@ -135,10 +136,20 @@ export interface TurnSummary {
  * isolated CODEX_HOME, JSON-RPC over stdio, thread start/resume, turn start, approvals,
  * and collection of the final agent message + artifacts.
  */
+/**
+ * The sandbox a thread runs in. On macOS, one of the two permission profiles (access.ts); elsewhere
+ * Codex's `workspace-write` sandbox, network off, as before.
+ */
+export function threadPermissions(access: AccessMode, platform: NodeJS.Platform = process.platform): Record<string, unknown> {
+  if (!usesPermissionProfiles(platform)) return { sandbox: "workspace-write" };
+  return { permissions: PROFILE_ID[access] };
+}
+
 export class CodexAgent {
   private child?: ChildProcess;
   private rpc?: JsonRpcStdio;
   private exited?: Promise<never>;
+  private configRefusal?: string;
 
   constructor(
     private cfg: AgentConfig,
@@ -161,6 +172,10 @@ export class CodexAgent {
     child.stderr.setEncoding("utf8");
     child.stderr.on("data", (d: string) => {
       if (this.cfg.verbose) process.stderr.write(d.replace(/^/gm, "[codex] "));
+      // Codex does not stop on a config it cannot accept: it says so here and carries on with its
+      // own defaults, which are not our sandbox rules. run() refuses to go on from that.
+      const refused = /Invalid configuration[^\n]*/.exec(d);
+      if (refused) this.configRefusal = refused[0].replace(/\[[0-9;]*m/g, "").replace(/[^\x20-\x7e]/g, "").trim();
     });
     this.exited = new Promise<never>((_, reject) => {
       child.once("error", (e) => reject(new Error(`failed to start ${this.cfg.codexBin}: ${e.message}`)));
@@ -218,11 +233,11 @@ export class CodexAgent {
     this.log(`auto-answered ${method}`);
   }
 
-  private threadOptions(): Record<string, unknown> {
+  private threadOptions(access: AccessMode): Record<string, unknown> {
     return {
       cwd: this.cfg.workspace,
       approvalPolicy: this.hooks.onApproval ? "on-request" : "never",
-      sandbox: "workspace-write",
+      ...threadPermissions(access),
       ...(this.cfg.model ? { model: this.cfg.model } : {}),
     };
   }
@@ -231,12 +246,16 @@ export class CodexAgent {
     const rpc = this.rpc;
     if (!rpc) throw new Error("CodexAgent.start() must be called first");
     const cwd = this.cfg.workspace;
+    if (this.configRefusal) throw new Error(`Codex refused OpenClicky's configuration, so nothing was run (${this.configRefusal})`);
 
+    // A thread that has read the web is resumed as a web thread, whatever this run asked for.
+    const access = effectiveAccess(this.cfg.access, this.cfg.codexHome, opts.threadId);
     const started = opts.threadId
-      ? await this.race(rpc.request<any>("thread/resume", { threadId: opts.threadId, ...this.threadOptions() }))
-      : await this.race(rpc.request<any>("thread/start", this.threadOptions()));
+      ? await this.race(rpc.request<any>("thread/resume", { threadId: opts.threadId, ...this.threadOptions(access) }))
+      : await this.race(rpc.request<any>("thread/start", this.threadOptions(access)));
     const threadId: string = started.thread.id;
-    this.log(`${opts.threadId ? "resumed" : "started"} thread ${threadId} (model ${started.model}, provider ${started.modelProvider})`);
+    if (access === "web") recordWebThread(this.cfg.codexHome, threadId);
+    this.log(`${opts.threadId ? "resumed" : "started"} thread ${threadId} (model ${started.model}, provider ${started.modelProvider}, access ${access})`);
 
     const input: Array<Record<string, unknown>> = [{ type: "text", text: task }];
     if (opts.imagePath) {

@@ -122,6 +122,110 @@ final class RealtimeVoiceClient: NSObject, ObservableObject {
     var frontAppProvider: (() -> pid_t?)?
     /// The last thing the user said, given to Claude when it has to locate an icon.
     private var lastUserTranscript: String?
+    /// Counts the person's turns (a press of the talk key, a typed request, an utterance in
+    /// hands-free). A risky action is confirmed by what they say on the turn after it was asked about.
+    private var userTurn = 0
+    /// What they said or typed on this turn, once it is known: typed words at once, spoken ones
+    /// when the transcript arrives (often after the model has already begun to answer).
+    private var wordsOfThisUserTurn: String?
+    /// The conversation item holding this turn's audio, so an earlier turn's late transcript is
+    /// not taken for this one's.
+    private var userTurnItemId: String?
+    /// Actions taken for this turn's request (`TaskActions.maximumActionsPerRequest`).
+    private var actionsThisRequest = 0
+    /// The risky click or key press that was refused and asked about (`TaskConfirmation`).
+    private var pendingConfirmation: PendingTaskConfirmation?
+
+    /// After asking "Shall I press Send?" in push-to-talk, the microphone opens by itself for the
+    /// answer, so a yes does not need the talk keys held again.
+    enum AnswerListening { case started, sent, heardNothing }
+    var onAnswerListening: ((AnswerListening) -> Void)?
+    private var answerListeningTask: Task<Void, Never>?
+    private var isListeningForAnAnswer = false
+    /// The question is over once playback has been quiet this long; the answer may take this long
+    /// to begin, ends after this much quiet, and is cut off at the longest.
+    nonisolated static let answerSpeechLevel: CGFloat = 0.08
+    nonisolated static let answerSecondsToBegin: Double = 5
+    nonisolated static let answerQuietSecondsThatEndIt: Double = 0.9
+    nonisolated static let answerLongestSeconds: Double = 8
+
+    /// What to do with an open answer microphone: nil to keep listening.
+    nonisolated static func answerListeningVerdict(secondsOpen: Double, secondsSinceSpeech: Double?) -> AnswerListening? {
+        guard let secondsSinceSpeech else { return secondsOpen >= answerSecondsToBegin ? .heardNothing : nil }
+        return secondsSinceSpeech >= answerQuietSecondsThatEndIt || secondsOpen >= answerLongestSeconds ? .sent : nil
+    }
+
+    private func listenForTheAnswerIfOneWasAsked() {
+        guard turnMode == .pushToTalk, let pending = pendingConfirmation, pending.userTurn == userTurn, !isListeningForAnAnswer else { return }
+        answerListeningTask?.cancel()
+        answerListeningTask = Task { @MainActor [weak self] in
+            // The question has to finish playing first, or the microphone hears it.
+            let playbackDeadline = Date().addingTimeInterval(15)
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            while let self, self.isSpeaking, Date() < playbackDeadline { try? await Task.sleep(nanoseconds: 100_000_000) }
+            try? await Task.sleep(nanoseconds: 350_000_000)
+            guard !Task.isCancelled, let self, self.pendingConfirmation == pending, self.userTurn == pending.userTurn, !self.pushToTalkArmed else { return }
+            self.log("listening for the answer to \(pending.signature)")
+            self.isListeningForAnAnswer = true
+            self.beginPushToTalk()
+            self.onAnswerListening?(.started)
+            let openedAt = Date()
+            var lastSpeechAt: Date?
+            var verdict: AnswerListening?
+            // A room with music or a fan in it is louder than the fixed level all the time: speech
+            // is what stands clear of the quietest the microphone has been since it opened.
+            var quietestLevel: CGFloat = 1
+            var loudestLevel: CGFloat = 0
+            while verdict == nil {
+                try? await Task.sleep(nanoseconds: 100_000_000)
+                // The talk keys took the turn over, or esc stopped it.
+                guard !Task.isCancelled, self.isListeningForAnAnswer, self.pushToTalkArmed else { return }
+                let level = self.inputLevel
+                quietestLevel = min(quietestLevel, level)
+                loudestLevel = max(loudestLevel, level)
+                if level >= max(Self.answerSpeechLevel, quietestLevel * 3 + 0.03) { lastSpeechAt = Date() }
+                verdict = Self.answerListeningVerdict(secondsOpen: Date().timeIntervalSince(openedAt),
+                                                      secondsSinceSpeech: lastSpeechAt.map { Date().timeIntervalSince($0) })
+            }
+            self.isListeningForAnAnswer = false
+            if verdict == .sent {
+                self.log("answer heard; sending it (level \(String(format: "%.2f", quietestLevel))–\(String(format: "%.2f", loudestLevel)))")
+                self.onAnswerListening?(.sent)
+                self.endPushToTalk()
+            } else {
+                // Nothing said: the question stays open for the talk keys, as if this never ran.
+                self.log("no answer heard; the question stays open (level \(String(format: "%.2f", quietestLevel))–\(String(format: "%.2f", loudestLevel)))")
+                self.pushToTalkArmed = false
+                self.stopForwardingMicrophone()
+                self.pushToTalkTurnAudioBytes = 0
+                try? self.send(["type": "input_audio_buffer.clear"])
+                self.userTurn = pending.userTurn
+                self.onAnswerListening?(.heardNothing)
+                self.scheduleIdlePauseIfNeeded()
+            }
+        }
+    }
+
+    private func beginUserTurn(words: String? = nil) {
+        userTurn += 1
+        wordsOfThisUserTurn = words
+        userTurnItemId = nil
+        actionsThisRequest = 0
+    }
+
+    /// Whether the person said yes to this action on this turn, having been asked on their last.
+    /// Waits a moment for the transcript, which trails the model's tool call.
+    private func hasYes(for signature: String) async -> Bool {
+        guard let pending = pendingConfirmation, pending.signature == signature, userTurn == pending.userTurn + 1 else { return false }
+        let turn = userTurn
+        for _ in 0..<12 where wordsOfThisUserTurn == nil && userTurn == turn {
+            try? await Task.sleep(nanoseconds: 250_000_000)
+        }
+        guard userTurn == turn else { return false }
+        let confirmed = TaskConfirmation.isConfirmed(signature: signature, pending: pending, userTurn: turn, wordsOfThisTurn: wordsOfThisUserTurn)
+        log("confirmation for \(signature): \(confirmed ? "they said yes" : "no yes heard")")
+        return confirmed
+    }
 
     /// Waits for every queued `point_at` to resolve and fly (the smoke harness exits after this).
     func awaitPendingPointing() async {
@@ -266,9 +370,18 @@ final class RealtimeVoiceClient: NSObject, ObservableObject {
     continuous, and while that runs, "stop" means call stop_scrolling. "Look for" a file is find_files; "look for" words on this page is find_on_page. \
     A link opens in the same tab; pass new_tab only when they say "in a new tab" or "in another tab". "Go to that tab", \
     "next tab", "the YouTube tab" is switch_tab. To pause, stop or play a video on a web page, click on the video. \
-    \(CompanionManager.commandOrQuestionInstruction) \
-    For anything bigger (creating or editing files or code, running commands, using integrations, research, \
-    multi-step tasks), first say one short sentence acknowledging it, then call the send_to_agent \
+    \(CompanionManager.commandOrQuestionInstruction) \(CompanionManager.sendsAfterAYesInstruction) \
+    When they ask you to do something in the apps on screen that takes several steps ("search for flights to Boston", \
+    "open settings and turn on dark mode", "fill in my name here"), do it yourself, one action at a time: say one short \
+    sentence first, then click, type_text, press_key, scroll, open_app or open_url; after each action you get a fresh \
+    screenshot, so look at it and take the next step from what it shows, not from what you expected. To type, click \
+    the text box first unless the cursor is already in it; type_text never presses Return, so call press_key with \
+    return to submit a search or an address. Do not talk between steps; when it is done, say in one sentence what you \
+    did. If a step did not change the screen, try once another way, then say what is in the way. Never type a \
+    password or a card number, and never work around a refused action: when click or press_key answers that it \
+    needs their yes, ask them and wait for it. \
+    For anything bigger that is not on screen (creating or editing files or code, running commands, using \
+    integrations, research), first say one short sentence acknowledging it, then call the send_to_agent \
     tool with a clear, self-contained task, and afterwards tell the user in one sentence what happened. \
     Never pretend work was done without the tool. Do not read file paths aloud character by character. \
     When the screen context quotes text they highlighted or the text box they are in, and they ask you to rephrase, \
@@ -609,8 +722,11 @@ final class RealtimeVoiceClient: NSObject, ObservableObject {
         model: String,
         mode: TurnMode,
         instructions connectInstructions: String,
+        dialect sessionDialect: RealtimeWireDialect? = nil,
         whileWaitingForHandshake: () async throws -> Void
     ) async throws {
+        // Tests hand in the vendor's translation; the app sets it before it opens the socket.
+        if let sessionDialect { dialect = sessionDialect }
         webSocketTask = socket
         isSocketOpen = false
         socket.resume()
@@ -717,7 +833,7 @@ final class RealtimeVoiceClient: NSObject, ObservableObject {
         let clickTool: [String: Any] = [
             "type": "function",
             "name": Self.clickToolName,
-            "description": "Click a link, button or field on screen for the user, the way they would with the mouse. Use it when they tell you to click or open something they can see ('click the first link', 'open that video', 'press Sign in'); point_at is for teaching instead. Same arguments as point_at: always pass the element's visible text. A link opens in the same tab unless new_tab is true. It never presses anything that sends, buys, pays, deletes or confirms; those it points at for them to click.",
+            "description": "Click a link, button or field on screen for the user, the way they would with the mouse. Use it when they tell you to click or open something they can see ('click the first link', 'open that video', 'press Sign in'); point_at is for teaching instead. Same arguments as point_at: always pass the element's visible text. A link opens in the same tab unless new_tab is true. Call it for a button that sends, buys, pays, deletes or confirms too when they asked for that: the first call only points at it and tells you to ask them, and the same call after they say yes presses it.",
             "parameters": Self.clickToolParameters(pointParameters: pointTool["parameters"] as? [String: Any] ?? [:]),
         ]
         // Ending hands-free by voice only makes sense while hands-free is on.
@@ -727,7 +843,7 @@ final class RealtimeVoiceClient: NSObject, ObservableObject {
             "session": [
                 "type": "realtime",
                 "instructions": text,
-                "tools": [tool, pointTool, clickTool, WriteInPlace.realtimeToolDefinition()] + MacAction.realtimeToolDefinitions() + handsFreeTools + (pluginToolsProvider?() ?? []),
+                "tools": [tool, pointTool, clickTool, WriteInPlace.realtimeToolDefinition()] + MacAction.realtimeToolDefinitions() + MacAction.taskToolDefinitions() + handsFreeTools + (pluginToolsProvider?() ?? []),
                 "tool_choice": "auto",
                 "audio": ["input": input, "output": output],
             ],
@@ -788,6 +904,13 @@ final class RealtimeVoiceClient: NSObject, ObservableObject {
     /// Shortcut pressed: interrupt any reply and stream the microphone.
     func beginPushToTalk() {
         lastTurnStartedAt = Date()
+        if isListeningForAnAnswer, pushToTalkArmed {
+            // The talk keys were pressed while the answer microphone was open: the same turn, now theirs.
+            isListeningForAnAnswer = false
+            answerListeningTask?.cancel()
+            return
+        }
+        beginUserTurn()
         pushToTalkTurnAudioBytes = 0
         pushToTalkTailTask?.cancel()
         pushToTalkTailTask = nil
@@ -862,6 +985,7 @@ final class RealtimeVoiceClient: NSObject, ObservableObject {
     /// is spoken, so the audio graph is started for playback.
     func sendTextTurn(_ text: String) async {
         lastTurnStartedAt = Date()
+        beginUserTurn(words: text)
         pushToTalkTailTask?.cancel()
         pushToTalkTailTask = nil
         idlePauseTask?.cancel()
@@ -1246,11 +1370,22 @@ final class RealtimeVoiceClient: NSObject, ObservableObject {
                 let trimmed = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !trimmed.isEmpty {
                     lastUserTranscript = trimmed
+                    // This turn's words, unless the transcript is a late one from an earlier turn.
+                    let itemId = event["item_id"] as? String
+                    if itemId == nil || userTurnItemId == nil || itemId == userTurnItemId { wordsOfThisUserTurn = trimmed }
+                    // A vendor that replies on its own (Gemini Live) hands the words over one event
+                    // ahead of the reply to them. That reply counts as on its way while the words
+                    // are handled, so a listener that cuts it (the drawing gate, issue #124) cancels
+                    // it; before this nothing was known to cancel and the reply played over the drawing.
+                    if event["reply_follows"] as? Bool == true { replyIsOnItsWay = true }
                     onTranscript?(.user, trimmed)
                 }
             }
         case "input_audio_buffer.committed":
             log(type)
+            // Hands-free has no key press: the committed utterance is where the turn begins.
+            if currentMode == .alwaysOn { beginUserTurn() }
+            userTurnItemId = event["item_id"] as? String
             if currentMode == .alwaysOn {
                 await attachScreenContext()
                 requestTurnResponse()
@@ -1275,6 +1410,7 @@ final class RealtimeVoiceClient: NSObject, ObservableObject {
             if let responseId = event["response_id"] as? String, cancelledResponseIds.contains(responseId) { break }
             if let delta = event["delta"] as? String { enqueuePlayback(base64: delta) }
         case "response.output_audio_transcript.delta", "response.audio_transcript.delta":
+            if let responseId = event["response_id"] as? String, cancelledResponseIds.contains(responseId) { break }
             assistantTranscriptBuffer += event["delta"] as? String ?? ""
         case "response.output_audio_transcript.done", "response.audio_transcript.done":
             let transcript = (event["transcript"] as? String ?? assistantTranscriptBuffer).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1303,6 +1439,7 @@ final class RealtimeVoiceClient: NSObject, ObservableObject {
             }
             if !continued {
                 onResponseFinished?()
+                listenForTheAnswerIfOneWasAsked()
                 scheduleIdlePauseIfNeeded()
                 reconnectAfterGoAwayIfQuiet()
                 if stopListeningAfterGoodbye {
@@ -1330,8 +1467,19 @@ final class RealtimeVoiceClient: NSObject, ObservableObject {
            let parsed = try? JSONSerialization.jsonObject(with: Data(argumentsText.utf8)) as? [String: Any] {
             arguments = parsed
         }
+        // One request takes a bounded number of actions; pointing and talking are not counted.
+        if name != "point_at", name != Self.stopListeningToolName {
+            actionsThisRequest += 1
+            if !TaskActions.isWithinActionLimit(actionsSoFar: actionsThisRequest - 1) {
+                log("\(name) not run: \(TaskActions.maximumActionsPerRequest) actions already taken for this request")
+                let limitOutput = "Not done: this request has already taken \(TaskActions.maximumActionsPerRequest) actions, which is the limit. Stop here, tell them in a sentence how far you got, and ask whether to carry on."
+                try? send(["type": "conversation.item.create", "item": ["type": "function_call_output", "call_id": callId, "output": limitOutput]])
+                requestContinuation(after: event)
+                return
+            }
+        }
         switch MacAction.parse(toolName: name, arguments: arguments) {
-        case .action(let action):
+        case .action(let parsedAction):
             // Off the receive loop, in order. The output and the continuation go out when the
             // action is done; `requestContinuation` already handles one arriving after
             // response.done or after a cancel.
@@ -1344,7 +1492,17 @@ final class RealtimeVoiceClient: NSObject, ObservableObject {
                 await previousAction?.value
                 guard !Task.isCancelled, let self else { return }
                 let startedAt = Date()
+                var action = parsedAction
+                // Return where it could send: pressed only when they said yes to it on this turn.
+                if case .pressKey(let keyPress, _) = action, await self.hasYes(for: TaskConfirmation.signature(kind: "key", name: keyPress.name)) {
+                    self.pendingConfirmation = nil
+                    action = .pressKey(keyPress, confirmed: true)
+                }
+                guard !Task.isCancelled else { return }
                 let outcome = await self.onMacAction?(action) ?? .failed("OpenClicky is not available")
+                if case .keyNeedsConfirmation(let key) = outcome {
+                    self.pendingConfirmation = PendingTaskConfirmation(signature: TaskConfirmation.signature(kind: "key", name: key), userTurn: self.userTurn)
+                }
                 if outcome.thenLooksAtScreen {
                     if outcome.looksWithoutWaitingForAPage {
                         try? await Task.sleep(nanoseconds: 400_000_000)
@@ -1477,11 +1635,20 @@ final class RealtimeVoiceClient: NSObject, ObservableObject {
                 let location = CompanionManager.screenLocation(forScreenshotPoint: target.point, in: capture)
                 let clickOutput: String
                 let clickLog: String
-                if ScreenNavigation.clickIsRisky(label: label, text: elementText) {
-                    // Pointed at, never pressed: a misheard "click send" must not send.
+                // A control that commits something is pressed only after they said yes to it: a
+                // misheard "click send" must not send. Asked about on this turn, confirmed on the next.
+                let confirmationSignature = TaskConfirmation.signature(kind: "click", name: elementText.isEmpty ? label : elementText)
+                var waitsForAYes = ScreenNavigation.clickIsRisky(label: label, text: elementText)
+                if waitsForAYes, await self.hasYes(for: confirmationSignature) {
+                    self.pendingConfirmation = nil
+                    waitsForAYes = false
+                }
+                guard !Task.isCancelled else { return }
+                if waitsForAYes {
+                    self.pendingConfirmation = PendingTaskConfirmation(signature: confirmationSignature, userTurn: self.userTurn)
                     self.onPointAt?(target.point, label, capture)
-                    clickLog = "refused, it could commit something"
-                    clickOutput = "Not clicked: \(label) could send, buy, delete or confirm something, so the person clicks it themselves. The pointer is on it; tell them in a few words."
+                    clickLog = "not clicked, it could commit something: waits for a yes"
+                    clickOutput = "Not clicked: \(label) could send, buy, delete or confirm something. The pointer is on it. Ask them in a few words whether to go ahead (\"Shall I press \(label)?\"). Only when they then say yes, call click on it again with the same text; if they say anything else, leave it for them to click."
                 } else if !target.isLocated {
                     self.onPointAt?(target.point, label, capture)
                     clickLog = "refused, not found precisely"

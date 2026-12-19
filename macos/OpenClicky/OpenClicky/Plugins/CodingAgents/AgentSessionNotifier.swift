@@ -113,21 +113,21 @@ final class AgentSessionNotifier {
             let title = stalledSessions.isEmpty ? "\(noticeCount) sessions finished" : "\(noticeCount) sessions finished or may be waiting"
             let burstID = "agent-burst-" + (finishedSessions + stalledSessions).map(\.noticeID).joined(separator: "|")
             post(IslandNotice(id: burstID, tone: stalledSessions.isEmpty ? .done : .plain, title: title,
-                              detail: projectNames.joined(separator: ", "), actionTitle: nil, seconds: 12), nil)
+                              detail: projectNames.joined(separator: ", "), actionTitle: nil), nil)
             return
         }
 
         for finished in finishedSessions {
             let session = finished.session
             post(IslandNotice(id: finished.noticeID, tone: .done, title: "\(Self.noticeName(for: session.agent)) finished",
-                              detail: session.project, actionTitle: "Go to it", seconds: 10)) { [focusTerminal] in
+                              detail: session.project, actionTitle: "Go to it")) { [focusTerminal] in
                 focusTerminal(session)
             }
         }
         for stalled in stalledSessions {
             let session = stalled.session
             post(IslandNotice(id: stalled.noticeID, tone: .plain, title: "\(Self.noticeName(for: session.agent)) may be waiting for you",
-                              detail: "\(session.project) · \(session.activity.line)", actionTitle: "Go to it", seconds: 14)) { [focusTerminal] in
+                              detail: "\(session.project) · \(session.activity.line)", actionTitle: "Go to it")) { [focusTerminal] in
                 focusTerminal(session)
             }
         }

@@ -2,7 +2,9 @@
 
 Keys read here, the Mac app's own: `openaiApiKey`, `anthropicApiKey`, `openRouterApiKey`,
 `geminiApiKey`, `groqApiKey`, `mistralApiKey`, `xaiApiKey` and `sarvamKey` (own keys, sent straight to their
-vendor), `answerSource` and `answerModels` (where answers come from, and the model per source),
+vendor), `customOpenAIUrl` and `customOpenAIKey` (another provider or this computer: anything
+that speaks OpenAI's chat format; its model is `answerModels.customOpenAI`, or one it lists),
+`answerSource` and `answerModels` (where answers come from, and the model per source),
 `useClaudeCodePlan` / `useCodexPlan` (the plans), `token`, `refreshToken`, `tokenExpiresAt`,
 `accountEmail` and `backendUrl` (an OpenClicky account, the fallback), `language` (dictation and
 answers; English when unset), `speechVoice`, `elevenLabsApiKey`, `googleCloudApiKey` and
@@ -59,6 +61,11 @@ class LinuxSettings:
     groq_api_key: str | None = None
     mistral_api_key: str | None = None
     xai_api_key: str | None = None
+    # Another provider or this computer (Ollama, LM Studio, llama.cpp, Requesty…): the address as
+    # typed (answers.py turns it into the chat completions address) and a key, when it asks for one
+    # (the Windows client's names, there since its v0.11.0).
+    custom_openai_url: str | None = None
+    custom_openai_key: str | None = None
     # Sarvam (the Mac's `sarvamKey`): dictation in the Indian languages, and a voice.
     sarvam_api_key: str | None = None
     # Who speaks the answers (the Mac's `speechVoice`, see speech_voices.py; None: Automatic), and
@@ -129,6 +136,11 @@ class LinuxSettings:
     account_email: str | None = None
 
     @property
+    def custom_openai_model(self) -> str | None:
+        """The model named for the person's own address (`answerModels.customOpenAI`); None: one it lists."""
+        return _cleaned((self.answer_models or {}).get("customOpenAI"))
+
+    @property
     def bare_language_code(self) -> str | None:
         """"en-IN" → "en": the transcription APIs take the language alone."""
         if not self.language_code:
@@ -161,6 +173,8 @@ def load_settings(shell_json_path: Path | None = None, environment: dict[str, st
         groq_api_key=_cleaned(raw.get("groqApiKey")),
         mistral_api_key=_cleaned(raw.get("mistralApiKey")),
         xai_api_key=_cleaned(raw.get("xaiApiKey")),
+        custom_openai_url=_cleaned(raw.get("customOpenAIUrl")),
+        custom_openai_key=_cleaned(raw.get("customOpenAIKey")),
         sarvam_api_key=_cleaned(raw.get("sarvamKey")),
         speech_voice=_cleaned(raw.get("speechVoice")) if _cleaned(raw.get("speechVoice")) not in ("auto", "automatic", "cloud") else None,
         elevenlabs_api_key=_cleaned(raw.get("elevenLabsApiKey")),
@@ -241,6 +255,10 @@ SETTINGS_FIELDS = {
     "groq_api_key": "groqApiKey",
     "mistral_api_key": "mistralApiKey",
     "xai_api_key": "xaiApiKey",
+    "custom_openai_url": "customOpenAIUrl",
+    "custom_openai_key": "customOpenAIKey",
+    # Written inside the `answerModels` map, under "customOpenAI"; every other source's model stays.
+    "custom_openai_model": "answerModels",
     "sarvam_api_key": "sarvamKey",
     "speech_voice": "speechVoice",
     "elevenlabs_api_key": "elevenLabsApiKey",
@@ -335,6 +353,17 @@ def save_settings(changes: dict[str, str | None], shell_json_path: Path | None =
                 current.pop(json_key, None)
             else:
                 current[json_key] = switched_on
+            continue
+        if field_name == "custom_openai_model":
+            models = dict(current[json_key]) if isinstance(current.get(json_key), dict) else {}
+            if _cleaned(value) is None:
+                models.pop("customOpenAI", None)
+            else:
+                models["customOpenAI"] = _cleaned(value)
+            if models:
+                current[json_key] = models
+            else:
+                current.pop(json_key, None)
             continue
         if field_name == "glass_level":
             level = round(float(value), 2) if value not in (None, "") else 0.6

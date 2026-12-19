@@ -115,8 +115,8 @@ final class IslandReplyController {
     /// Bumped by every new question, so a late reply or late next questions land nowhere.
     private var generation = 0
     static let tick: TimeInterval = 0.1
-    static let secondsAfterTheAnswer: Double = 22
-    static let secondsForNextQuestionsOnly: Double = 30
+    static let secondsAfterTheAnswer: Double = IslandCountdownRing.seconds
+    static let secondsForNextQuestionsOnly: Double = IslandCountdownRing.seconds
 
     private var idleSubscription: AnyCancellable?
 

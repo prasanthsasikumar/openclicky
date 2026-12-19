@@ -12,6 +12,7 @@ using OpenClicky.Core.Dictation;
 using OpenClicky.Core.Platform;
 using OpenClicky.Core.Pointing;
 using OpenClicky.Core.Providers;
+using OpenClicky.Core.Speech;
 using OpenClicky.Core.Localization;
 
 namespace OpenClicky.Core.Settings;
@@ -199,6 +200,9 @@ public interface ISettingsServices
 
     /// <summary>Writes speechVoice to shell.json (null for Automatic); picking Kokoro downloads it.</summary>
     void PickVoice(string voiceId);
+
+    /// <summary>The free-voice gallery's click: that voice becomes the free voice, and the free voice speaks.</summary>
+    void PickAccountVoice(AccountVoice voice);
 
     /// <summary>VoicePreview.play(voice): "hi, i'm clicky. this is how i sound."</summary>
     Task PreviewVoiceAsync(string voiceId);
@@ -443,6 +447,8 @@ public sealed class DetachedSettingsServices(IProcessRunner? processes = null) :
             HasMoreVoices = offered.Count < AllVoiceIds.Length,
         };
     }
+
+    public void PickAccountVoice(AccountVoice voice) => OpenClickyConfiguration.Update(shell => AccountVoiceChoice.Apply(voice, shell));
 
     public void PickVoice(string voiceId)
     {

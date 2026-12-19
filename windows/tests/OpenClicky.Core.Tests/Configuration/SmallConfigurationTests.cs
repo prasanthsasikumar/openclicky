@@ -25,6 +25,23 @@ public sealed class AppRegionTests
         Assert.Equal(ReplyLanguage.Choices.Count, ReplyLanguage.ChoicesFor(AppRegion.India, "en").Count);
     }
 
+    // Issue #110: Italian and Portuguese were heard and had voices, but could not be picked as the
+    // language Clicky answers in.
+    [Theory]
+    [InlineData("it", "Italian")]
+    [InlineData("pt", "Portuguese")]
+    public void ItalianAndPortugueseCanBeTheReplyLanguage(string code, string englishName)
+    {
+        Assert.Contains(ReplyLanguage.ChoicesFor(AppRegion.World, "en"), choice => choice.Code == code);
+        Assert.Contains(ReplyLanguage.ChoicesFor(AppRegion.India, "en"), choice => choice.Code == code);
+        // What follows the language: the on-device voice, the Polly voice, and both transcribers.
+        Assert.NotNull(OpenClicky.Core.Speech.KokoroVoice.SpeakerFor(code, null));
+        Assert.NotNull(OpenClicky.Core.Speech.CloudVoiceRequests.PollyVoice(code));
+        Assert.True(OpenClicky.Core.Dictation.ParakeetFacts.Hears(code));
+        Assert.True(OpenClicky.Core.Speech.AssemblyAIStreamingTranscriptionProvider.Hears(code));
+        Assert.StartsWith($"Always speak and write in {englishName}.", ReplyLanguage.Instruction(code));
+    }
+
     [Fact]
     public void RegionsHaveTheMacsRawValuesAndTitles()
     {

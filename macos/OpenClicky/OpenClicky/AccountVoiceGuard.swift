@@ -15,8 +15,9 @@ import Foundation
 
 /// How long an account piece may take before the local voice speaks instead.
 enum AccountVoiceDeadline {
-    /// The first piece is what the person waits for in silence after "thinking…".
-    static let firstPieceSeconds: TimeInterval = 2.5
+    /// The first piece is what the person waits for in silence after "thinking…". Fetched whole, it
+    /// takes about 2 s from India to the US server (measured 2026-12-03); 2.5 s was too close.
+    static let firstPieceSeconds: TimeInterval = 4
     /// Later pieces are fetched while earlier ones play, so they have room before anyone hears a gap.
     static let laterPieceSeconds: TimeInterval = 6
 
@@ -82,7 +83,7 @@ final class AnswerVoiceSession {
     }
 
     private enum AccountPieceOutcome {
-        case audio(Data)
+        case audio(SpokenAudio)
         case tooSlow
         case failed(Error)
         /// Another piece fell back while this one waited: no need to wait out its own deadline.
@@ -90,8 +91,8 @@ final class AnswerVoiceSession {
     }
 
     private let speaksWithAccountVoice: Bool
-    private let fetchAccountAudio: (String) async throws -> Data
-    private let fetchFallbackAudio: (String) async throws -> Data
+    private let fetchAccountAudio: (String) async throws -> SpokenAudio
+    private let fetchFallbackAudio: (String) async throws -> SpokenAudio
     private let deadlineSeconds: (Int) -> TimeInterval
     private let onFirstAccountAudio: (TimeInterval) -> Void
     private let onAccountTrouble: (AccountTrouble) -> Void
@@ -106,8 +107,8 @@ final class AnswerVoiceSession {
     /// `fetchAccountAudio` is only used when `speaksWithAccountVoice`; otherwise every piece goes to
     /// `fetchFallbackAudio`, which is then simply the voice that speaks.
     init(speaksWithAccountVoice: Bool,
-         fetchAccountAudio: @escaping (String) async throws -> Data,
-         fetchFallbackAudio: @escaping (String) async throws -> Data,
+         fetchAccountAudio: @escaping (String) async throws -> SpokenAudio,
+         fetchFallbackAudio: @escaping (String) async throws -> SpokenAudio,
          deadlineSeconds: @escaping (Int) -> TimeInterval = AccountVoiceDeadline.seconds(forPieceNumber:),
          onFirstAccountAudio: @escaping (TimeInterval) -> Void = { _ in },
          onAccountTrouble: @escaping (AccountTrouble) -> Void = { _ in },
@@ -123,7 +124,9 @@ final class AnswerVoiceSession {
         self.onTroubledAnswer = onTroubledAnswer
     }
 
-    func audio(for pieceText: String) async throws -> Data {
+    /// The free voice's pieces may stream: the account fetch returns once a piece's first audio is
+    /// in, so the deadline counts to the first sound.
+    func audio(for pieceText: String) async throws -> SpokenAudio {
         let pieceNumber = nextPieceNumber
         nextPieceNumber += 1
         guard speaksWithAccountVoice, !hasFallenBack else { return try await fetchFallbackAudio(pieceText) }
@@ -132,12 +135,16 @@ final class AnswerVoiceSession {
         let startedAt = Date()
         let outcome = await accountAudioWithinDeadline(pieceText, deadlineSeconds: deadline)
         // A stopped answer (esc, a new question) is an interruption, never a reason to fall back.
+        if Task.isCancelled, case .audio(let audio) = outcome { await audio.discard() }
         try Task.checkCancellation()
 
         switch outcome {
         case .audio(let audioData):
             // Another piece fell back while this one was in flight: keep the answer in one voice.
-            if hasFallenBack { return try await fetchFallbackAudio(pieceText) }
+            if hasFallenBack {
+                await audioData.discard()
+                return try await fetchFallbackAudio(pieceText)
+            }
             if pieceNumber == 0 {
                 onFirstAccountAudio(Date().timeIntervalSince(startedAt))
                 onAnswerOnTime()

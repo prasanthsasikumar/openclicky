@@ -328,6 +328,17 @@ struct AnswerProviderHTTPTests {
         #expect(olderModelConfig?["thinkingConfig"] == nil)
     }
 
+    /// Issue #125: a Gemini 4 model named in shell.json got no thinking level, thought at "high",
+    /// and spent the answer's tokens before saying a word.
+    @Test func everyGeminiFromThreeOnIsAskedToThinkLittle() {
+        for model in ["gemini-3-flash-preview", "gemini-3.8-flash", "gemini-4-hydrogen", "gemini-4-carbon", "gemini-5-flash", "gemini-10-pro", "gemini-flash-latest", "gemini-pro-latest"] {
+            #expect(GeminiAnswerProvider.thinkingConfig(forModel: model)?["thinkingLevel"] as? String == "low", "\(model)")
+        }
+        for model in ["gemini-2.5-flash", "gemini-2.5-pro", "gemini-1.5-flash", "gemini-omni-1.2-flash", "gemma-4-31b-it", "latest", ""] {
+            #expect(GeminiAnswerProvider.thinkingConfig(forModel: model) == nil, "\(model)")
+        }
+    }
+
     // MARK: Gemini stream
 
     @Test func geminiTextIsStreamedAndThoughtsAreLeftOut() async throws {

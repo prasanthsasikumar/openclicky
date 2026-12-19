@@ -4,9 +4,15 @@
 // whole, and GitHub serves both quickly. Also the conditions an automatic download waits for.
 //
 // The archives are .tar.bz2; .NET reads tar but not bzip2, so Windows' own tar.exe (bsdtar, in
-// System32 since Windows 10 1803) unpacks them, as /usr/bin/tar does on the Mac.
+// System32 since Windows 10 1803) unpacks them, as /usr/bin/tar does on the Mac. Windows 10's
+// bsdtar is built without bzip2 and exits 1 on these archives (issue #115), so when tar fails the
+// app unpacks the archive itself (SharpZipLib's bzip2, .NET's tar). tar stays first: it is what
+// every working install has used, and it is faster.
 
+using System.Formats.Tar;
 using System.Security.Cryptography;
+using ICSharpCode.SharpZipLib.BZip2;
+using OpenClicky.Core.Configuration;
 using OpenClicky.Core.Platform;
 using OpenClicky.Core.Providers;
 
@@ -117,12 +123,25 @@ public sealed record ModelDownload(Uri Url, string Sha256, long Bytes)
         Directory.CreateDirectory(staging);
         try
         {
-            var result = await unpacker.RunAsync(new ProcessLaunchRequest
+            if (await RunTarAsync(archive, staging, unpacker, cancellationToken).ConfigureAwait(false) is { } tarFailure)
             {
-                Command = TarExecutablePath,
-                Arguments = ["-xjf", archive, "-C", staging],
-            }, cancellationToken: cancellationToken).ConfigureAwait(false);
-            if (result.ExitCode != 0) throw ModelDownloadException.UnpackFailed($"tar exited with {result.ExitCode}");
+                cancellationToken.ThrowIfCancellationRequested();
+                AppLog.Write($"models: {tarFailure} on {Path.GetFileName(archive)}; unpacking without it");
+                // Whatever tar half-made must not end up in the model's folder.
+                TryDeleteFolder(staging);
+                Directory.CreateDirectory(staging);
+                var startedAt = DateTime.UtcNow;
+                try
+                {
+                    await UnpackWithoutTarAsync(archive, staging, cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception error) when (error is not OperationCanceledException)
+                {
+                    AppLog.Write($"models: unpacking without tar failed: {error.Message}");
+                    throw ModelDownloadException.UnpackFailed($"{tarFailure}, and unpacking without it failed too ({error.Message})");
+                }
+                AppLog.Write($"models: unpacked without tar in {(DateTime.UtcNow - startedAt).TotalSeconds:0.0} s");
+            }
             foreach (var entry in Directory.EnumerateFileSystemEntries(staging))
             {
                 var destination = Path.Combine(folder, Path.GetFileName(entry));
@@ -145,6 +164,33 @@ public sealed record ModelDownload(Uri Url, string Sha256, long Bytes)
         {
             TryDeleteFolder(staging);
         }
+    }
+
+    /// <summary>Null when tar unpacked the archive; otherwise what went wrong, as the failure message words it.</summary>
+    private static async Task<string?> RunTarAsync(string archive, string staging, IProcessRunner unpacker, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var result = await unpacker.RunAsync(new ProcessLaunchRequest
+            {
+                Command = TarExecutablePath,
+                Arguments = ["-xjf", archive, "-C", staging],
+            }, cancellationToken: cancellationToken).ConfigureAwait(false);
+            return result.ExitCode == 0 ? null : $"tar exited with {result.ExitCode}";
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            return $"tar couldn't be run ({error.Message})";
+        }
+    }
+
+    /// <summary>The same unpack in this process, for a PC whose tar can't read bzip2. .NET's tar reader refuses an
+    /// entry that would land outside <paramref name="staging"/>.</summary>
+    internal static async Task UnpackWithoutTarAsync(string archive, string staging, CancellationToken cancellationToken)
+    {
+        await using var file = new FileStream(archive, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16, useAsync: true);
+        await using var bzip2 = new BZip2InputStream(file);
+        await TarFile.ExtractToDirectoryAsync(bzip2, staging, overwriteFiles: true, cancellationToken).ConfigureAwait(false);
     }
 
     private static void TryDeleteFolder(string path)

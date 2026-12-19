@@ -3,6 +3,7 @@ import path from "node:path";
 import type { AgentConfig } from "./config.js";
 import { activeDir, syncActiveDir } from "./skillsLibrary.js";
 import { OPENAI_DIRECT_BASE } from "./providerRoute.js";
+import { PROFILE_ID, renderPermissionProfiles, usesPermissionProfiles } from "./access.js";
 
 export interface RenderVars {
   root: string;
@@ -16,6 +17,9 @@ export interface RenderVars {
   userSkillsActive: string;
   /** Directories outside the workspace Codex's sandbox may write to; empty renders no section. */
   writableRoots?: string[];
+  /** The person's home folder; with `userSkillsDir`, what the permission profiles are drawn from. Absent renders none. */
+  home?: string;
+  userSkillsDir?: string;
   /**
    * The person's own OpenAI key is set (OPENCLICKY_OPENAI_KEY): Codex calls OpenAI directly with it
    * instead of the OpenClicky backend. The key itself is never written into config.toml.
@@ -102,7 +106,17 @@ export function renderCodexConfig(template: string, v: RenderVars): string {
     .replaceAll("{{WORKSPACE}}", tomlStringInner(v.workspace))
     .replaceAll("{{USER_SKILLS_ACTIVE}}", tomlStringInner(v.userSkillsActive))
     .replaceAll("{{MCP_SERVERS}}", renderMcpServers(v))
-    .replaceAll("{{SANDBOX_WRITABLE_ROOTS}}", renderSandboxWritableRoots(v.writableRoots));
+    .replaceAll("{{SANDBOX_WRITABLE_ROOTS}}", renderSandboxWritableRoots(v.writableRoots))
+    // Codex refuses a config that defines profiles without naming the default one, and a refused
+    // config is replaced by Codex's own defaults without stopping the run. The narrower-network
+    // profile is the default; a thread asks for the other by name.
+    .replaceAll("{{DEFAULT_PERMISSIONS}}", v.home ? `default_permissions = ${tomlString(PROFILE_ID.files)}` : "")
+    .replaceAll(
+      "{{PERMISSION_PROFILES}}",
+      v.home
+        ? renderPermissionProfiles({ home: v.home, workspace: v.workspace, root: v.root, userSkillsDir: v.userSkillsDir ?? path.join(v.home, ".openclicky", "skills"), writableRoots: v.writableRoots ?? [] })
+        : "",
+    );
 }
 
 /**
@@ -128,11 +142,17 @@ export function ensureCodexHome(cfg: AgentConfig): { configPath: string } {
       backendUrl: cfg.backendUrl,
       workspace: cfg.workspace,
       model: cfg.model,
-      composioMcpUrl: cfg.composioMcpUrl,
-      composioApiKey: cfg.composioApiKey,
-      cuaDriverBin: cfg.cuaDriverBin,
+      // A web job gets neither: both run outside the sandbox, and screen control or a connected
+      // account would hand a job that reads the web the person's own data (access.ts).
+      composioMcpUrl: cfg.access === "web" ? undefined : cfg.composioMcpUrl,
+      composioApiKey: cfg.access === "web" ? undefined : cfg.composioApiKey,
+      cuaDriverBin: cfg.access === "web" ? undefined : cfg.cuaDriverBin,
       userSkillsActive: activeDir(cfg.userSkillsDir),
       writableRoots: cfg.writableRoots,
+      // Only where threads run under the profiles: their paths and globs are macOS ones, and a
+      // config Codex cannot read stops every run.
+      home: usesPermissionProfiles() ? cfg.home : undefined,
+      userSkillsDir: cfg.userSkillsDir,
       ownOpenAIKey: Boolean(cfg.openaiApiKey),
     }),
   );

@@ -150,6 +150,10 @@ public sealed class OpenClickyShellSettings
     /// <summary>The Kokoro speaker picked in Settings; null → the language's default.</summary>
     [JsonPropertyName("kokoroSpeaker")] public int? KokoroSpeaker { get; set; }
 
+    /// <summary>The free voice picked in Settings' gallery (an ElevenLabs voice id from AccountVoices); null or a voice no
+    /// longer on the list → the default.</summary>
+    [JsonPropertyName("accountVoiceID")] public string? AccountVoiceId { get; set; }
+
     /// <summary>Gemini's prebuilt voice for answers and the fast voice ("Kore" when unset; CloudVoiceRequests.GeminiVoices).</summary>
     [JsonPropertyName("geminiVoice")] public string? GeminiVoice { get; set; }
 

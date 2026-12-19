@@ -82,6 +82,12 @@ nonisolated struct ProviderCredentials: Equatable, Sendable {
     var xaiKey: String?
     var deepseekKey: String?
     var openCodeKey: String?
+    /// The custom endpoint (CustomEndpoint.swift): its address as typed, its key if it wants one,
+    /// and its model when one is named (else the first it serves). It can answer once it has a
+    /// usable address. The names in shell.json are the ones the Windows client has used since 0.11.0.
+    var customEndpointAddress: String?
+    var customEndpointKey: String?
+    var customEndpointModel: String?
     var claudeCodePlanOn = false
     var codexPlanOn = false
     /// Who should answer, when the person picked one (nil: automatic).
@@ -90,6 +96,7 @@ nonisolated struct ProviderCredentials: Equatable, Sendable {
     init(openAIKey: String?, anthropicKey: String?, accountToken: String?,
          openRouterKey: String? = nil, geminiKey: String? = nil, groqKey: String? = nil,
          mistralKey: String? = nil, xaiKey: String? = nil, deepseekKey: String? = nil, openCodeKey: String? = nil,
+         customEndpointAddress: String? = nil, customEndpointKey: String? = nil, customEndpointModel: String? = nil,
          claudeCodePlanOn: Bool = false, codexPlanOn: Bool = false, preferredAnswerSource: AnswerSource? = nil) {
         func cleaned(_ value: String?) -> String? {
             let trimmed = (value ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -105,6 +112,9 @@ nonisolated struct ProviderCredentials: Equatable, Sendable {
         self.xaiKey = cleaned(xaiKey)
         self.deepseekKey = cleaned(deepseekKey)
         self.openCodeKey = cleaned(openCodeKey)
+        self.customEndpointAddress = cleaned(customEndpointAddress)
+        self.customEndpointKey = cleaned(customEndpointKey)
+        self.customEndpointModel = cleaned(customEndpointModel)
         self.claudeCodePlanOn = claudeCodePlanOn
         self.codexPlanOn = codexPlanOn
         self.preferredAnswerSource = preferredAnswerSource
@@ -115,6 +125,8 @@ nonisolated struct ProviderCredentials: Equatable, Sendable {
                   openRouterKey: settings.openRouterApiKey, geminiKey: settings.geminiApiKey, groqKey: settings.groqApiKey,
                   mistralKey: settings.mistralApiKey, xaiKey: settings.xaiApiKey, deepseekKey: settings.deepseekApiKey,
                   openCodeKey: settings.openCodeApiKey,
+                  customEndpointAddress: settings.customOpenAIUrl, customEndpointKey: settings.customOpenAIKey,
+                  customEndpointModel: AnswerModelOverrides.model(for: .customOpenAI, in: settings.answerModels ?? [:]),
                   claudeCodePlanOn: settings.useClaudeCodePlan == true, codexPlanOn: settings.useCodexPlan == true,
                   preferredAnswerSource: settings.answerSource.flatMap(AnswerSource.init(rawValue:)))
     }
@@ -131,6 +143,7 @@ nonisolated struct ProviderCredentials: Equatable, Sendable {
         case .xai: return xaiKey
         case .deepseek: return deepseekKey
         case .openCode: return openCodeKey
+        case .customOpenAI: return customEndpointKey
         case .claudeCodePlan, .codexPlan, .openClickyAccount: return nil
         }
     }
@@ -141,14 +154,22 @@ nonisolated struct ProviderCredentials: Equatable, Sendable {
         case .claudeCodePlan: return claudeCodePlanOn
         case .codexPlan: return codexPlanOn
         case .openClickyAccount: return accountToken != nil
+        // No key needed (Ollama asks for none): an address that can be used is enough.
+        case .customOpenAI: return customEndpointURL != nil
         default: return key(for: source) != nil
         }
     }
 
+    /// Where the custom endpoint's questions go; nil when no address is saved or it cannot be used.
+    var customEndpointURL: URL? {
+        (try? CustomEndpoint.chatCompletionsURL(from: customEndpointAddress)) ?? nil
+    }
+
     /// The sources that can answer, in the order "automatic" tries them: own keys (Anthropic first,
-    /// then OpenRouter, which reaches the most models), then the plans switched on, then the account.
+    /// then OpenRouter, which reaches the most models), the custom endpoint, then the plans switched
+    /// on, then the account.
     var answerSourcesInOrder: [AnswerSource] {
-        let order: [AnswerSource] = [.anthropic, .openRouter, .openAI, .gemini, .xai, .mistral, .groq, .deepseek, .openCode, .claudeCodePlan, .codexPlan, .openClickyAccount]
+        let order: [AnswerSource] = [.anthropic, .openRouter, .openAI, .gemini, .xai, .mistral, .groq, .deepseek, .openCode, .customOpenAI, .claudeCodePlan, .codexPlan, .openClickyAccount]
         return order.filter(canAnswer(with:))
     }
 }

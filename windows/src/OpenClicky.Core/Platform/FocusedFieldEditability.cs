@@ -6,7 +6,9 @@
 // back, so the words were lost instead of waiting for a click into a box, and a rewrite took the
 // whole page's text as "the text box" (the Mac, 2026-10-23). A Document is now a text box only with
 // evidence: a writable value, text that UI Automation does not report read-only, or an editable
-// ancestor. The UIA reads themselves are OpenClicky.Windows/Platform/FocusedElementReader.cs.
+// ancestor. A generic element (Group, Text, Custom…) is one with a writable value, text of its own
+// that UI Automation reports writable, or an editable ancestor.
+// The UIA reads themselves are OpenClicky.Windows/Platform/FocusedElementReader.cs.
 
 namespace OpenClicky.Core.Platform;
 
@@ -26,8 +28,8 @@ public enum DocumentTextAccess
 public static class FocusedFieldEditability
 {
     /// <summary>
-    /// Roles that are a text box only with evidence (a writable value, writable text, or an editable
-    /// ancestor). Electron and web apps focus a generic element inside the box; Document is here, not
+    /// Roles that are a text box only with evidence (a writable value, text reported writable, or an
+    /// editable ancestor). Electron and web apps focus a generic element inside the box; Document is here, not
     /// with Edit, for the page with nothing clicked.
     /// </summary>
     public static readonly IReadOnlySet<string> EditableWithEvidenceRoles =
@@ -49,7 +51,12 @@ public static class FocusedFieldEditability
             case "Document":
                 return DocumentTakesText(valueIsWritable(), documentTextAccess()) || hasEditableAncestor();
             case { } other when EditableWithEvidenceRoles.Contains(other):
-                return valueIsWritable() || hasEditableAncestor();
+                // A web page's own text box (a `contenteditable` element with no textbox role: YouTube's
+                // comment box, issue #120) is a Group with no value at all, inside a page whose text is
+                // mixed. What says it takes typing is its own text, reported writable. Measured in
+                // Chrome on 2026-12-13: such a box says writable, a textarea is an Edit, and the page
+                // around them says mixed. "Not reported" is no evidence here, unlike for a Document.
+                return valueIsWritable() || documentTextAccess() == DocumentTextAccess.Writable || hasEditableAncestor();
             default:
                 return false;
         }

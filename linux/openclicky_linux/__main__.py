@@ -69,7 +69,8 @@ def _describe_setup(dictation_key: str) -> int:
         problems += 1
     try:
         asking = request_for("", Screenshot(b"", 0, 0, 1.0), Conversation(), settings)
-        print(f"answers: {'openclicky account at ' + settings.backend_url if asking.kind == 'backend' else 'your ' + asking.kind + ' key'}")
+        print("answers: " + ("openclicky account at " + settings.backend_url if asking.kind == "backend"
+                             else "your own address, " + asking.request.host if asking.kind == "customopenai" else "your " + asking.kind + " key"))
     except AskError as missing:
         print(f"answers: missing ({missing})")
         problems += 1

@@ -59,6 +59,11 @@ struct OpenClickyShellSettings: Codable {
     var xaiApiKey: String? = nil
     var deepseekApiKey: String? = nil
     var openCodeApiKey: String? = nil
+    /// Any other service that speaks OpenAI's chat format (CustomEndpoint.swift): its address
+    /// ("http://localhost:11434/v1" for Ollama) and its key when it wants one. Its model is
+    /// `answerModels.customOpenAI`. The key goes only to that address.
+    var customOpenAIUrl: String? = nil
+    var customOpenAIKey: String? = nil
     /// Answer questions through a plan the person already pays for: the Claude Code CLI signed in
     /// to their Claude plan, or Codex signed in with ChatGPT. Off until switched on in Settings.
     var useClaudeCodePlan: Bool? = nil
@@ -89,6 +94,9 @@ struct OpenClickyShellSettings: Codable {
     var spotifyCredentials: String? = nil
     /// The Kokoro speaker picked in Settings (its id in the model); nil → the language's default.
     var kokoroSpeaker: Int? = nil
+    /// The free voice picked in Settings' gallery (an ElevenLabs voice id from AccountVoices); nil
+    /// or a voice no longer on the list → the default.
+    var accountVoiceID: String? = nil
     /// The Mac voice picked in Settings (an AVSpeechSynthesisVoice identifier); nil → the best one
     /// installed for the reply language.
     var macVoiceIdentifier: String? = nil
@@ -131,6 +139,8 @@ extension OpenClickyShellSettings {
         xaiApiKey = try container.decodeIfPresent(String.self, forKey: .xaiApiKey)
         deepseekApiKey = try container.decodeIfPresent(String.self, forKey: .deepseekApiKey)
         openCodeApiKey = try container.decodeIfPresent(String.self, forKey: .openCodeApiKey)
+        customOpenAIUrl = try container.decodeIfPresent(String.self, forKey: .customOpenAIUrl)
+        customOpenAIKey = try container.decodeIfPresent(String.self, forKey: .customOpenAIKey)
         useClaudeCodePlan = try container.decodeIfPresent(Bool.self, forKey: .useClaudeCodePlan)
         useCodexPlan = try container.decodeIfPresent(Bool.self, forKey: .useCodexPlan)
         answerSource = try container.decodeIfPresent(String.self, forKey: .answerSource)
@@ -144,6 +154,7 @@ extension OpenClickyShellSettings {
         emailApp = try container.decodeIfPresent(String.self, forKey: .emailApp)
         spotifyCredentials = try container.decodeIfPresent(String.self, forKey: .spotifyCredentials)
         kokoroSpeaker = try container.decodeIfPresent(Int.self, forKey: .kokoroSpeaker)
+        accountVoiceID = try container.decodeIfPresent(String.self, forKey: .accountVoiceID)
         refreshToken = try container.decodeIfPresent(String.self, forKey: .refreshToken)
         tokenExpiresAt = try container.decodeIfPresent(Double.self, forKey: .tokenExpiresAt)
         accountEmail = try container.decodeIfPresent(String.self, forKey: .accountEmail)

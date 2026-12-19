@@ -604,6 +604,8 @@
   "OpenAI, ElevenLabs, Gemini, Google Cloud, Amazon Polly or Sarvam": "OpenAI، ElevenLabs، Gemini، Google Cloud، Amazon Polly یا Sarvam",
   "OpenAI, ElevenLabs, Gemini, Google Cloud or Amazon Polly": "OpenAI، ElevenLabs، Gemini، Google Cloud یا Amazon Polly",
   "More voices": "مزید آوازیں",
+  "Free voice": "مفت آواز",
+  "Tap a voice to hear it. Answers use it from the next question.": "کسی آواز پر ٹیپ کر کے اسے سنیں۔ اگلے سوال سے جواب اسی آواز میں ملیں گے۔",
   "Add an {0} key under Keys & Account, and its voice shows up here.": "کلیدیں اور اکاؤنٹ میں {0} کی کلید ڈالیں، پھر اس کی آواز یہاں نظر آئے گی۔",
   "Add a Key…": "کلید ڈالیں…",
   "Gemini speaks {0} natively, without an English accent. Picking one says a line in it; the fast voice on Gemini uses it too.": "Gemini {0} اصل لہجے میں بولتا ہے، انگریزی لہجے کے بغیر۔ کوئی آواز چننے پر وہ ایک جملہ بول کر سناتی ہے؛ Gemini کی تیز آواز بھی یہی استعمال کرتی ہے۔",

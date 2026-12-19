@@ -3,10 +3,12 @@
 `ClaudeCodeAnswerProvider`, `CodexAnswerProvider`, `PlanToolProtocol` and `AnswerSourceCheck`, ported.
 
 - **Sources**, in the order "Automatic" tries them: own keys (Anthropic, OpenRouter, OpenAI,
-  Gemini, xAI, Mistral, Groq), then the plans switched on (Claude Code on a Claude plan, Codex on a
+  Gemini, xAI, Mistral, Groq), then another provider or this computer (`customOpenAI`: anything that
+  speaks OpenAI's chat format, at an address the person gives), then the plans switched on (Claude Code on a Claude plan, Codex on a
   ChatGPT plan), then the free account. Settings → Answers come from picks one; a pick that cannot
   answer (its key removed) falls back to Automatic. shell.json keys are the Mac's: `answerSource`,
-  `answerModels`, `geminiApiKey` …, `useClaudeCodePlan`, `useCodexPlan`.
+  `answerModels`, `geminiApiKey` …, `customOpenAIUrl`, `customOpenAIKey`, `useClaudeCodePlan`,
+  `useCodexPlan`.
 - **Streaming**: every source but Codex streams its words as they are written (Anthropic's and
   OpenAI's server-sent events, Gemini's `streamGenerateContent?alt=sse`, Claude Code's stream-json),
   so the pointer can fly and the voice can start before the answer is finished.
@@ -14,12 +16,15 @@
   tools, so they are listed in the prompt and asked for as `[ACTION: name {json}]` lines.
 - **Test**: one tiny question (what colour is this red square?) to a single source.
 
-Own keys go straight to their vendor; only the account goes to the OpenClicky backend.
+Own keys go straight to their vendor, and a custom address is asked directly; only the account
+goes to the OpenClicky backend.
 """
 
 from __future__ import annotations
 
 import base64
+import dataclasses
+import ipaddress
 import json
 import os
 import shutil
@@ -53,6 +58,7 @@ class Source:
     chat_completions_url: str | None = None
 
 
+CUSTOM_OPENAI = "customOpenAI"
 SOURCES = (
     Source("anthropic", "Claude (Anthropic key)", "Claude", "anthropic_api_key"),
     Source("openRouter", "OpenRouter", "OpenRouter", "openrouter_api_key", "anthropic/claude-sonnet-4.6",
@@ -63,6 +69,10 @@ SOURCES = (
     Source("mistral", "Mistral", "Mistral", "mistral_api_key", "mistral-medium-latest", "https://api.mistral.ai/v1/chat/completions"),
     Source("groq", "Groq", "Groq", "groq_api_key", "meta-llama/llama-4-scout-17b-16e-instruct",
            "https://api.groq.com/openai/v1/chat/completions"),
+    # Another provider or this computer (Ollama, LM Studio, llama.cpp, Requesty, a company gateway):
+    # no key field and no default model: the address is the person's, and the model is the one they
+    # name or one the address lists (see `can_answer` and `listed_custom_model`).
+    Source(CUSTOM_OPENAI, "Your OpenAI-compatible server", "your server"),
     Source("claudeCodePlan", "Claude Code (your Claude plan)", "Claude Code"),
     Source("codexPlan", "Codex (your ChatGPT plan)", "Codex"),
     Source("openClickyAccount", "OpenClicky free credits", "free credits"),
@@ -78,6 +88,10 @@ class AnswerError(Exception):
     def __init__(self, message: str, account_refused: bool = False) -> None:
         super().__init__(message)
         self.account_refused = account_refused
+
+
+class CustomEndpointError(AnswerError):
+    """The address typed for another provider cannot be used; the message says why, in plain words."""
 
 
 @dataclass(frozen=True)
@@ -113,6 +127,13 @@ def can_answer(source: Source, settings) -> bool:
         return settings.use_codex_plan and plan_cli("codex") is not None
     if source.id == "openClickyAccount":
         return bool(settings.account_token)
+    if source.id == CUSTOM_OPENAI:
+        # An address that can be used is enough: a key only when it asks for one, and without a
+        # model named, one it lists is asked (`listed_custom_model`).
+        try:
+            return custom_chat_completions_url(getattr(settings, "custom_openai_url", None)) is not None
+        except CustomEndpointError:
+            return False
     return bool(getattr(settings, source.key_field or "", None))
 
 
@@ -135,6 +156,132 @@ def model_for(source: Source, settings) -> str | None:
     # The Mac keys `answerModels` by the source's id ("openRouter"); earlier Linux files said "openrouter".
     overrides = settings.answer_models or {}
     return overrides.get(source.id) or overrides.get(source.id.lower()) or source.default_model
+
+
+# MARK: another provider's address
+
+HTTP_NEEDS_A_LOCAL_COMPUTER = "http only works for a computer on your network. use https."
+CHAT_COMPLETIONS_PATH = "/chat/completions"
+# Addresses that stay on this computer or this network, where plain http gives nothing away:
+# loopback, the private ranges, link-local, and the range carriers and Tailscale share out.
+LOCAL_NETWORKS = tuple(ipaddress.ip_network(network) for network in (
+    "127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "100.64.0.0/10",
+    "::1/128", "fe80::/10", "fc00::/7"))
+
+
+def is_local_host(host: str) -> bool:
+    """A computer on this network: localhost, a .local name, a name with no dot, or a private address."""
+    host = host.lower()
+    try:
+        # A link-local IPv6 address may name its interface ("fe80::1%eth0").
+        address = ipaddress.ip_address(host.split("%")[0])
+    except ValueError:
+        return host == "localhost" or host.endswith(".local") or "." not in host
+    return any(address in network for network in LOCAL_NETWORKS if network.version == address.version)
+
+
+def _host_of(address: str) -> str:
+    """The host in "host:port/path" or "//host:port/path", or the error that says there is none."""
+    try:
+        parts = urllib.parse.urlsplit(address if "://" in address else "//" + address)
+        parts.port  # a port that is not a number raises here, not later
+        host = parts.hostname
+    except ValueError:
+        host = None
+    if not host:
+        raise CustomEndpointError("that doesn’t look like an address. try http://localhost:11434/v1")
+    return host
+
+
+def custom_chat_completions_url(typed: str | None) -> str | None:
+    """Where chat completions are asked for, from the address as a person types it.
+
+    "http://localhost:11434" → ".../v1/chat/completions", "localhost:1234/v1" → "http://…/v1/chat/completions",
+    "router.requesty.ai/v1" → "https://…/v1/chat/completions". None when nothing was typed; a
+    `CustomEndpointError` whose message says what is wrong otherwise. Plain http is only for a
+    computer on this network: a key and the screen would cross the internet unprotected.
+    """
+    address = (typed or "").strip()
+    if not address:
+        return None
+    if "://" not in address:
+        address = ("http://" if is_local_host(_host_of(address)) else "https://") + address
+    host = _host_of(address)
+    parts = urllib.parse.urlsplit(address)
+    scheme = parts.scheme.lower()
+    if scheme not in ("http", "https"):
+        raise CustomEndpointError("the address has to start with http:// or https://")
+    if scheme == "http" and not is_local_host(host):
+        raise CustomEndpointError(HTTP_NEEDS_A_LOCAL_COMPUTER)
+    path = parts.path.rstrip("/")
+    if not path:
+        path = "/v1" + CHAT_COMPLETIONS_PATH
+    elif not path.endswith(CHAT_COMPLETIONS_PATH):
+        path += CHAT_COMPLETIONS_PATH
+    return urllib.parse.urlunsplit((scheme, parts.netloc, path, parts.query, ""))
+
+
+def custom_models_url(typed: str | None) -> str | None:
+    """Where the address lists its models: beside chat completions, at ".../models"."""
+    chat_completions = custom_chat_completions_url(typed)
+    if chat_completions is None:
+        return None
+    parts = urllib.parse.urlsplit(chat_completions)
+    return urllib.parse.urlunsplit((parts.scheme, parts.netloc, parts.path[:-len(CHAT_COMPLETIONS_PATH)] + "/models", parts.query, ""))
+
+
+# The model asked when none is named: the first the address lists whose name says it can see
+# images (every question comes with a picture of the screen), else the first it lists.
+VISION_MODEL_HINTS = ("llava", "vision", "-vl", "vl-", "gemma3", "gemma-3", "minicpm-v", "pixtral", "moondream", "bakllava",
+                      "qwen2.5vl", "granite3.2-vision", "mistral-small3.1")
+MODELS_LIST_TIMEOUT_SECONDS = 5
+COULD_NOT_READ_THE_MODELS = ("couldn't read which models it has. name one in settings, keys and plans, and check that the app "
+                             "serving it is running.")
+
+
+def is_vision_model_name(name: str) -> bool:
+    lowered = name.lower()
+    return any(hint in lowered for hint in VISION_MODEL_HINTS)
+
+
+def choose_custom_model(model_ids: list[str]) -> str | None:
+    """["qwen3", "llama3.2-vision", "llava"] → "llama3.2-vision"; ["qwen3", "phi4"] → "qwen3"; [] → None."""
+    return next((model_id for model_id in model_ids if is_vision_model_name(model_id)), model_ids[0] if model_ids else None)
+
+
+def custom_model_ids(body: bytes) -> list[str]:
+    """The ids in OpenAI's models list, `{"data": [{"id": …}]}`; anything else is an empty list."""
+    try:
+        listed = json.loads(body.decode("utf-8", "replace"))
+    except ValueError:
+        return []
+    entries = listed.get("data") if isinstance(listed, dict) else None
+    if not isinstance(entries, list):
+        return []
+    return [entry["id"] for entry in entries if isinstance(entry, dict) and isinstance(entry.get("id"), str) and entry["id"].strip()]
+
+
+def listed_custom_model(settings) -> str:
+    """The model to ask when none is named, from the address's own list (`GET …/models`)."""
+    source = SOURCES_BY_ID[CUSTOM_OPENAI]
+    headers = {}
+    if (settings.custom_openai_key or "").strip():
+        headers["Authorization"] = f"Bearer {settings.custom_openai_key.strip()}"
+    models_url = custom_models_url(settings.custom_openai_url)
+    if models_url is None:
+        raise AnswerError("add the address of your provider first, in settings, keys and plans.")
+    try:
+        with urllib.request.urlopen(urllib.request.Request(models_url, headers=headers),
+                                    timeout=MODELS_LIST_TIMEOUT_SECONDS) as response:
+            model = choose_custom_model(custom_model_ids(response.read()))
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as failure:
+        if _is_refused_connection(failure):
+            raise AnswerError(_unreachable_sentence(source, settings, failure)) from failure
+        raise AnswerError(COULD_NOT_READ_THE_MODELS) from failure
+    if model is None:
+        raise AnswerError(COULD_NOT_READ_THE_MODELS)
+    applog.append(f"answer: {source.id} has no model named, asking {model} from its list")
+    return model
 
 
 # MARK: requests
@@ -211,6 +358,26 @@ def gemini_schema(schema):
     return accepted
 
 
+def gemini_takes_thinking_level(model: str) -> bool:
+    """gemini-3 and every later generation, and the moving gemini-…-latest names that point at them.
+
+    These think before answering and pay for it out of maxOutputTokens; without "low", Gemini 4
+    spent a 400-token limit on thought and said nothing (measured 2026-12-13). 2.5 takes
+    thinkingBudget instead, so it and anything else under the key is left alone.
+    """
+    prefix = "gemini-"
+    if not model.startswith(prefix):
+        return False
+    if model.endswith("-latest"):
+        return True
+    digits = ""
+    for character in model[len(prefix):]:
+        if not ("0" <= character <= "9"):
+            break
+        digits += character
+    return bool(digits) and int(digits) >= 3
+
+
 def gemini_body(request: AnswerRequest, model: str) -> dict:
     contents = []
     for earlier_question, earlier_answer in request.history:
@@ -223,7 +390,7 @@ def gemini_body(request: AnswerRequest, model: str) -> dict:
     parts.append({"text": request.user_prompt})
     contents.append({"role": "user", "parts": parts})
     generation_config: dict = {"maxOutputTokens": request.max_tokens}
-    if model.startswith("gemini-3"):
+    if gemini_takes_thinking_level(model):
         generation_config["thinkingConfig"] = {"thinkingLevel": "low"}
     body: dict = {"contents": contents, "generationConfig": generation_config}
     if request.system_prompt:
@@ -234,9 +401,11 @@ def gemini_body(request: AnswerRequest, model: str) -> dict:
     return body
 
 
-def http_request(source: Source, request: AnswerRequest, settings, stream: bool = True) -> urllib.request.Request:
-    """The vendor request for a source that answers over HTTP (every source but the plans)."""
-    model = model_for(source, settings)
+def http_request(source: Source, request: AnswerRequest, settings, stream: bool = True, model: str | None = None) -> urllib.request.Request:
+    """The vendor request for a source that answers over HTTP (every source but the plans). `model`:
+    the one a custom address listed, when none is named (`stream_http` asks for the list; here
+    nothing is fetched)."""
+    model = model or model_for(source, settings)
     if source.id == "anthropic":
         return urllib.request.Request(ANTHROPIC_MESSAGES_URL, data=json.dumps(anthropic_body(request, model, stream)).encode(), method="POST",
                                       headers={"x-api-key": settings.anthropic_api_key, "anthropic-version": ANTHROPIC_VERSION,
@@ -250,6 +419,15 @@ def http_request(source: Source, request: AnswerRequest, settings, stream: bool 
                + (":streamGenerateContent?alt=sse" if stream else ":generateContent"))
         return urllib.request.Request(url, data=json.dumps(gemini_body(request, model)).encode(), method="POST",
                                       headers={"x-goog-api-key": settings.gemini_api_key, "Content-Type": "application/json"})
+    if source.id == CUSTOM_OPENAI:
+        url = custom_chat_completions_url(settings.custom_openai_url)
+        if url is None:
+            raise AnswerError("add the address of your provider first, in settings, keys and plans.")
+        # The key only when there is one: Ollama and llama.cpp on this computer ask for none.
+        headers = {"Content-Type": "application/json"}
+        if (settings.custom_openai_key or "").strip():
+            headers["Authorization"] = f"Bearer {settings.custom_openai_key.strip()}"
+        return urllib.request.Request(url, data=json.dumps(openai_body(request, model, stream)).encode(), method="POST", headers=headers)
     if source.chat_completions_url:
         headers = {"Authorization": f"Bearer {getattr(settings, source.key_field)}", "Content-Type": "application/json"}
         if source.id == "openRouter":
@@ -425,8 +603,12 @@ def _vendor_message(body: bytes) -> str:
     return ""
 
 
+def _vendor_name(source: Source) -> str:
+    return "the openclicky backend" if source.id == "openClickyAccount" else source.short_name.lower()
+
+
 def _refusal_sentence(source: Source, status: int, body: bytes) -> AnswerError:
-    vendor = "the openclicky backend" if source.id == "openClickyAccount" else source.short_name.lower()
+    vendor = _vendor_name(source)
     if status == 401:
         return AnswerError(f"{vendor} refused the key or token. check it in settings.", account_refused=source.id == "openClickyAccount")
     if status == 402 and source.id == "openClickyAccount":
@@ -437,20 +619,57 @@ def _refusal_sentence(source: Source, status: int, body: bytes) -> AnswerError:
     return AnswerError(f"{vendor} couldn't answer ({status}{': ' + message if message else ''}).")
 
 
+def _is_refused_connection(failure: BaseException) -> bool:
+    """Nothing is listening at the address (urllib wraps the refusal in a URLError)."""
+    return isinstance(failure, ConnectionRefusedError) or isinstance(getattr(failure, "reason", None), ConnectionRefusedError)
+
+
+def _unreachable_sentence(source: Source, settings, failure: BaseException) -> str:
+    if source.id != CUSTOM_OPENAI:
+        return f"couldn't reach {_vendor_name(source)}."
+    # The address is the person's own, so it is named: "localhost:11434" says more than "your server".
+    address = urllib.parse.urlsplit(custom_chat_completions_url(settings.custom_openai_url) or "").netloc
+    if _is_refused_connection(failure):
+        return f"nothing answered at {address}. check that the app (for example ollama) is running."
+    return f"couldn't reach {address}."
+
+
+def _refuses_tools(source: Source, request: AnswerRequest, status: int, body: bytes) -> bool:
+    """A custom address whose model cannot take tool definitions: many local models refuse them
+    (Ollama: 400, "… does not support tools"), and the answer itself needs none."""
+    return (source.id == CUSTOM_OPENAI and bool(request.tools) and status in (400, 422)
+            and "tool" in body.decode("utf-8", "replace").lower())
+
+
+def _read_stream(reader, http: urllib.request.Request, on_text: Callable[[str], None]) -> None:
+    with urllib.request.urlopen(http, timeout=REQUEST_TIMEOUT_SECONDS) as response:
+        for raw_line in response:
+            piece = reader.consume(raw_line.decode("utf-8", "replace"))
+            if piece:
+                on_text(piece)
+
+
 def stream_http(source: Source, request: AnswerRequest, settings, on_text: Callable[[str], None]) -> tuple[str, list[ToolCall]]:
     """Asks an HTTP source and hands each piece of the answer to `on_text` as it arrives."""
-    vendor = "the openclicky backend" if source.id == "openClickyAccount" else source.short_name.lower()
+    vendor = _vendor_name(source)
+    # A custom address with no model named: one it lists (asked each time, the list can change).
+    model = listed_custom_model(settings) if source.id == CUSTOM_OPENAI and not (model_for(source, settings) or "").strip() else None
     reader = AnthropicStream() if source.id in ("anthropic", "openClickyAccount") else GeminiStream() if source.id == "gemini" else OpenAIStream()
     try:
-        with urllib.request.urlopen(http_request(source, request, settings), timeout=REQUEST_TIMEOUT_SECONDS) as response:
-            for raw_line in response:
-                piece = reader.consume(raw_line.decode("utf-8", "replace"))
-                if piece:
-                    on_text(piece)
-    except urllib.error.HTTPError as refusal:
-        raise _refusal_sentence(source, refusal.code, refusal.read()) from refusal
+        try:
+            _read_stream(reader, http_request(source, request, settings, model=model), on_text)
+        except urllib.error.HTTPError as refusal:
+            body = refusal.read()
+            if not _refuses_tools(source, request, refusal.code, body):
+                raise _refusal_sentence(source, refusal.code, body) from refusal
+            # Once more without the tools, and that answer stands: the quick actions are lost, the answer is not.
+            applog.append(f"answer: {source.id} refused the tools ({refusal.code}), asking again without tools")
+            try:
+                _read_stream(reader, http_request(source, dataclasses.replace(request, tools=[]), settings, model=model), on_text)
+            except urllib.error.HTTPError as second_refusal:
+                raise _refusal_sentence(source, second_refusal.code, second_refusal.read()) from second_refusal
     except (urllib.error.URLError, TimeoutError, OSError) as failure:
-        raise AnswerError(f"couldn't reach {vendor}.") from failure
+        raise AnswerError(_unreachable_sentence(source, settings, failure)) from failure
     if reader.error:
         raise AnswerError(f"{vendor} stopped answering: {reader.error}")
     if isinstance(reader, AnthropicStream) and reader.stop_reason == "max_tokens":
@@ -759,6 +978,12 @@ def check(source: Source, settings) -> str:
         return f"✓ Works. It answered in {time.monotonic() - started:.1f} s."
     if source.id == "openClickyAccount":
         return "The free credits are checked by asking Clicky."
+    if source.id == CUSTOM_OPENAI and not can_answer(source, settings):
+        try:
+            custom_chat_completions_url(settings.custom_openai_url)
+        except CustomEndpointError as bad_address:
+            return str(bad_address)[:1].upper() + str(bad_address)[1:]
+        return "Add the address first."
     if not can_answer(source, settings) and source.id not in ("claudeCodePlan", "codexPlan"):
         return "Add the key first."
     request = AnswerRequest(images=[Image(red_square_png(), "a test image")], system_prompt="answer in lowercase, one word.", history=[],

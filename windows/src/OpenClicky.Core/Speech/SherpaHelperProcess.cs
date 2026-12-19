@@ -19,21 +19,31 @@ public static class SherpaHelperProtocol
     public static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     /// <summary>
-    /// A helper's whole life: answer each request line with <paramref name="handle"/>'s reply until
-    /// the app closes the pipe. A request that throws is answered <c>{"error": message}</c>.
+    /// What a helper writes before each line of its own on stderr, so the app can tell them from the
+    /// engine's chatter (which it drops) and put them in app.log.
     /// </summary>
-    public static void Run<TRequest, TReply>(TextReader input, TextWriter output, Func<TRequest, TReply> handle)
+    public const string DiagnosticPrefix = "openclicky-helper: ";
+
+    /// <summary>No failure writes more lines than this: a deep stack must not fill the log.</summary>
+    public const int MostDiagnosticLines = 40;
+
+    /// <summary>
+    /// A helper's whole life: answer each request line with <paramref name="handle"/>'s reply until
+    /// the app closes the pipe. A request that throws is answered <c>{"error": message}</c>, and what
+    /// threw is written to <paramref name="diagnostics"/> (the helper's stderr).
+    /// </summary>
+    public static void Run<TRequest, TReply>(TextReader input, TextWriter output, Func<TRequest, TReply> handle, TextWriter? diagnostics = null)
     {
         string? line;
         while ((line = input.ReadLine()) is not null)
         {
-            output.WriteLine(Answer(line, handle));
+            output.WriteLine(Answer(line, handle, diagnostics));
             output.Flush();
         }
     }
 
     /// <summary>The reply line for one request line.</summary>
-    public static string Answer<TRequest, TReply>(string requestLine, Func<TRequest, TReply> handle)
+    public static string Answer<TRequest, TReply>(string requestLine, Func<TRequest, TReply> handle, TextWriter? diagnostics = null)
     {
         try
         {
@@ -43,9 +53,28 @@ public static class SherpaHelperProtocol
         }
         catch (Exception error)
         {
+            // The reply carries only the message, and "Object reference not set to an instance of an
+            // object" says nothing about where (issue #111): the type and the stack go to the log.
+            if (diagnostics is not null)
+            {
+                foreach (var line in DiagnosticLines(error)) diagnostics.WriteLine(line);
+                diagnostics.Flush();
+            }
             return new JsonObject { ["error"] = error.Message }.ToJsonString();
         }
     }
+
+    /// <summary>What threw, as marked stderr lines: its type and message, then its stack.</summary>
+    public static IReadOnlyList<string> DiagnosticLines(Exception error) =>
+        error.ToString()
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Take(MostDiagnosticLines)
+            .Select(line => DiagnosticPrefix + line)
+            .ToArray();
+
+    /// <summary>The text of one of a helper's own stderr lines; null for the engine's chatter.</summary>
+    public static string? DiagnosticOf(string standardErrorLine) =>
+        standardErrorLine.StartsWith(DiagnosticPrefix, StringComparison.Ordinal) ? standardErrorLine[DiagnosticPrefix.Length..] : null;
 
     /// <summary>The <c>error</c> of a reply line, when it is one.</summary>
     public static string? ErrorOf(string replyLine)
@@ -169,7 +198,7 @@ public sealed class SherpaHelperClient(string flag, string logName, IProcessRunn
         process = started;
         processHasExited = false;
         _ = WatchExitAsync(started);
-        _ = DrainStandardErrorAsync(started);
+        _ = DrainStandardErrorAsync(started, logName);
         AppLog.Write($"{logName}: helper started (pid {started.ProcessId})");
         return started;
     }
@@ -181,12 +210,18 @@ public sealed class SherpaHelperClient(string flag, string logName, IProcessRunn
         if (ReferenceEquals(process, running)) processHasExited = true;
     }
 
-    /// <summary>Stderr is read and dropped (the Mac sent it to /dev/null) so a chatty engine never fills the pipe.</summary>
-    private static async Task DrainStandardErrorAsync(IRunningProcess running)
+    /// <summary>
+    /// Stderr is read so a chatty engine never fills the pipe. The engine's own lines are dropped (the
+    /// Mac sent them to /dev/null); the helper's marked lines, which say what threw, go to app.log.
+    /// </summary>
+    private static async Task DrainStandardErrorAsync(IRunningProcess running, string logName)
     {
         try
         {
-            await foreach (var _ in running.StandardErrorLines.ReadAllAsync().ConfigureAwait(false)) { }
+            await foreach (var line in running.StandardErrorLines.ReadAllAsync().ConfigureAwait(false))
+            {
+                if (SherpaHelperProtocol.DiagnosticOf(line) is { } diagnostic) AppLog.Write($"{logName}: helper: {diagnostic}");
+            }
         }
         catch (Exception error) when (error is OperationCanceledException or InvalidOperationException) { }
     }

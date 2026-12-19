@@ -7,6 +7,7 @@
 
 {{MODEL_LINE}}
 model_provider = "openclicky"
+{{DEFAULT_PERMISSIONS}}
 
 # The product's behavior contract (routing doctrine, approval gate, style rules).
 model_instructions_file = "{{OPENCLICKY_ROOT}}/skills/ModelInstructions.md"
@@ -55,3 +56,8 @@ trust_level = "trusted"
 # OPENCLICKY_WRITABLE_ROOTS / `writableRoots` in shell.json). Without it Codex can only write inside
 # the thread's cwd, so "make a folder on my Desktop" is refused with no way to ask permission.
 {{SANDBOX_WRITABLE_ROOTS}}
+
+# What a job may touch (agent/src/access.ts). A thread runs under one of these, never under both:
+# `openclicky-files` has the person's folders and no network; `openclicky-web` has the network and
+# only the work folder. Used on macOS; elsewhere threads use the sandbox section above.
+{{PERMISSION_PROFILES}}
