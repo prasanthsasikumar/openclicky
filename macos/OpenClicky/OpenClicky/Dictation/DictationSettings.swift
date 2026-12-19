@@ -453,10 +453,10 @@ final class DictationSettings: ObservableObject {
     /// A question to Clicky waits a moment (`AskSendPause`) before the screen is captured and sent,
     /// so esc or a click on the island can still call it off. The ⌃⌥ lane only; on by default.
     @Published var pauseBeforeSendingScreen: Bool { didSet { defaults.set(pauseBeforeSendingScreen, forKey: Keys.pauseBeforeSendingScreen) } }
-    /// The ⌃⌥ lane tries Apple's on-device model first (`LocalAskRung`) for the fast-lane actions
-    /// (open an app or a website, a folder, the volume, playback) and for rewrites of text it can
-    /// read, so those never send a screenshot or spend answer credits. English, macOS 26 with
-    /// Apple Intelligence on; elsewhere the switch does nothing. On by default.
+    /// The ⌃⌥ lane tries the local fast lane first (`LocalLane`): the plain-code matcher on every
+    /// Mac, then Apple's on-device model (`LocalAskRung`) where the Mac has it, for the fast-lane
+    /// actions and, with Apple's model, rewrites of text it can read. Those never send a
+    /// screenshot or spend answer credits. English only. On by default.
     @Published var answerSimpleRequestsOnThisMac: Bool { didSet { defaults.set(answerSimpleRequestsOnThisMac, forKey: Keys.answerSimpleRequestsOnThisMac) } }
     /// Draw to explain: a question a picture or a 3D model answers ("how does a jet engine
     /// work?") is drawn on the stage while Clicky talks (`DrawStageLesson`). On by default; off,
