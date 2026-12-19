@@ -17,6 +17,10 @@ downloads table. Under a platform heading, don't start bullets with "Windows:" a
 
 ## Unreleased
 
+### Mac
+
+- **Simple requests happen on your Mac, at once, on every Mac.** Holding ⌃⌥ and saying "minimise everything", "bring the windows back", "search for rotary engines", "open my Downloads folder", "pause the music" or "check my email" is now understood on your Mac in a few milliseconds and done straight away: no pause, no screenshot sent, no answer credits used. It works on Intel Macs and on Macs without Apple Intelligence too. Anything else (a question, two requests in one, something on screen) goes to the cloud as before. Settings → Clicky → "Simple requests stay on this Mac" turns it off.
+
 ### All platforms
 
 - **A drawing on your ChatGPT plan starts while Codex is still writing it (Mac and Windows).** With Codex (your ChatGPT plan) answering, a drawing showed nothing until Codex had finished the whole thing, often twenty seconds or more. The first strokes now appear after about four seconds and the rest follows as it is written. Your own Codex tool servers and notify command are switched off for these answers.

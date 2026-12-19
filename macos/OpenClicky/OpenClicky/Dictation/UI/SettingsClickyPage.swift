@@ -382,7 +382,10 @@ struct OnThisMacRow: View {
     @ObservedObject var settings: DictationSettings
 
     static let title = "Simple requests stay on this Mac"
-    static let detail = "Opening apps and websites, folders, volume, playback and rewrites are understood by Apple Intelligence on this Mac: no screenshot is sent and no answer credits are used."
+    static let detail = "Opening apps, websites and folders, searches, volume, playback, window tidying and rewrites are understood on this Mac: no screenshot is sent and no answer credits are used."
+    static func detailWithoutAppleModel(_ unavailableReason: String) -> String {
+        "Opening apps, websites and folders, searches, volume, playback and window tidying are understood on this Mac. Rewrites need Apple Intelligence (\(unavailableReason))."
+    }
     static let realtimeNote = "Not used while your OpenAI key answers out loud."
 
     var body: some View {
@@ -390,13 +393,12 @@ struct OnThisMacRow: View {
         let goesToRealtime = OpenClickyConfiguration.isConfigured && AccountCapabilities.current().usesRealtime
         SettingsRow(title: Self.title, detail: Self.detailShown(unavailableReason: unavailableReason, goesToRealtime: goesToRealtime)) {
             SettingsToggle(settings: settings, keyPath: \.answerSimpleRequestsOnThisMac)
-                .disabled(unavailableReason != nil)
         }
     }
 
     static func detailShown(unavailableReason: String?, goesToRealtime: Bool) -> String {
-        if let unavailableReason { return "Not available: \(unavailableReason)." }
-        return goesToRealtime ? detail + " " + realtimeNote : detail
+        let shown = unavailableReason.map(detailWithoutAppleModel) ?? detail
+        return goesToRealtime ? shown + " " + realtimeNote : shown
     }
 }
 

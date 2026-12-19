@@ -425,6 +425,27 @@ final class CompanionManager: ObservableObject {
         }
         return builtLocalAskRung
     }
+    /// The local fast lane's matcher (`LocalCommandMatcher`), built once from the bundled vocabulary
+    /// with the installed apps read on the main actor, like the rung above. nil only when the
+    /// vocabulary is missing or does not parse.
+    private var builtLocalCommandMatcher: LocalCommandMatcher?
+    /// The local fast lane: the matcher on every Mac, Apple's model behind it where the Mac has one
+    /// (design: docs/superpowers/specs/2026-12-20-local-fast-lane-design.md).
+    private var localLane: LocalLane? {
+        if builtLocalCommandMatcher == nil, let vocabulary = FastLaneVocabulary.bundled() {
+            let installedAppNames = InstalledAppResolver.installedAppNamesOnThisMac()
+            let defaultBrowserName = InstalledAppResolver.defaultBrowserNameOnThisMac()
+            builtLocalCommandMatcher = LocalCommandMatcher(vocabulary: vocabulary, resolveApp: LocalCommandMatcher.strictAppResolver(
+                installedAppNames: installedAppNames, defaultBrowserName: defaultBrowserName))
+            AppLog.append("local lane: ready (vocabulary v\(vocabulary.version), \(vocabulary.actions.count) actions)")
+        }
+        guard let builtLocalCommandMatcher else { return nil }
+        return LocalLane(matcher: builtLocalCommandMatcher, rung: localAskRung)
+    }
+    /// Whether the ⌃⌥ lane tries the local fast lane for this turn.
+    nonisolated static func localLaneRuns(switchOn: Bool, isGuidedStepContinuation: Bool, laneExists: Bool) -> Bool {
+        switchOn && !isGuidedStepContinuation && laneExists
+    }
     static let localAnswerSourceName = "this Mac"
     static let textAlreadyReadsWellSentence = "that already reads well, so i left it as it is."
     /// The permission cards the island shows one at a time until all four are granted.
@@ -1910,8 +1931,25 @@ final class CompanionManager: ObservableObject {
                 // Captured once: a second look costs up to 2.5 s with a Chromium app in front.
                 var writingTargetWasCaptured = false
                 var pauseAlreadyWaitedOut = false
-                if !isGuidedStepContinuation, dictationSettings.answerSimpleRequestsOnThisMac, let localAskRung {
-                    switch LocalAskRung.gate(transcript: transcript, replyLanguageCode: ReplyLanguage.currentCode) {
+                let localLane = self.localLane
+                if Self.localLaneRuns(switchOn: dictationSettings.answerSimpleRequestsOnThisMac, isGuidedStepContinuation: isGuidedStepContinuation, laneExists: localLane != nil),
+                   let localLane {
+                    let gate = LocalAskRung.gate(transcript: transcript, replyLanguageCode: ReplyLanguage.currentCode)
+                    if ReplyLanguage.currentCode == "en", localLane.matchesInstantly(transcript) {
+                        // The matcher settled it in milliseconds: no pause, no caption, no screenshot.
+                        let decision = await localLane.decide(transcript: transcript, replyLanguageCode: ReplyLanguage.currentCode, writingTarget: nil, budgetSeconds: 0)
+                        guard !Task.isCancelled else { return }
+                        if case .cloud = decision {} else {
+                            AppLog.append("talk: you said: \(transcript.prefix(300))")
+                            await performLocalDecision(decision, transcript: transcript, writingTarget: nil)
+                            await finishAskTurn()
+                            return
+                        }
+                    }
+                    if localLane.rung == nil {
+                        // No on-device model: the matcher already had its say above.
+                        localRungOutcome = "no_on_device_model"
+                    } else { switch gate {
                     case .skip(let reason):
                         AppLog.append("local rung: gate skipped (\(reason))")
                         localRungOutcome = "gate_skipped"
@@ -1932,7 +1970,7 @@ final class CompanionManager: ObservableObject {
                             askIslandStatus = AskSendPause.caption
                             showAskCaptionAtOnce(AskSendPause.caption, holdSeconds: pauseSeconds + 1)
                             async let pauseRanOut = AskSendPause.waitOut(seconds: pauseSeconds)
-                            decision = await localAskRung.decide(transcript: transcript, writingTarget: earlyWritingTarget, budgetSeconds: budgetSeconds)
+                            decision = await localLane.decide(transcript: transcript, replyLanguageCode: ReplyLanguage.currentCode, writingTarget: earlyWritingTarget, budgetSeconds: budgetSeconds)
                             if case .cloud = decision {
                                 guard await pauseRanOut else { return }
                                 askIslandStatus = nil
@@ -1940,17 +1978,18 @@ final class CompanionManager: ObservableObject {
                                 pauseAlreadyWaitedOut = true
                             }
                         } else {
-                            decision = await localAskRung.decide(transcript: transcript, writingTarget: earlyWritingTarget, budgetSeconds: budgetSeconds)
+                            decision = await localLane.decide(transcript: transcript, replyLanguageCode: ReplyLanguage.currentCode, writingTarget: earlyWritingTarget, budgetSeconds: budgetSeconds)
                         }
                         if case .cloud(let reason) = decision {
                             localRungOutcome = "cloud_" + reason.lowercased().replacingOccurrences(of: ":", with: "").split(separator: " ").joined(separator: "_")
                         } else {
                             guard !Task.isCancelled else { return }
+                            AppLog.append("talk: you said: \(transcript.prefix(300))")
                             await performLocalDecision(decision, transcript: transcript, writingTarget: earlyWritingTarget)
                             await finishAskTurn()
                             return
                         }
-                    }
+                    } }
                 }
 
                 if let pauseSeconds, !pauseAlreadyWaitedOut {
@@ -2331,6 +2370,9 @@ final class CompanionManager: ObservableObject {
         case .textAlreadyReadsWell:
             outcomeForAnalytics = "local_rewrite_unchanged"
             sentence = Self.textAlreadyReadsWellSentence
+        case .chitChat(let reply):
+            outcomeForAnalytics = "local_chit_chat"
+            sentence = reply
         case .cloud:
             return
         }

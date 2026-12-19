@@ -1,0 +1,460 @@
+[
+  {
+    "say": "Minimize everything.",
+    "expect": "hit",
+    "tool": "minimize_all",
+    "arguments": {}
+  },
+  {
+    "say": "Oh, minimise all the windows",
+    "expect": "hit",
+    "tool": "minimize_all",
+    "arguments": {}
+  },
+  {
+    "say": "Hide everything please",
+    "expect": "hit",
+    "tool": "minimize_all",
+    "arguments": {}
+  },
+  {
+    "say": "Bring back all the windows.",
+    "expect": "hit",
+    "tool": "restore_windows",
+    "arguments": {}
+  },
+  {
+    "say": "Bring them all back",
+    "expect": "hit",
+    "tool": "restore_windows",
+    "arguments": {}
+  },
+  {
+    "say": "Put the windows back",
+    "expect": "hit",
+    "tool": "restore_windows",
+    "arguments": {}
+  },
+  {
+    "say": "Search for Skyline R34.",
+    "expect": "hit",
+    "tool": "web_search",
+    "arguments": {
+      "query": "Skyline R34"
+    }
+  },
+  {
+    "say": "Can you search for rotary engines?",
+    "expect": "hit",
+    "tool": "web_search",
+    "arguments": {
+      "query": "rotary engines"
+    }
+  },
+  {
+    "say": "Search for lo-fi beats on YouTube",
+    "expect": "hit",
+    "tool": "web_search",
+    "arguments": {
+      "query": "lo-fi beats",
+      "site": "youtube"
+    }
+  },
+  {
+    "say": "Look up parachuting on Wikipedia",
+    "expect": "hit",
+    "tool": "web_search",
+    "arguments": {
+      "query": "parachuting",
+      "site": "wikipedia"
+    }
+  },
+  {
+    "say": "Google best ramen near me",
+    "expect": "hit",
+    "tool": "web_search",
+    "arguments": {
+      "query": "best ramen near me"
+    }
+  },
+  {
+    "say": "Can you check my email?",
+    "expect": "hit",
+    "tool": "check_email",
+    "arguments": {}
+  },
+  {
+    "say": "Check my inbox",
+    "expect": "hit",
+    "tool": "check_email",
+    "arguments": {}
+  },
+  {
+    "say": "Scroll a little up.",
+    "expect": "hit",
+    "tool": "scroll",
+    "arguments": {
+      "direction": "up"
+    }
+  },
+  {
+    "say": "Scroll down",
+    "expect": "hit",
+    "tool": "scroll",
+    "arguments": {
+      "direction": "down"
+    }
+  },
+  {
+    "say": "Open my Downloads folder",
+    "expect": "hit",
+    "tool": "open_folder",
+    "arguments": {
+      "location": "downloads"
+    }
+  },
+  {
+    "say": "Show me the desktop folder",
+    "expect": "hit",
+    "tool": "open_folder",
+    "arguments": {
+      "location": "desktop"
+    }
+  },
+  {
+    "say": "Open Safari, please!",
+    "expect": "hit",
+    "tool": "open_app",
+    "arguments": {
+      "name": "Safari"
+    }
+  },
+  {
+    "say": "Could you launch Spotify",
+    "expect": "hit",
+    "tool": "open_app",
+    "arguments": {
+      "name": "Spotify"
+    }
+  },
+  {
+    "say": "Switch to Terminal",
+    "expect": "hit",
+    "tool": "open_app",
+    "arguments": {
+      "name": "Terminal"
+    }
+  },
+  {
+    "say": "Open youtube.com",
+    "expect": "hit",
+    "tool": "open_url",
+    "arguments": {
+      "url": "https://youtube.com"
+    }
+  },
+  {
+    "say": "Turn the volume to thirty",
+    "expect": "hit",
+    "tool": "set_volume",
+    "arguments": {
+      "level": "30"
+    }
+  },
+  {
+    "say": "Set volume to 50 percent",
+    "expect": "hit",
+    "tool": "set_volume",
+    "arguments": {
+      "level": "50"
+    }
+  },
+  {
+    "say": "Mute",
+    "expect": "hit",
+    "tool": "set_volume",
+    "arguments": {
+      "level": "0"
+    }
+  },
+  {
+    "say": "Pause the music",
+    "expect": "hit",
+    "tool": "media_control",
+    "arguments": {
+      "action": "pause"
+    }
+  },
+  {
+    "say": "Stop the song.",
+    "expect": "hit",
+    "tool": "media_control",
+    "arguments": {
+      "action": "pause"
+    }
+  },
+  {
+    "say": "Next song",
+    "expect": "hit",
+    "tool": "media_control",
+    "arguments": {
+      "action": "next"
+    }
+  },
+  {
+    "say": "Play the next one.",
+    "expect": "hit",
+    "tool": "media_control",
+    "arguments": {
+      "action": "next"
+    }
+  },
+  {
+    "say": "Resume the music",
+    "expect": "hit",
+    "tool": "media_control",
+    "arguments": {
+      "action": "play"
+    }
+  },
+  {
+    "say": "Play Blinding Lights",
+    "expect": "hit",
+    "tool": "play_music",
+    "arguments": {
+      "query": "Blinding Lights"
+    }
+  },
+  {
+    "say": "Play any song from Coldplay",
+    "expect": "hit",
+    "tool": "play_music",
+    "arguments": {
+      "query": "any song from Coldplay"
+    }
+  },
+  {
+    "say": "Create a folder on my desktop called Receipts",
+    "expect": "hit",
+    "tool": "create_folder",
+    "arguments": {
+      "name": "Receipts",
+      "location": "desktop"
+    }
+  },
+  {
+    "say": "Click the first link",
+    "expect": "screen"
+  },
+  {
+    "say": "Click Accept all.",
+    "expect": "screen"
+  },
+  {
+    "say": "Press the accept all button",
+    "expect": "screen"
+  },
+  {
+    "say": "Send this email",
+    "expect": "screen"
+  },
+  {
+    "say": "Play the second video.",
+    "expect": "screen"
+  },
+  {
+    "say": "Thanks, that's all",
+    "expect": "chitChat",
+    "kind": "thanks"
+  },
+  {
+    "say": "Thank you.",
+    "expect": "chitChat",
+    "kind": "thanks"
+  },
+  {
+    "say": "Okay, bye for now",
+    "expect": "chitChat",
+    "kind": "goodbye"
+  },
+  {
+    "say": "How do I check battery health?",
+    "expect": "miss"
+  },
+  {
+    "say": "Can you tell me how to open Terminal?",
+    "expect": "miss"
+  },
+  {
+    "say": "What does this button do?",
+    "expect": "miss"
+  },
+  {
+    "say": "Explain how a rotary engine works",
+    "expect": "miss"
+  },
+  {
+    "say": "Open Spotify and play Blinding Lights",
+    "expect": "miss"
+  },
+  {
+    "say": "Minimise everything then open Safari",
+    "expect": "miss"
+  },
+  {
+    "say": "Open it",
+    "expect": "miss"
+  },
+  {
+    "say": "Can you bring it back up?",
+    "expect": "miss"
+  },
+  {
+    "say": "Open Figma",
+    "expect": "miss"
+  },
+  {
+    "say": "Google Chrome.",
+    "expect": "miss"
+  },
+  {
+    "say": "Open the lab page for me",
+    "expect": "miss"
+  },
+  {
+    "say": "Draft an email to Sam saying I'll be late",
+    "expect": "miss"
+  },
+  {
+    "say": "Move the terminal to the next desktop",
+    "expect": "miss"
+  },
+  {
+    "say": "Turn it up",
+    "expect": "miss"
+  },
+  {
+    "say": "Turn the volume up by 10",
+    "expect": "miss"
+  },
+  {
+    "say": "Turn the volume down by twenty",
+    "expect": "miss"
+  },
+  {
+    "say": "Set the volume 3 notches higher",
+    "expect": "miss"
+  },
+  {
+    "say": "Search for cats, open Safari",
+    "expect": "miss"
+  },
+  {
+    "say": "Play Blinding Lights, louder",
+    "expect": "miss"
+  },
+  {
+    "say": "Search for flights to Boston. Book the cheapest.",
+    "expect": "miss"
+  },
+  {
+    "say": "Play the video",
+    "expect": "miss"
+  },
+  {
+    "say": "Play the next video",
+    "expect": "miss"
+  },
+  {
+    "say": "Play a game",
+    "expect": "miss"
+  },
+  {
+    "say": "Play the last voice memo",
+    "expect": "miss"
+  },
+  {
+    "say": "Play back the recording",
+    "expect": "miss"
+  },
+  {
+    "say": "Search my Downloads for the invoice",
+    "expect": "miss"
+  },
+  {
+    "say": "Search the page for pricing",
+    "expect": "miss"
+  },
+  {
+    "say": "Look up Sam in my contacts",
+    "expect": "miss"
+  },
+  {
+    "say": "Search Slack for the deploy message",
+    "expect": "miss"
+  },
+  {
+    "say": "Continue",
+    "expect": "miss"
+  },
+  {
+    "say": "Okay, continue",
+    "expect": "miss"
+  },
+  {
+    "say": "Open README.md",
+    "expect": "miss"
+  },
+  {
+    "say": "Open notes.txt",
+    "expect": "miss"
+  },
+  {
+    "say": "Open report.pdf",
+    "expect": "miss"
+  },
+  {
+    "say": "Play Coldplay or Oasis",
+    "expect": "miss"
+  },
+  {
+    "say": "Google Maps",
+    "expect": "miss"
+  },
+  {
+    "say": "Google Docs",
+    "expect": "miss"
+  },
+  {
+    "say": "Play the second song",
+    "expect": "screen"
+  },
+  {
+    "say": "Turn the volume up to 40",
+    "expect": "hit",
+    "tool": "set_volume",
+    "arguments": {
+      "level": "40"
+    }
+  },
+  {
+    "say": "Play Right Now",
+    "expect": "hit",
+    "tool": "play_music",
+    "arguments": {
+      "query": "Right Now"
+    }
+  },
+  {
+    "say": "Resume the music",
+    "expect": "hit",
+    "tool": "media_control",
+    "arguments": {
+      "action": "play"
+    }
+  },
+  {
+    "say": "",
+    "expect": "miss"
+  }
+]

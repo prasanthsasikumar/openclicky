@@ -7,6 +7,8 @@
 #   scripts/measure-actions.sh open_app # one verb (or "agent" for just the agent lane)
 #   scripts/measure-actions.sh local:open_app   # the local ask rung's own rows: local:<verb>, local:rewrite,
 #                                               # local:cloud (every reason the rung handed over, collapsed)
+#   scripts/measure-actions.sh lane:minimize_all # the local fast lane's matcher: lane:<verb>, lane:chit-chat,
+#                                               # lane:screen, lane:miss (every miss reason, collapsed)
 #
 # Reads $HOME/Library/Logs/OpenClicky/app.log by default; set LOG=/path/to/file to point it at a
 # different file (a synthetic fixture, an older rotated log, ...).
@@ -37,7 +39,14 @@ agent_samples="$(sed -E 's/.*agent task finished in ([0-9.]+) s.*/agent \1/' <<<
 local_samples="$(grep -E "local rung: .* in [0-9.]+ s" "$LOG" || true)"
 local_samples="$(sed -E 's/.*local rung: (cloud|rewrite|[a-z_]+).* in ([0-9.]+) s.*/local:\1 \2/' <<< "$local_samples")"
 
-samples="$(printf '%s\n%s\n%s' "$mac_samples" "$local_samples" "$agent_samples" | sed '/^$/d')"
+# The local fast lane's matcher (plain code before Apple's model): "local lane: matcher minimize_all
+# in 4 ms", "local lane: matcher miss (no pattern) in 2 ms". Milliseconds become seconds so every
+# row reads the same way.
+lane_samples="$(grep -E "local lane: matcher .* in [0-9]+ ms" "$LOG" || true)"
+lane_samples="$(sed -E 's/.*local lane: matcher (miss|chit-chat|screen|[a-z_]+).* in ([0-9]+) ms.*/lane:\1 \2/' <<< "$lane_samples")"
+lane_samples="$(awk 'NF == 2 { printf "%s %.3f\n", $1, $2 / 1000 }' <<< "$lane_samples")"
+
+samples="$(printf '%s\n%s\n%s\n%s' "$mac_samples" "$local_samples" "$lane_samples" "$agent_samples" | sed '/^$/d')"
 [[ -n "$VERB" ]] && samples="$(grep "^$VERB " <<< "$samples" || true)"
 
 if [[ -z "$samples" ]]; then
@@ -60,7 +69,7 @@ awk '
       if (p95idx < n * 0.95) p95idx++
       if (p95idx < 1) p95idx = 1
       if (p95idx > n) p95idx = n
-      printf "%-18s %6d %7.2fs %7.2fs\n", label, n, values[p50idx], values[p95idx]
+      printf "%-18s %6d %7.3fs %7.3fs\n", label, n, values[p50idx], values[p95idx]
     }
     function print_sorted(arr,    keys, count, i, j, t) {
       count = 0
@@ -71,7 +80,7 @@ awk '
     }
     {
       if ($1 == "agent") agent = agent " " $2
-      else if ($1 ~ /^local:/) localTimes[$1] = localTimes[$1] " " $2
+      else if ($1 ~ /^(local|lane):/) localTimes[$1] = localTimes[$1] " " $2
       else times[$1] = times[$1] " " $2
     }
     END {
