@@ -25,6 +25,7 @@ downloads table. Under a platform heading, don't start bullets with "Windows:" a
 
 ### Mac
 
+- **Fast voice hears the first thing you say.** Holding ⌃⌥ after Clicky had been quiet for a while could record nothing: macOS stopped the microphone a moment after it opened and Clicky never started it again, so only the second try worked. It now restarts by itself.
 - **Answers on your Claude or ChatGPT plan start about half a second sooner.** OpenClicky looked up where the Claude Code and Codex tools are before every answer and again before the follow-up questions. It now remembers the place for ten minutes.
 - **Fast voice no longer waits three seconds over Spotify or a web page.** With an app like Spotify in front, or a browser with the page itself focused, every question waited 2.5 seconds for a text box that was not there. That wait now happens once, not before each question.
 - **Saying yes to one of the day's jobs no longer blames the backend when the agent can't run.** Without the `openclicky` command-line tool on the Mac, OpenClicky now says so; when the agent itself fails, it says the details are in the log (where they now are) instead of "check the backend".

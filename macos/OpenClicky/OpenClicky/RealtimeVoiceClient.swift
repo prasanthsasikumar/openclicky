@@ -966,7 +966,8 @@ final class RealtimeVoiceClient: NSObject, ObservableObject {
             self.pushToTalkTurnAudioBytes = 0
             guard Self.hasEnoughAudioForATurn(pcm16Bytes: turnAudioBytes) else {
                 try? self.send(["type": "input_audio_buffer.clear"])
-                self.log("turn not sent: \(turnAudioBytes) bytes of audio")
+                // Why nothing was heard: whether the microphone delivered, and whether the socket took it.
+                self.log("turn not sent: \(turnAudioBytes) bytes of audio; \(await self.debugSummary()); socket open \(self.isSocketOpen)")
                 self.onTurnHeardNothing?()
                 self.scheduleIdlePauseIfNeeded()
                 return
@@ -1965,6 +1966,12 @@ nonisolated final class RealtimeAudioEngine: @unchecked Sendable {
     /// output at 0 Hz × 0 and start() failed with -10875: hands-free never started with the lid
     /// closed (2026-11-08, Wireless Mic Rx).
     private var captureEngine: AVAudioEngine?
+    /// What `recoverFromConfigurationChange` needs: the format the tap was installed with, whether
+    /// the graph has voice processing, and whether `pause()` stopped the engine (then it stays stopped).
+    private var tapFormat: AVAudioFormat?
+    private var usesVoiceProcessing = false
+    private var isPausedOnPurpose = false
+    private var configurationObserver: NSObjectProtocol?
     private var playerNode = AVAudioPlayerNode()
     private var converter: AVAudioConverter?
     private var monoFormat: AVAudioFormat?
@@ -2062,6 +2069,7 @@ nonisolated final class RealtimeAudioEngine: @unchecked Sendable {
     func pause() {
         queue.async {
             guard self.isRunning, self.engine.isRunning else { return }
+            self.isPausedOnPurpose = true
             self.playerNode.stop()
             self.queuedBuffers = 0
             self.engine.stop()
@@ -2197,6 +2205,15 @@ nonisolated final class RealtimeAudioEngine: @unchecked Sendable {
         captureEngine?.prepare()
         engine.prepare()
         try startEngines()
+        tapFormat = hardwareFormat
+        usesVoiceProcessing = voiceProcessing
+        isPausedOnPurpose = false
+        // The system stops an engine whose hardware configuration changes and leaves restarting it
+        // to the app. It happens a moment after a cold start with voice processing on (2026-11-23:
+        // 240 ms after "audio running"), and nothing restarted it: the first press heard nothing.
+        configurationObserver = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { [weak self] _ in
+            self?.queue.async { self?.recoverFromConfigurationChange() }
+        }
         echoCancelled.withLock { $0 = voiceProcessing }
         if !voiceProcessing { notes.append("microphone held while clicky speaks") }
         return "audio running: input \(Int(hardwareFormat.sampleRate)) Hz × \(hardwareFormat.channelCount) ch, \(notes.joined(separator: ", ")), voice processing \(voiceProcessing ? "on" : "off")"
@@ -2204,11 +2221,36 @@ nonisolated final class RealtimeAudioEngine: @unchecked Sendable {
 
     /// Starts whichever engines are stopped: the one that plays, and the microphone's own if it has one.
     private func startEngines() throws {
+        isPausedOnPurpose = false
         if let captureEngine, !captureEngine.isRunning { try captureEngine.start() }
         if !engine.isRunning { try engine.start() }
     }
 
+    /// Audio queue. Starts the engine the system stopped; rebuilds the graph when the microphone's
+    /// format changed under the tap, or when the restart fails.
+    private func recoverFromConfigurationChange() {
+        guard isRunning, !isPausedOnPurpose, !engine.isRunning else { return }
+        let inputNode = (captureEngine ?? engine).inputNode
+        if let tapFormat, inputNode.outputFormat(forBus: 0) == tapFormat, (try? startEngines()) != nil {
+            AppLog.append("realtime: audio restarted after a configuration change")
+            return
+        }
+        let voiceProcessing = usesVoiceProcessing
+        tearDown()
+        do {
+            _ = try configure(voiceProcessing: voiceProcessing)
+            isRunning = true
+            AppLog.append("realtime: audio rebuilt after a configuration change")
+        } catch {
+            tearDown()
+            AppLog.append("realtime: audio could not restart after a configuration change: \(error.localizedDescription)")
+        }
+    }
+
     private func tearDown() {
+        if let configurationObserver { NotificationCenter.default.removeObserver(configurationObserver) }
+        configurationObserver = nil
+        isPausedOnPurpose = false
         echoCancelled.withLock { $0 = false }
         (captureEngine ?? engine).inputNode.removeTap(onBus: 0)
         captureEngine?.stop()
