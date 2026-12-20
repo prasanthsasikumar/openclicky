@@ -41,7 +41,9 @@ nonisolated enum OrdinalAnswerCheck {
     }
 }
 
-#if canImport(FoundationModels)
+// Image input (`Attachment`) arrived with FoundationModels 2 (the macOS 27 SDK); older SDKs, such as
+// CI's, build without the finder.
+#if canImport(FoundationModels, _version: 2.0)
 import FoundationModels
 
 @available(macOS 27, *)
@@ -92,7 +94,7 @@ enum AppleScreenModelAvailability {
     /// The ordinal finder when switched on and Apple's model can look at a picture, else nil.
     static func makeOrdinalFinder(defaults: UserDefaults = .standard) -> OrdinalFinder? {
         guard isSwitchedOn(in: defaults) else { return nil }
-        #if canImport(FoundationModels)
+        #if canImport(FoundationModels, _version: 2.0)
         if #available(macOS 27, *), case .available = SystemLanguageModel.default.availability {
             return AppleScreenModel()
         }
