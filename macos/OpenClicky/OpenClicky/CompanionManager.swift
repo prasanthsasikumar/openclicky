@@ -1922,6 +1922,9 @@ final class CompanionManager: ObservableObject {
             TeacherPlugin.clearBoard(reason: "a new question")
         }
         guidedStepPointedLocation = nil
+        // Every request's words, local or cloud, so a miss can be traced ("restore my windows"
+        // went to the cloud on 2026-12-20 and the log could not say what was heard).
+        if !isGuidedStepContinuation { AppLog.append("talk: you said: \(transcript.prefix(300))") }
 
         isAskInFlight = true
         // A guide's own "what's next?" never pauses: the person already let the task go ahead, and
@@ -1954,7 +1957,6 @@ final class CompanionManager: ObservableObject {
                         let decision = await localLane.decide(transcript: transcript, replyLanguageCode: ReplyLanguage.currentCode, writingTarget: nil, budgetSeconds: 0)
                         guard !Task.isCancelled else { return }
                         if case .cloud = decision {} else {
-                            AppLog.append("talk: you said: \(transcript.prefix(300))")
                             await performLocalDecision(decision, transcript: transcript, writingTarget: nil)
                             await finishAskTurn()
                             return
@@ -1998,7 +2000,6 @@ final class CompanionManager: ObservableObject {
                             localRungOutcome = "cloud_" + reason.lowercased().replacingOccurrences(of: ":", with: "").split(separator: " ").joined(separator: "_")
                         } else {
                             guard !Task.isCancelled else { return }
-                            AppLog.append("talk: you said: \(transcript.prefix(300))")
                             await performLocalDecision(decision, transcript: transcript, writingTarget: earlyWritingTarget)
                             await finishAskTurn()
                             return
