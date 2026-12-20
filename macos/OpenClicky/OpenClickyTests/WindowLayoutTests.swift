@@ -50,4 +50,11 @@ struct WindowLayoutTests {
         #expect(WindowLayout.processIDs(ofAppNamed: "Premiere Pro", among: apps) == [9])
         #expect(WindowLayout.processIDs(ofAppNamed: "premiere", among: apps) == [9])
     }
+
+    @Test func theNamedWindowTakesItsSideAndTheOtherTheRest() {
+        let halves = WindowLayout.frames(namedOn: .right, in: area)
+        #expect(halves.named == CGRect(x: 600, y: 25, width: 600, height: 800))
+        #expect(halves.other == CGRect(x: 0, y: 25, width: 600, height: 800))
+        #expect(WindowLayout.frames(namedOn: .left, in: area).named.minX == 0)
+    }
 }

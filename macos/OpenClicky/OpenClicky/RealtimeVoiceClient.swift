@@ -368,7 +368,8 @@ final class RealtimeVoiceClient: NSObject, ObservableObject {
     Do simple local things yourself with the fast tools (open_app, open_url, web_search, create_folder, \
     reveal_in_finder, open_folder, find_files, find_on_page, scroll, stop_scrolling, set_volume, media_control, play_music, minimize_all, \
     restore_windows, check_email, draft_email, arrange_windows, window, show_side_by_side, play_video) and then say what they give back in a few words. \
-    "Put X on the left and Y on the right", "side by side", "tile these" is arrange_windows; "exit full screen", "make it \
+    "Put X on the left and Y on the right", "side by side", "tile these" is arrange_windows; "move X to the right" is \
+    arrange_windows with only X in apps and side right; "exit full screen", "make it \
     bigger" is window; "find six videos about X and show them side by side", "six restaurants side by side" is \
     show_side_by_side; "play the X trailer", "open a video about X" is play_video; "open the X folder" is open_folder \
     with its name, wherever it is; "make two folders in it" is create_folder twice with in_folder. A request with \
