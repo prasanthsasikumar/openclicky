@@ -31,7 +31,7 @@ struct FastLaneVocabularyTests {
     @Test func everyPatternCompiles() throws {
         let vocabulary = try Self.vocabulary()
         let slot = try NSRegularExpression(pattern: "\\{[a-z]+\\}")
-        for pattern in vocabulary.actions.flatMap(\.patterns) + vocabulary.screen {
+        for pattern in vocabulary.actions.flatMap(\.patterns) + vocabulary.screen.patterns.map(\.pattern) {
             let range = NSRange(pattern.startIndex..., in: pattern)
             let plain = slot.stringByReplacingMatches(in: pattern, range: range, withTemplate: "(.+)")
             #expect(throws: Never.self, "\(pattern)") { _ = try NSRegularExpression(pattern: "^" + plain + "$") }

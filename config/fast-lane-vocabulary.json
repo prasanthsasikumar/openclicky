@@ -98,11 +98,60 @@
       "bye for now"
     ]
   },
-  "screen": [
-    "(click|tap|press|select|double click)( on)? .+",
-    "send (this|the) (e-?mail|message|reply)",
-    "(play|open|pause|stop) the (first|second|third|fourth|fifth|last|top) (video|link|result|one|song|episode|clip|track|item)"
-  ],
+  "screen": {
+    "controlWords": [
+      "button",
+      "link",
+      "tab",
+      "menu",
+      "icon",
+      "switch",
+      "toggle",
+      "checkbox",
+      "field"
+    ],
+    "ordinals": {
+      "first": 1,
+      "second": 2,
+      "third": 3,
+      "fourth": 4,
+      "fifth": 5,
+      "top": 1,
+      "last": -1
+    },
+    "ordinalKinds": [
+      "video",
+      "link",
+      "result",
+      "one",
+      "song",
+      "episode",
+      "clip",
+      "track",
+      "item"
+    ],
+    "patterns": [
+      {
+        "intent": "click",
+        "pattern": "(click|tap|press|select|double click)( on)? (the )?{target}"
+      },
+      {
+        "intent": "click",
+        "pattern": "send (this|the) (e-?mail|message|reply)",
+        "target": "send"
+      },
+      {
+        "intent": "click",
+        "pattern": "(play|open|pause|stop) the {target}",
+        "ordinalOnly": true
+      },
+      {
+        "intent": "show",
+        "pattern": "(where's|wheres|where is|show me) (the |my )?{target}",
+        "needsControlWord": true
+      }
+    ]
+  },
   "sites": {
     "youtube": "youtube",
     "wikipedia": "wikipedia",

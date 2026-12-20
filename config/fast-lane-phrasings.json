@@ -244,23 +244,35 @@
   },
   {
     "say": "Click the first link",
-    "expect": "screen"
+    "expect": "screen",
+    "intent": "click",
+    "ordinal": 1,
+    "kind": "link"
   },
   {
     "say": "Click Accept all.",
-    "expect": "screen"
+    "expect": "screen",
+    "intent": "click",
+    "target": "accept all"
   },
   {
     "say": "Press the accept all button",
-    "expect": "screen"
+    "expect": "screen",
+    "intent": "click",
+    "target": "accept all"
   },
   {
     "say": "Send this email",
-    "expect": "screen"
+    "expect": "screen",
+    "intent": "click",
+    "target": "send"
   },
   {
     "say": "Play the second video.",
-    "expect": "screen"
+    "expect": "screen",
+    "intent": "click",
+    "ordinal": 2,
+    "kind": "video"
   },
   {
     "say": "Thanks, that's all",
@@ -427,7 +439,37 @@
   },
   {
     "say": "Play the second song",
-    "expect": "screen"
+    "expect": "screen",
+    "intent": "click",
+    "ordinal": 2,
+    "kind": "song"
+  },
+  {
+    "say": "Where's the share button?",
+    "expect": "screen",
+    "intent": "show",
+    "target": "share"
+  },
+  {
+    "say": "Show me the settings icon",
+    "expect": "screen",
+    "intent": "show",
+    "target": "settings"
+  },
+  {
+    "say": "Open the first link",
+    "expect": "screen",
+    "intent": "click",
+    "ordinal": 1,
+    "kind": "link"
+  },
+  {
+    "say": "Where is my resume",
+    "expect": "miss"
+  },
+  {
+    "say": "click send and then close the window",
+    "expect": "miss"
   },
   {
     "say": "Turn the volume up to 40",
