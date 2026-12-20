@@ -247,6 +247,11 @@ final class RealtimeVoiceClient: NSObject, ObservableObject {
     /// Hands-free only: the person signed off by voice ("that's all, thanks"). Called once the
     /// goodbye that answers the sign-off has finished playing; the companion turns hands-free off.
     var onStopListeningRequested: (@MainActor () -> Void)?
+    /// Set by CompanionManager: asked at the end of a push-to-talk turn, before the screen is
+    /// attached or anything committed. True means the turn was done on this Mac (LocalLane/).
+    var decidePushToTalkTurnLocally: (@MainActor () async -> Bool)?
+    /// Every push-to-talk frame handed to the socket, after the echo gate, for the on-device words.
+    var onPushToTalkAudio: ((Data) -> Void)?
     /// A sign-off was heard: hands-free ends after the goodbye response is done and has played.
     private var stopListeningAfterGoodbye = false
     /// Reads the text a "rephrase this" would replace (the highlight, or the focused text box) when
@@ -964,7 +969,26 @@ final class RealtimeVoiceClient: NSObject, ObservableObject {
             // the agent, and the HUD sat on "Looking at your screen" for a task nobody gave.
             let turnAudioBytes = self.pushToTalkTurnAudioBytes
             self.pushToTalkTurnAudioBytes = 0
-            guard Self.hasEnoughAudioForATurn(pcm16Bytes: turnAudioBytes) else {
+            let hasEnoughAudio = Self.hasEnoughAudioForATurn(pcm16Bytes: turnAudioBytes)
+            // The local fast lane (LocalLane/): a simple command heard on this Mac is done here, and
+            // the turn never reaches OpenAI. Gemini's dialect cannot drop an open turn, so OpenAI only.
+            var handledLocally = false
+            if hasEnoughAudio, self.currentMode == .pushToTalk, self.speaksOpenAIDialect,
+               let decide = self.decidePushToTalkTurnLocally {
+                handledLocally = await decide()
+                // Pressed again while the Mac was deciding: the new turn owns the buffer now.
+                guard !Task.isCancelled else { return }
+            }
+            switch PushToTalkTurnEnd.decide(hasEnoughAudio: hasEnoughAudio, localDecisionHandledIt: handledLocally) {
+            case .handledLocally:
+                try? self.send(["type": "input_audio_buffer.clear"])
+                self.log("local voice: turn done on this Mac")
+                self.scheduleIdlePauseIfNeeded()
+                return
+            case .nothingHeard, .cloud:
+                break
+            }
+            guard hasEnoughAudio else {
                 try? self.send(["type": "input_audio_buffer.clear"])
                 // Why nothing was heard: whether the microphone delivered, and whether the socket took it.
                 self.log("turn not sent: \(turnAudioBytes) bytes of audio; \(await self.debugSummary()); socket open \(self.isSocketOpen)")
@@ -1195,7 +1219,11 @@ final class RealtimeVoiceClient: NSObject, ObservableObject {
         }
         microphoneAppends += 1
         pushToTalkTurnAudioBytes += pcm16.count
+        if currentMode == .pushToTalk { onPushToTalkAudio?(pcm16) }
     }
+
+    /// Whether the session speaks OpenAI's wire dialect (not Gemini Live's).
+    var speaksOpenAIDialect: Bool { dialect is OpenAIWireDialect }
 
     /// The microphone line in the log. Run straight from a terminal (`--openclicky-smoke-talk`),
     /// macOS attributes the microphone to the terminal, so this process reads "not determined"
@@ -2345,5 +2373,20 @@ nonisolated enum MicrophoneEchoGate {
         if isSpeaking { return true }
         guard let playbackEndedAt else { return false }
         return now.timeIntervalSince(playbackEndedAt) < tail
+    }
+}
+
+/// What the end of a push-to-talk turn does. Pure, so the order is tested without a socket.
+nonisolated enum PushToTalkTurnEnd: Equatable {
+    /// Too little audio: today's "turn not sent" branch.
+    case nothingHeard
+    /// Done on this Mac: the buffer is cleared; no screen, no commit, no response.
+    case handledLocally
+    /// Today's path: instructions, screen, commit, response.
+    case cloud
+
+    static func decide(hasEnoughAudio: Bool, localDecisionHandledIt: Bool) -> PushToTalkTurnEnd {
+        guard hasEnoughAudio else { return .nothingHeard }
+        return localDecisionHandledIt ? .handledLocally : .cloud
     }
 }
