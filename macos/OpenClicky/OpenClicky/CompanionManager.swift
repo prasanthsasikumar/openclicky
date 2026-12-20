@@ -12,6 +12,7 @@ import Combine
 import Foundation
 import PostHog
 import ScreenCaptureKit
+import Speech
 import SwiftUI
 
 /// Snapshot of a finished agent turn, shown in the notch HUD's result card.
@@ -287,6 +288,12 @@ final class CompanionManager: ObservableObject {
             guard let self, DrawStageSession.shared.state == .playing else { return }
             self.escapeStopsTheDrawing()
         }
+        realtimeVoiceClient.onPushToTalkAudio = { [weak self] pcm16 in
+            self?.localVoiceTurn?.append(pcm16: pcm16)
+        }
+        realtimeVoiceClient.decidePushToTalkTurnLocally = { [weak self] in
+            await self?.decideFastVoiceTurnLocally() ?? false
+        }
         realtimeVoiceClient.onResponseFinished = { [weak self] in
             guard let self, self.usesRealtimeVoice, self.voiceState != .listening, !self.aDrawingHasTheVoice else { return }
             self.voiceState = .idle
@@ -429,6 +436,12 @@ final class CompanionManager: ObservableObject {
     /// with the installed apps read on the main actor, like the rung above. nil only when the
     /// vocabulary is missing or does not parse.
     private var builtLocalCommandMatcher: LocalCommandMatcher?
+    /// Fast voice: the on-device words of the push-to-talk turn under way (LocalLane/LocalVoiceTurn).
+    private var localVoiceTurn: LocalVoiceTurn?
+    /// Fast voice: the command done on this Mac, speaking or quiet.
+    private var localVoiceTask: Task<Void, Never>?
+    private var didAskSpeechPermissionForFastVoice = false
+    private var didLogNoSpeechPermissionForFastVoice = false
     /// The local fast lane: the matcher on every Mac, Apple's model behind it where the Mac has one
     /// (design: docs/superpowers/specs/2026-12-20-local-fast-lane-design.md).
     private var localLane: LocalLane? {
@@ -2340,12 +2353,82 @@ final class CompanionManager: ObservableObject {
     /// A request the local ask rung handled on this Mac: do it, say what happened in the usual
     /// voice, remember the exchange so a cloud follow-up knows, and count it. Nothing was captured
     /// and nothing was sent; the island says "speaking · this Mac" for the turn.
-    private func performLocalDecision(_ decision: LocalAskDecision, transcript: String, writingTarget: WritingTarget?) async {
+    /// Fast voice, at the press: an on-device session for this turn's words, when the local lane
+    /// runs here. Speech Recognition is asked once, the first time; that turn goes to the cloud.
+    private func startLocalVoiceTurnIfNeeded() {
+        localVoiceTurn?.cancel()
+        localVoiceTurn = nil
+        let switchOn = dictationSettings.answerSimpleRequestsOnThisMac
+        var status = SFSpeechRecognizer.authorizationStatus()
+        if switchOn, status == .notDetermined, !didAskSpeechPermissionForFastVoice {
+            didAskSpeechPermissionForFastVoice = true
+            AppLog.append("local voice: asking for speech recognition")
+            SFSpeechRecognizer.requestAuthorization { _ in }
+            status = .notDetermined
+        }
+        let runs = FastVoiceLocalLane.runs(
+            switchOn: switchOn,
+            isPushToTalk: !isAlwaysListening,
+            speaksOpenAIDialect: realtimeVoiceClient.speaksOpenAIDialect,
+            speechAuthorized: status == .authorized,
+            laneExists: localLane != nil)
+        guard runs else {
+            if switchOn, status != .authorized, !didLogNoSpeechPermissionForFastVoice {
+                didLogNoSpeechPermissionForFastVoice = true
+                AppLog.append("local voice: no speech permission")
+            }
+            return
+        }
+        let turn = LocalVoiceTurn(startSession: { onFinal, onError in
+            try await AppleSpeechTranscriptionProvider().startStreamingSession(
+                keyterms: [], onTranscriptUpdate: { _ in }, onFinalTranscriptReady: onFinal, onError: onError)
+        })
+        localVoiceTurn = turn
+        Task { await turn.start() }
+    }
+
+    /// Fast voice, at the end of the key-up tail: true when the turn was done on this Mac, so the
+    /// client clears the audio instead of committing it. Matcher only; anything else is the cloud.
+    private func decideFastVoiceTurnLocally() async -> Bool {
+        guard let turn = localVoiceTurn else { return false }
+        localVoiceTurn = nil
+        guard let transcript = await turn.finish(), let lane = localLane else { return false }
+        let decision = await LocalLane(matcher: lane.matcher, rung: nil).decide(
+            transcript: transcript, replyLanguageCode: ReplyLanguage.currentCode, writingTarget: nil, budgetSeconds: 0)
+        let note: (String) -> String
+        switch decision {
+        case .quickAction(let toolName, _):
+            note = { FastVoiceLocalLane.conversationNote(toolName: toolName, spokenSentence: $0) }
+        case .chitChat:
+            note = { "(\($0))" }
+        default:
+            return false
+        }
+        AppLog.append("talk: you said: \(transcript.prefix(300))")
+        localVoiceTask?.cancel()
+        localVoiceTask = Task { [weak self] in
+            guard let self else { return }
+            let sentence = await self.performLocalDecision(decision, transcript: transcript, writingTarget: nil,
+                                                           silentTools: FastVoiceLocalLane.silentTools)
+            if let sentence { self.realtimeVoiceClient.addAssistantNote(note(sentence)) }
+            guard !Task.isCancelled, self.voiceState != .listening else { return }
+            self.voiceState = .idle
+            self.scheduleTransientHideIfNeeded()
+        }
+        return true
+    }
+
+    /// Returns the outcome sentence, or nil when nothing was done. Tools in `silentTools` that did
+    /// something get a sound and the caption instead of a voice (fast voice, part 2).
+    @discardableResult
+    private func performLocalDecision(_ decision: LocalAskDecision, transcript: String, writingTarget: WritingTarget?,
+                                      silentTools: Set<String> = []) async -> String? {
         askIslandStatus = nil
         answeringSourceName = Self.localAnswerSourceName
         showAskCaption("“\(transcript)” · on this mac", holdSeconds: 10)
         let sentence: String
         let outcomeForAnalytics: String
+        var staysQuiet = false
         switch decision {
         case .quickAction(let toolName, let arguments):
             outcomeForAnalytics = "local_action"
@@ -2353,6 +2436,7 @@ final class CompanionManager: ObservableObject {
                 let outcome = await macActionRunner.perform(action)
                 if outcome.didSomething { lastSuccessfulQuickActionAt = Date() }
                 sentence = outcome.spokenSentence
+                staysQuiet = outcome.didSomething && silentTools.contains(toolName)
             } else {
                 // The mapper already ran the parser; this is belt and braces.
                 AppLog.append("local rung: \(toolName) did not parse after all")
@@ -2374,9 +2458,16 @@ final class CompanionManager: ObservableObject {
             outcomeForAnalytics = "local_chit_chat"
             sentence = reply
         case .cloud:
-            return
+            return nil
         }
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled else { return nil }
+        if staysQuiet {
+            AppLog.append("local rung: done quietly")
+            NSSound(named: "Tink")?.play()
+            rememberExchange(userTranscript: transcript, assistantResponse: sentence)
+            ClickyAnalytics.trackAIResponseReceived(characterCount: 0, localRung: outcomeForAnalytics)
+            return sentence
+        }
         // The outcome sentence is product copy (never the person's words), so it may be logged.
         AppLog.append("local rung: said \"\(sentence)\"")
 
@@ -2401,6 +2492,7 @@ final class CompanionManager: ObservableObject {
         } catch {
             AppLog.append("local rung: voice failed: \((error as NSError).domain) \((error as NSError).code)")
         }
+        return sentence
     }
 
     // MARK: - Guided steps
@@ -2622,6 +2714,7 @@ final class CompanionManager: ObservableObject {
                     self.configureRealtimeCallbacksIfNeeded()
                     try await self.realtimeVoiceClient.connectIfNeeded(mode: self.isAlwaysListening ? .alwaysOn : .pushToTalk)
                     guard self.voiceState == .listening else { return }
+                    self.startLocalVoiceTurnIfNeeded()
                     self.realtimeVoiceClient.beginPushToTalk()
                 } catch {
                     print("⚠️ Realtime unavailable (\(error.localizedDescription))")
@@ -2643,6 +2736,8 @@ final class CompanionManager: ObservableObject {
             guard voiceState == .listening else { return }
             AppLog.append("realtime: talk keys were part of a shortcut, nothing asked")
             voiceState = .idle
+            localVoiceTurn?.cancel()
+            localVoiceTurn = nil
             realtimeVoiceClient.cancelPushToTalk()
         case .none:
             break
