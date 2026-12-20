@@ -13,18 +13,28 @@ import Testing
 
 private final class FakeSource: ScreenCaptionSource, @unchecked Sendable {
     var accessibility: [ScreenCaption]?
+    var accessibilityIsComplete = true
     var screenText: [ScreenCaption]
     var delaySeconds: Double = 0
+    /// A delay that ignores cancellation, as a synchronous Accessibility walk does.
+    var blockingDelaySeconds: Double = 0
     private(set) var screenTextAsked = false
+    private(set) var finished = false
     init(accessibility: [ScreenCaption]?, screenText: [ScreenCaption] = []) {
         self.accessibility = accessibility
         self.screenText = screenText
     }
-    func accessibilityCaptions() async -> [ScreenCaption]? {
+    func accessibilityCaptions() async -> AccessibilityCaptions? {
         if delaySeconds > 0 { try? await Task.sleep(for: .seconds(delaySeconds)) }
-        return accessibility
+        if blockingDelaySeconds > 0 {
+            await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+                DispatchQueue.global().asyncAfter(deadline: .now() + blockingDelaySeconds) { done.resume() }
+            }
+        }
+        finished = true
+        return accessibility.map { AccessibilityCaptions(captions: $0, isComplete: accessibilityIsComplete) }
     }
-    func screenTextCaptions() async -> [ScreenCaption] {
+    func screenTextCaptions(matching name: String) async -> [ScreenCaption] {
         screenTextAsked = true
         return screenText
     }
@@ -91,5 +101,22 @@ struct LocalPointerTests {
     @Test func positionsGetALongerBudgetThanNames() {
         #expect(LocalPointer.budget(for: .ordinal(index: 1, kind: "link")) == 1.6)
         #expect(LocalPointer.budget(for: .named("share")) == 0.9)
+    }
+
+    /// A walk cut short may have missed a second "Reply": one found is not "the only one".
+    @Test func aUniqueMatchFromACutShortWalkIsUnsure() async {
+        let source = FakeSource(accessibility: [accept])
+        source.accessibilityIsComplete = false
+        #expect(await LocalPointer(source: source, ordinals: nil).locate(named("accept all")) == .unsure("walk cut short"))
+    }
+
+    /// The budget holds even when the source cannot be cancelled (a synchronous AX walk in Chrome).
+    @Test func aSourceThatIgnoresCancellationStillAnswersOnBudget() async {
+        let source = FakeSource(accessibility: [accept])
+        source.blockingDelaySeconds = 3
+        var pointer = LocalPointer(source: source, ordinals: nil)
+        pointer.budgetSeconds = 0.05
+        #expect(await pointer.locate(named("accept all")) == .unsure("too slow"))
+        #expect(!source.finished)
     }
 }

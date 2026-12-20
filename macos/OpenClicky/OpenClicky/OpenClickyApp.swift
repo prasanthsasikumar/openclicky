@@ -471,7 +471,14 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
                 print("local-point: accessibility \(AXIsProcessTrusted() ? "granted" : "not granted"), ordinal model \(ordinals == nil ? "unavailable" : "available")")
                 let startedAt = Date()
                 let result = await LocalPointer(source: LiveScreenCaptionSource(), ordinals: ordinals).locate(screenRequest)
-                print("local-point: \(result) in \(Int(Date().timeIntervalSince(startedAt) * 1000)) ms")
+                // How and where only: never the on-screen text itself, so the flag cannot read the screen out.
+                let elapsed = Int(Date().timeIntervalSince(startedAt) * 1000)
+                switch result {
+                case .found(let caption, let via):
+                    print("local-point: found via \(via), role \(caption.role ?? "screen text"), at (\(Int(caption.center.x)), \(Int(caption.center.y))) in \(elapsed) ms")
+                case .unsure(let reason):
+                    print("local-point: unsure (\(reason)) in \(elapsed) ms")
+                }
                 exit(0)
             }
             return

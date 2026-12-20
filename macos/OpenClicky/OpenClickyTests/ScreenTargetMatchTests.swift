@@ -53,4 +53,10 @@ struct ScreenTargetMatchTests {
         let accept = button("Accept All!", 100)
         #expect(ScreenTargetMatch.find("accept all", in: [accept], actionableOnly: true) == .unique(accept))
     }
+
+    /// Screen text has no role and no edges: only the exact words count, never a line starting with them.
+    @Test func screenTextNeedsTheExactWords() {
+        let line = ScreenCaption(text: "Reply to this email by Friday", role: nil, center: CGPoint(x: 100, y: 100))
+        #expect(ScreenTargetMatch.find("reply", in: [line], actionableOnly: false) == .none)
+    }
 }

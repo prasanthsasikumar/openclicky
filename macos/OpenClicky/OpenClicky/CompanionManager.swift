@@ -475,16 +475,27 @@ final class CompanionManager: ObservableObject {
     enum LocalPointPlan: Equatable {
         case click
         case pointOnly(say: String)
+        /// Not pointed at either: a macOS permission prompt is always theirs.
+        case refuse(say: String)
     }
 
-    nonisolated static func localPointPlan(intent: ScreenRequest.Intent, caption: ScreenCaption) -> LocalPointPlan {
+    /// Spoken captions are on-screen text: a long one is cut, never read out whole.
+    nonisolated static let longestSpokenCaption = 40
+
+    nonisolated static func localPointPlan(intent: ScreenRequest.Intent, caption: ScreenCaption, via: String,
+                                           frontAppOwnsPoint: Bool, onSystemPrompt: Bool) -> LocalPointPlan {
+        if onSystemPrompt { return .refuse(say: "That's a macOS permission prompt. That one's yours to answer.") }
         switch intent {
         case .show:
             return .pointOnly(say: "Here it is.")
         case .click:
             if ScreenNavigation.clickIsRisky(label: caption.text, text: caption.text) {
-                return .pointOnly(say: "Here's \(caption.text). I'll leave that one to you.")
+                let shown = caption.text.count > longestSpokenCaption ? String(caption.text.prefix(longestSpokenCaption)) + "…" : caption.text
+                return .pointOnly(say: "Here's \(shown). I'll leave that one to you.")
             }
+            if !frontAppOwnsPoint { return .pointOnly(say: "Here it is. It's not in the window in front, so I left it.") }
+            // Only the on-device model placed it ("the first link"): pointed at until measured.
+            if via == "apple model" { return .pointOnly(say: "Here it is.") }
             return .click
         }
     }
@@ -2570,18 +2581,29 @@ final class CompanionManager: ObservableObject {
         case .chitChat(let reply):
             outcomeForAnalytics = "local_chit_chat"
             sentence = reply
-        case .point(let caption, let intent, _):
+        case .point(let caption, let intent, let via):
             outcomeForAnalytics = "local_point"
             let displayFrame = NSScreen.screens.first { $0.frame.contains(caption.center) }?.frame ?? NSScreen.main?.frame ?? .zero
-            pointAt(screenLocation: caption.center, displayFrame: displayFrame, label: caption.text)
-            switch Self.localPointPlan(intent: intent, caption: caption) {
+            let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
+            let quartzPoint = CGPoint(x: caption.center.x, y: primaryHeight - caption.center.y)
+            // Checked again at the moment of the click: the screen may have changed since it was found.
+            let frontAppOwnsPoint = NSWorkspace.shared.frontmostApplication.map {
+                ScreenNavigation.ownerOfWindow(at: quartzPoint, in: OnScreenWindows.current()) == $0.processIdentifier
+            } ?? false
+            let plan = Self.localPointPlan(intent: intent, caption: caption, via: via, frontAppOwnsPoint: frontAppOwnsPoint,
+                                           onSystemPrompt: SystemPromptGuard.isOnSystemPrompt(appKitPoint: caption.center, mainDisplayHeight: primaryHeight))
+            let label = String(caption.text.prefix(Self.longestSpokenCaption))
+            if case .refuse = plan {} else { pointAt(screenLocation: caption.center, displayFrame: displayFrame, label: label) }
+            switch plan {
+            case .refuse(let say):
+                sentence = say
             case .pointOnly(let say):
                 sentence = say
             case .click:
                 switch ScreenNavigation.click(atAppKitPoint: caption.center) {
                 case .clicked, .followedLink:
                     lastSuccessfulQuickActionAt = Date()
-                    sentence = "Clicked \(caption.text)."
+                    sentence = "Clicked \(label)."
                     staysQuiet = true
                 case .underScreenEdge:
                     sentence = "It's at the edge of the screen, under the Dock or the menu bar. I've pointed at it."

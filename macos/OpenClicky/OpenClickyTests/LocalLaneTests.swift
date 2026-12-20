@@ -42,8 +42,8 @@ private func lane(model: RecordingModel?) throws -> LocalLane {
 
 private struct StubSource: ScreenCaptionSource {
     let captions: [ScreenCaption]
-    func accessibilityCaptions() async -> [ScreenCaption]? { captions }
-    func screenTextCaptions() async -> [ScreenCaption] { [] }
+    func accessibilityCaptions() async -> AccessibilityCaptions? { AccessibilityCaptions(captions: captions, isComplete: true) }
+    func screenTextCaptions(matching name: String) async -> [ScreenCaption] { [] }
 }
 
 private func decide(_ lane: LocalLane, _ transcript: String, language: String = "en") async -> LocalAskDecision {

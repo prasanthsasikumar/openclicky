@@ -31,7 +31,9 @@ nonisolated enum ScreenTargetMatch: Equatable, Sendable {
         guard !wanted.isEmpty else { return .none }
         let pool = captions.filter { !actionableOnly || isActionable($0) }
         let exact = pool.filter { words($0.text) == wanted }
-        let level = exact.isEmpty ? pool.filter { words($0.text).starts(with: wanted) } : exact
+        // A control's caption may run on ("Accept all cookies"); screen text has no edges, so only
+        // the exact words count there.
+        let level = exact.isEmpty ? pool.filter { $0.role != nil && words($0.text).starts(with: wanted) } : exact
         // A button and its label at the same spot are one thing; the button (with a role) stands for both.
         var distinct: [ScreenCaption] = []
         for caption in level.sorted(by: { isActionable($0) && !isActionable($1) }) {
