@@ -1776,13 +1776,19 @@ final class CompanionManager: ObservableObject {
             let pressWasHeldBack = heldBackTalkPress != nil
             heldBackTalkPress?.cancel()
             heldBackTalkPress = nil
-            if talkKeyTaps.handsFreeChange(releasedAt: Date(), handsFreeIsOn: isAlwaysListening) != .none {
+            switch talkKeyTaps.release(at: Date(), handsFreeIsOn: isAlwaysListening) {
+            case .toggleHandsFree:
                 // The tap's own press asked nothing: drop it quietly, as a shortcut would be.
                 if !pressWasHeldBack { handleTalkTransitionInLane(.cancelled) }
                 toggleHandsFree(how: "talk keys tapped")
                 return
+            case .dropQuietly:
+                // Too short to hold words (often the first of two taps): no "didn't catch that".
+                if !pressWasHeldBack { handleTalkTransitionInLane(.cancelled) }
+                return
+            case .question:
+                if pressWasHeldBack { return }
             }
-            if pressWasHeldBack { return }
         case .cancelled:
             talkKeyTaps.cancelled()
             if heldBackTalkPress != nil {

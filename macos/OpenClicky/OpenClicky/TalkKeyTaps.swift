@@ -72,6 +72,24 @@ nonisolated struct TalkKeyTaps {
         return change
     }
 
+    /// What a release means for the lane: hands-free switched, a question to answer, or a tap
+    /// that held no words and is dropped without a word (never "didn't catch that").
+    enum Release: Equatable {
+        case toggleHandsFree
+        case question
+        case dropQuietly
+    }
+
+    mutating func release(at time: Date, handsFreeIsOn: Bool) -> Release {
+        let gesture = released(at: time)
+        let change = Self.handsFreeChange(for: gesture, handsFreeIsOn: handsFreeIsOn)
+        if change != .none {
+            lastTapEndedAt = nil
+            return .toggleHandsFree
+        }
+        return gesture == .hold ? .question : .dropQuietly
+    }
+
     /// A double tap switches hands-free on or off; while it is on, a single tap switches it off.
     static func handsFreeChange(for gesture: Gesture, handsFreeIsOn: Bool) -> HandsFreeChange {
         switch gesture {

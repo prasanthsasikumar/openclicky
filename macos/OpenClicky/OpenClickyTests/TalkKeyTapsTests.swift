@@ -116,4 +116,18 @@ struct TalkKeyTapsTests {
         taps.pressed(at: at(1)); _ = taps.released(at: at(3))
         #expect(!taps.mightBeSecondTap(at: at(3.1)))
     }
+
+    /// A tap holds no words: the lane is told it was cancelled, so no "didn't catch that" appears
+    /// (seen live 2026-12-20 before the double tap that followed it).
+    @Test func aTapIsDroppedQuietlyAndAHoldIsAQuestion() {
+        var taps = TalkKeyTaps()
+        taps.pressed(at: at(0))
+        #expect(taps.release(at: at(0.1), handsFreeIsOn: false) == .dropQuietly)
+        taps.pressed(at: at(0.2))
+        #expect(taps.release(at: at(0.3), handsFreeIsOn: false) == .toggleHandsFree)
+        taps.pressed(at: at(5))
+        #expect(taps.release(at: at(7), handsFreeIsOn: false) == .question)
+        taps.pressed(at: at(10))
+        #expect(taps.release(at: at(10.1), handsFreeIsOn: true) == .toggleHandsFree)
+    }
 }
