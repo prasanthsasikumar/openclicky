@@ -1102,11 +1102,33 @@ final class RealtimeVoiceClient: NSObject, ObservableObject {
         return caption
     }
 
+    nonisolated static let screenCaptureLimitSeconds: TimeInterval = 3
+
+    /// The provider's value, or nil once `seconds` pass; the provider is not waited on after that.
+    static func value<T>(within seconds: TimeInterval, _ provider: @escaping @MainActor () async -> T?) async -> T? {
+        await withCheckedContinuation { (continuation: CheckedContinuation<T?, Never>) in
+            var resumed = false
+            let finish: @MainActor (T?) -> Void = { value in
+                guard !resumed else { return }
+                resumed = true
+                continuation.resume(returning: value)
+            }
+            let work = Task { @MainActor in finish(await provider()) }
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(seconds))
+                finish(nil)
+                work.cancel()
+            }
+        }
+    }
+
     private func attachScreenContext() async {
         guard let screenContextProvider else { return }
         let started = Date()
-        guard let context = await screenContextProvider() else {
-            log("no screen context (screen recording permission?)")
+        // A capture that never returns left hands-free turns unanswered (2026-12-20): past the
+        // limit the turn goes on without the screen.
+        guard let context = await Self.value(within: Self.screenCaptureLimitSeconds, screenContextProvider) else {
+            log("no screen context after \(Int(Date().timeIntervalSince(started) * 1000)) ms (screen recording permission, or the capture hung)")
             return
         }
         lastWritingTarget = await writingTargetProvider?()
