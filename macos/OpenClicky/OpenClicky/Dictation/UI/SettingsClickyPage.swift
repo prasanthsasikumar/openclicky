@@ -386,7 +386,8 @@ struct OnThisMacRow: View {
     static func detailWithoutAppleModel(_ unavailableReason: String) -> String {
         "Opening apps, websites and folders, searches, volume, playback and window tidying are understood on this Mac. Rewrites need Apple Intelligence (\(unavailableReason))."
     }
-    static let realtimeNote = "Not used while your OpenAI key answers out loud."
+    /// Fast voice runs the plain matcher only, so rewrites are not promised there.
+    static let realtimeDetail = "Opening apps, websites and folders, searches, volume, playback and window tidying are understood on this Mac: OpenAI is not asked and no screenshot is sent."
 
     var body: some View {
         let unavailableReason = LocalAskModelAvailability.unavailableReason()
@@ -397,8 +398,8 @@ struct OnThisMacRow: View {
     }
 
     static func detailShown(unavailableReason: String?, goesToRealtime: Bool) -> String {
-        let shown = unavailableReason.map(detailWithoutAppleModel) ?? detail
-        return goesToRealtime ? shown + " " + realtimeNote : shown
+        if goesToRealtime { return realtimeDetail }
+        return unavailableReason.map(detailWithoutAppleModel) ?? detail
     }
 }
 

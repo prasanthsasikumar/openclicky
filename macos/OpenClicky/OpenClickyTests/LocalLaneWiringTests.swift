@@ -38,6 +38,14 @@ struct LocalLaneWiringTests {
         #expect(detail.contains("window tidying and rewrites"))
         #expect(!detail.contains("Not available"))
     }
+
+    /// Fast voice is covered now (part 2), but only by the matcher: no rewrites there.
+    @Test func onFastVoiceTheRowSaysOpenAIIsNotAsked() {
+        let detail = OnThisMacRow.detailShown(unavailableReason: nil, goesToRealtime: true)
+        #expect(!detail.contains("Not used while"))
+        #expect(detail.contains("OpenAI is not asked"))
+        #expect(!detail.contains("rewrites"))
+    }
 }
 
 /// The About page must not promise the log holds none of your words: requests done on this Mac
