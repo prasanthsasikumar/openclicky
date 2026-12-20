@@ -79,8 +79,19 @@ struct AppleScreenModel: OrdinalFinder {
 #endif
 
 enum AppleScreenModelAvailability {
-    /// The ordinal finder on Macs where Apple's model can look at a picture, else nil.
-    static func makeOrdinalFinder() -> OrdinalFinder? {
+    /// Off by default: measured 2026-12-20 on an M-series Mac with macOS 27.2, the model took
+    /// 1.0–3.2 s and answered "not sure" for "the first link" on a plain results page 3 times out of
+    /// 3, so ordinals go to the cloud. `defaults write <bundle id> openclicky.localOrdinalPointing
+    /// -bool true` turns it on to measure again (`--openclicky-local-point`).
+    static let defaultsKey = "openclicky.localOrdinalPointing"
+
+    static func isSwitchedOn(in defaults: UserDefaults) -> Bool {
+        defaults.bool(forKey: defaultsKey)
+    }
+
+    /// The ordinal finder when switched on and Apple's model can look at a picture, else nil.
+    static func makeOrdinalFinder(defaults: UserDefaults = .standard) -> OrdinalFinder? {
+        guard isSwitchedOn(in: defaults) else { return nil }
         #if canImport(FoundationModels)
         if #available(macOS 27, *), case .available = SystemLanguageModel.default.availability {
             return AppleScreenModel()

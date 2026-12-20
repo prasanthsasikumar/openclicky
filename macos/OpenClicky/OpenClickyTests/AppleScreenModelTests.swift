@@ -7,6 +7,7 @@
 //
 
 import CoreGraphics
+import Foundation
 import Testing
 @testable import OpenClicky
 
@@ -34,5 +35,14 @@ struct AppleScreenModelTests {
     @Test func theNearestTextWins() {
         let other = ScreenCaption(text: "More information", role: nil, center: CGPoint(x: 200, y: 185))
         #expect(OrdinalAnswerCheck.snap(found: true, point: CGPoint(x: 205, y: 155), captions: [other, link], size: size) == link)
+    }
+
+    /// Measured 2026-12-20: 1.0–3.2 s and "not sure" 3 times out of 3 on a plain results page, so
+    /// "the first link" stays with the cloud unless this is switched on to measure it again.
+    @Test func theModelFinderIsOffUnlessSwitchedOn() {
+        let defaults = ScratchDefaults.make()
+        #expect(!AppleScreenModelAvailability.isSwitchedOn(in: defaults))
+        defaults.set(true, forKey: AppleScreenModelAvailability.defaultsKey)
+        #expect(AppleScreenModelAvailability.isSwitchedOn(in: defaults))
     }
 }

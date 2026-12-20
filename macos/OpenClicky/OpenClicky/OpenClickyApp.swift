@@ -470,7 +470,10 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
                 let ordinals = AppleScreenModelAvailability.makeOrdinalFinder()
                 print("local-point: accessibility \(AXIsProcessTrusted() ? "granted" : "not granted"), ordinal model \(ordinals == nil ? "unavailable" : "available")")
                 let startedAt = Date()
-                let result = await LocalPointer(source: LiveScreenCaptionSource(), ordinals: ordinals).locate(screenRequest)
+                var pointer = LocalPointer(source: LiveScreenCaptionSource(), ordinals: ordinals)
+                // OPENCLICKY_POINT_BUDGET lifts the budget to measure how long a finder really takes.
+                if let budget = ProcessInfo.processInfo.environment["OPENCLICKY_POINT_BUDGET"].flatMap(Double.init) { pointer.budgetSeconds = budget }
+                let result = await pointer.locate(screenRequest)
                 // How and where only: never the on-screen text itself, so the flag cannot read the screen out.
                 let elapsed = Int(Date().timeIntervalSince(startedAt) * 1000)
                 switch result {
