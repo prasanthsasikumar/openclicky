@@ -102,6 +102,7 @@ enum MacActionOutcome: Equatable {
     case noFindBar
     case switchedTab(title: String)
     case noBrowserOpen
+    case browserTabDone(BrowserTabCommand)
     case noSuchTab
     case browserNotAllowed
     /// `type_text` typed this many characters into the field in front. The text itself is not
@@ -118,7 +119,7 @@ enum MacActionOutcome: Equatable {
     /// True when the action did what was asked (the tour counts it as a task handed over).
     var didSomething: Bool {
         switch self {
-        case .openedApp, .createdFolder, .folderAlreadyExists, .revealed, .openedURL, .volumeSet, .mediaControlled, .playerControlled, .searched, .minimizedWindows, .restoredWindows, .unreadMail, .openedGmailInbox, .draftedEmail, .playingTrack, .openedSpotifySearch, .scrolled, .stoppedScrolling, .openedFolder, .foundFiles, .searchedPage, .switchedTab, .typedText, .pressedKey: return true
+        case .openedApp, .createdFolder, .folderAlreadyExists, .revealed, .openedURL, .volumeSet, .mediaControlled, .playerControlled, .searched, .minimizedWindows, .restoredWindows, .unreadMail, .openedGmailInbox, .draftedEmail, .playingTrack, .openedSpotifySearch, .scrolled, .stoppedScrolling, .openedFolder, .foundFiles, .searchedPage, .switchedTab, .browserTabDone, .typedText, .pressedKey: return true
         default: return false
         }
     }
@@ -198,6 +199,8 @@ enum MacActionOutcome: Equatable {
             return "find_on_page: \(text.count)-character search typed"
         case .switchedTab:
             return "switch_tab: switched"
+        case .browserTabDone(let command):
+            return "browser_tab: \(command.rawValue)"
         // Typed text can be private.
         case .typedText(let characters):
             return "type_text: \(characters) characters typed"
@@ -353,6 +356,12 @@ enum MacActionOutcome: Equatable {
             return "This app didn't open a find bar, so I didn't type anything."
         case .switchedTab(let title):
             return "Here's \(title)."
+        case .browserTabDone(let command):
+            switch command {
+            case .close: return "Closed the tab."
+            case .new: return "Opened a new tab."
+            case .reopen: return "Reopened the tab."
+            }
         case .noBrowserOpen:
             return "There's no browser open for me to switch tabs in."
         case .noSuchTab:
@@ -445,6 +454,8 @@ enum MacAction: Equatable {
     case setVolume(level: Int)
     /// "Volume down", "louder": a step from where the volume is now, never a guessed level.
     case changeVolume(by: Int)
+    /// Close, open or reopen a tab in the browser in front (⌘W, ⌘T, ⇧⌘T); never in another app.
+    case browserTab(BrowserTabCommand)
     case mediaControl(action: String)
     case webSearch(query: String, site: WebSearchSite)
     /// Every window to the Dock, except the named app's when there is one.
@@ -520,6 +531,8 @@ final class MacActionRunner {
         var revealFiles: ([URL]) -> Void
         var findOnPage: (String) async -> FindOnPageResult
         var switchTab: (BrowserTabTarget) -> BrowserTabSwitchResult
+        /// Presses the tab shortcut in the browser in front; false when no browser is in front.
+        var browserTab: (BrowserTabCommand) -> Bool
         var typeText: (String) -> TaskTypingResult
         var pressKey: (TaskKeyPress, Bool) -> TaskKeyResult
 
@@ -545,6 +558,7 @@ final class MacActionRunner {
             revealFiles: @escaping ([URL]) -> Void = { _ in },
             findOnPage: @escaping (String) async -> FindOnPageResult = { _ in .noApp },
             switchTab: @escaping (BrowserTabTarget) -> BrowserTabSwitchResult = { _ in .noBrowser },
+            browserTab: @escaping (BrowserTabCommand) -> Bool = { _ in false },
             typeText: @escaping (String) -> TaskTypingResult = { _ in .refused(.nothingInFront) },
             pressKey: @escaping (TaskKeyPress, Bool) -> TaskKeyResult = { _, _ in .nothingInFront }
         ) {
@@ -569,6 +583,7 @@ final class MacActionRunner {
             self.revealFiles = revealFiles
             self.findOnPage = findOnPage
             self.switchTab = switchTab
+            self.browserTab = browserTab
             self.typeText = typeText
             self.pressKey = pressKey
         }
@@ -653,6 +668,9 @@ final class MacActionRunner {
             let level = min(100, max(0, requestedLevel))
             setVolume(level)
             return .volumeSet(level)
+
+        case .browserTab(let command):
+            return extras.browserTab(command) ? .browserTabDone(command) : .noBrowserOpen
 
         case .changeVolume(let step):
             // Unreadable: step from the middle, so "down" can never mean silence.
@@ -900,6 +918,7 @@ final class MacActionRunner {
                 revealFiles: { fileURLs in NSWorkspace.shared.activateFileViewerSelecting(fileURLs) },
                 findOnPage: { text in await ScreenNavigation.findOnPage(text) },
                 switchTab: { target in BrowserControl.switchTab(to: target) },
+                browserTab: { command in BrowserControl.press(command) },
                 typeText: { text in TaskActions.type(text) },
                 pressKey: { keyPress, confirmed in TaskActions.press(keyPress, confirmed: confirmed) }
             )
@@ -1157,6 +1176,12 @@ extension MacAction {
             ],
             [
                 "type": "function",
+                "name": "browser_tab",
+                "description": "Close the tab in front ('close this tab'), open a new tab, or reopen the tab just closed, in the browser in front. Not for closing windows or apps.",
+                "parameters": ["type": "object", "properties": ["action": ["type": "string", "enum": BrowserTabCommand.allCases.map(\.rawValue)]], "required": ["action"]],
+            ],
+            [
+                "type": "function",
                 "name": "switch_tab",
                 "description": "Go to another tab of the browser: 'go to that tab', 'show me the new tab', 'next tab', 'go back to the YouTube tab'. Use newest for the tab that just opened.",
                 "parameters": [
@@ -1281,6 +1306,12 @@ extension MacAction {
         case "find_files":
             guard let query = MacActionValidation.searchQuery(string("query")) else { return .badArguments(.invalidQuery) }
             return .action(.findFiles(query: query))
+
+        case "browser_tab":
+            guard let command = BrowserTabCommand(rawValue: string("action").lowercased().trimmingCharacters(in: .whitespaces)) else {
+                return .badArguments(.failed("I can close, open or reopen a tab"))
+            }
+            return .action(.browserTab(command))
 
         case "switch_tab":
             switch string("which").lowercased() {

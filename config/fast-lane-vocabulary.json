@@ -108,7 +108,8 @@
     "wikipedia": "wikipedia",
     "maps": "maps",
     "google maps": "maps",
-    "amazon": "amazon"
+    "amazon": "amazon",
+    "google flights": "flights"
   },
   "actions": [
     {
@@ -177,6 +178,24 @@
       "patterns": [
         "(check|read)( my)? (e-?mails?|mail|inbox)",
         "any new (e-?mails?|mail)"
+      ]
+    },
+    {
+      "tool": "web_search",
+      "platforms": [
+        "mac"
+      ],
+      "slots": {
+        "query": "query"
+      },
+      "arguments": {
+        "site": "flights"
+      },
+      "patterns": [
+        "(search( for)?|find( me)?|look (up|for)|show me|check) (cheap |direct )?flights {query}"
+      ],
+      "avoid": [
+        "^(on|in|for)\\b"
       ]
     },
     {
@@ -412,6 +431,46 @@
       "arguments": {},
       "patterns": [
         "(open|launch|start|switch to)( up)? (my )?{app}( app| application)?"
+      ]
+    },
+    {
+      "tool": "browser_tab",
+      "platforms": [
+        "mac"
+      ],
+      "slots": {},
+      "arguments": {
+        "action": "close"
+      },
+      "patterns": [
+        "close (this|the|my)( current)? tab"
+      ]
+    },
+    {
+      "tool": "browser_tab",
+      "platforms": [
+        "mac"
+      ],
+      "slots": {},
+      "arguments": {
+        "action": "new"
+      },
+      "patterns": [
+        "(open )?(a )?new tab"
+      ]
+    },
+    {
+      "tool": "browser_tab",
+      "platforms": [
+        "mac"
+      ],
+      "slots": {},
+      "arguments": {
+        "action": "reopen"
+      },
+      "patterns": [
+        "reopen (the |my )?(last |closed |last closed )?tab",
+        "(bring back|undo close|restore) (the |my )?(last |closed )?tab"
       ]
     }
   ]

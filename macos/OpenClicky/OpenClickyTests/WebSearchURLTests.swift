@@ -29,4 +29,10 @@ struct WebSearchURLTests {
         #expect(MacActionValidation.searchQuery(String(repeating: "x", count: 200)) != nil)
         #expect(MacActionValidation.searchQuery(String(repeating: "x", count: 201)) == nil)
     }
+
+    @Test func flightsGoToGoogleFlights() {
+        #expect(WebSearchSite.url(for: .flights, query: "from New York to Singapore").absoluteString == "https://www.google.com/travel/flights?q=flights%20from%20New%20York%20to%20Singapore")
+        // Already about flights: not said twice.
+        #expect(WebSearchSite.url(for: .flights, query: "flights to Tokyo").absoluteString == "https://www.google.com/travel/flights?q=flights%20to%20Tokyo")
+    }
 }

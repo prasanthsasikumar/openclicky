@@ -560,5 +560,88 @@
   {
     "say": "Turn down the lights",
     "expect": "miss"
+  },
+  {
+    "say": "Close this tab.",
+    "expect": "hit",
+    "tool": "browser_tab",
+    "arguments": {
+      "action": "close"
+    }
+  },
+  {
+    "say": "Close the tab",
+    "expect": "hit",
+    "tool": "browser_tab",
+    "arguments": {
+      "action": "close"
+    }
+  },
+  {
+    "say": "Open a new tab",
+    "expect": "hit",
+    "tool": "browser_tab",
+    "arguments": {
+      "action": "new"
+    }
+  },
+  {
+    "say": "New tab",
+    "expect": "hit",
+    "tool": "browser_tab",
+    "arguments": {
+      "action": "new"
+    }
+  },
+  {
+    "say": "Reopen the last tab",
+    "expect": "hit",
+    "tool": "browser_tab",
+    "arguments": {
+      "action": "reopen"
+    }
+  },
+  {
+    "say": "Reopen the closed tab",
+    "expect": "hit",
+    "tool": "browser_tab",
+    "arguments": {
+      "action": "reopen"
+    }
+  },
+  {
+    "say": "Search for flights from New York to Singapore",
+    "expect": "hit",
+    "tool": "web_search",
+    "arguments": {
+      "query": "from New York to Singapore",
+      "site": "flights"
+    }
+  },
+  {
+    "say": "Find flights to Tokyo",
+    "expect": "hit",
+    "tool": "web_search",
+    "arguments": {
+      "query": "to Tokyo",
+      "site": "flights"
+    }
+  },
+  {
+    "say": "Search Google Flights for New York to Singapore",
+    "expect": "hit",
+    "tool": "web_search",
+    "arguments": {
+      "query": "New York to Singapore",
+      "site": "flights"
+    }
+  },
+  {
+    "say": "Close all my tabs",
+    "expect": "miss"
+  },
+  {
+    "say": "Close this window",
+    "expect": "miss"
   }
 ]

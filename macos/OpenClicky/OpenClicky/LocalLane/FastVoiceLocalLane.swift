@@ -25,7 +25,7 @@ nonisolated enum FastVoiceLocalLane {
     }
 
     /// Actions whose result is plain to see: a sound and the caption, no voice.
-    static let silentTools: Set<String> = ["minimize_all", "restore_windows", "scroll", "stop_scrolling", "media_control"]
+    static let silentTools: Set<String> = ["minimize_all", "restore_windows", "scroll", "stop_scrolling", "media_control", "browser_tab"]
 
     /// What the Realtime conversation is told, so a follow-up ("now bring them back") makes sense.
     static func conversationNote(toolName: String, spokenSentence: String) -> String {
