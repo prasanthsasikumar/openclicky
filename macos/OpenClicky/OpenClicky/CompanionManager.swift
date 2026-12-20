@@ -767,6 +767,7 @@ final class CompanionManager: ObservableObject {
         stopActiveAnswer()
         islandReply.withdraw()
         currentResponseTask?.cancel()
+        localVoiceTask?.cancel()
         isAskInFlight = false
         askIslandStatus = nil
         if includingAgentWork { openClickyAgentClient.cancel() }
@@ -2371,7 +2372,9 @@ final class CompanionManager: ObservableObject {
             isPushToTalk: !isAlwaysListening,
             speaksOpenAIDialect: realtimeVoiceClient.speaksOpenAIDialect,
             speechAuthorized: status == .authorized,
-            laneExists: localLane != nil)
+            laneExists: localLane != nil,
+            isEnglish: ReplyLanguage.currentCode == "en",
+            awaitsAnAnswer: realtimeVoiceClient.awaitsAnAnswer)
         guard runs else {
             if switchOn, status != .authorized, !didLogNoSpeechPermissionForFastVoice {
                 didLogNoSpeechPermissionForFastVoice = true
@@ -2380,7 +2383,7 @@ final class CompanionManager: ObservableObject {
             return
         }
         let turn = LocalVoiceTurn(startSession: { onFinal, onError in
-            try await AppleSpeechTranscriptionProvider().startStreamingSession(
+            try await AppleSpeechTranscriptionProvider(commandsOnly: true).startStreamingSession(
                 keyterms: [], onTranscriptUpdate: { _ in }, onFinalTranscriptReady: onFinal, onError: onError)
         })
         localVoiceTurn = turn
@@ -2390,11 +2393,20 @@ final class CompanionManager: ObservableObject {
     /// Fast voice, at the end of the key-up tail: true when the turn was done on this Mac, so the
     /// client clears the audio instead of committing it. Matcher only; anything else is the cloud.
     private func decideFastVoiceTurnLocally() async -> Bool {
+        // The turn stays in `localVoiceTurn` while its words are awaited, so a new press cancels it.
         guard let turn = localVoiceTurn else { return false }
-        localVoiceTurn = nil
-        guard let transcript = await turn.finish(), let lane = localLane else { return false }
+        let heard = await turn.finish()
+        let turnIsStillCurrent = localVoiceTurn === turn
+        if turnIsStillCurrent { localVoiceTurn = nil }
+        guard let transcript = heard, let lane = localLane, !realtimeVoiceClient.awaitsAnAnswer else { return false }
         let decision = await LocalLane(matcher: lane.matcher, rung: nil).decide(
             transcript: transcript, replyLanguageCode: ReplyLanguage.currentCode, writingTarget: nil, budgetSeconds: 0)
+        guard FastVoiceLocalLane.mayAct(turnIsStillCurrent: turnIsStillCurrent && localVoiceTurn == nil,
+                                        wasCancelled: Task.isCancelled,
+                                        isListeningAgain: voiceState == .listening) else {
+            AppLog.append("local voice: words arrived after a new turn began, not acted on")
+            return false
+        }
         let note: (String) -> String
         switch decision {
         case .quickAction(let toolName, _):

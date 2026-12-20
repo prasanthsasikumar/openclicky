@@ -1222,6 +1222,9 @@ final class RealtimeVoiceClient: NSObject, ObservableObject {
         if currentMode == .pushToTalk { onPushToTalkAudio?(pcm16) }
     }
 
+    /// Whether Clicky is waiting for an answer ("Shall I press Send?"): the reply is the cloud's.
+    var awaitsAnAnswer: Bool { pendingConfirmation != nil || isListeningForAnAnswer }
+
     /// Whether the session speaks OpenAI's wire dialect (not Gemini Live's).
     var speaksOpenAIDialect: Bool { dialect is OpenAIWireDialect }
 
