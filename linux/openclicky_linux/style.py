@@ -174,12 +174,53 @@ window.oc-clear, window.oc-clear > decoration {{ background-color: transparent; 
 .oc-island-handle.side-left {{ border-radius: 0 9px 9px 0; }}
 .oc-island-handle.side-right {{ border-radius: 9px 0 0 9px; }}
 .oc-flat .oc-island, .oc-flat .oc-island-handle {{ border-radius: 0; }}
+/* The top island as the Mac draws it: its shape is painted under the children (`Island._paint`), so the
+   CSS only makes room for the flares at its top corners. */
+.oc-island.eared, .oc-island.eared.open, .oc-island-handle.pill {{ background-color: transparent; background-image: none; border-radius: 0; }}
+.oc-island.eared {{ padding-left: 28px; padding-right: 28px; }}
+.oc-island.eared.peek {{ padding: 8px 26px 9px 24px; }}
+.oc-island.eared.busy {{ padding: 8px 18px 10px 26px; }}
+.oc-island.eared.open {{ padding: 10px 34px 22px 34px; }}
+.oc-island-handle.pill {{ margin-top: 3px; }}
+.oc-dark .tabs {{ background-color: {HUD_BAND_CONTROL}; border-radius: 999px; padding: 3px; }}
+.oc-dark .tabs button {{ background-color: transparent; min-width: 26px; min-height: 22px; padding: 0; border-radius: 999px; opacity: 0.62; }}
+.oc-dark .tabs button:hover {{ opacity: 1; }}
+.oc-dark .tabs button.chosen {{ background-color: rgba(255,255,255,0.16); opacity: 1; }}
+.oc-dark button.band-icon {{ background-color: transparent; min-width: 26px; min-height: 26px; padding: 0; border-radius: 999px; }}
+.oc-dark button.band-icon:hover, .oc-dark button.band-icon.on {{ background-color: rgba(255,255,255,0.12); }}
+.oc-dark button.band-icon.small-stop {{ min-width: 20px; min-height: 20px; opacity: 0.7; }}
+.oc-dark button.round-control {{ background-color: rgba(255,255,255,0.14); min-width: 30px; min-height: 30px; padding: 0; border-radius: 999px; }}
+.oc-dark .artwork {{ border-radius: 10px; background-image: linear-gradient(to bottom, #D97A4E, #B9583A); }}
+.oc-dark .artwork.empty {{ background-image: linear-gradient(to bottom, #4A4A4C, #2C2C2E); }}
+.oc-dark .live-bar {{ background-color: {HUD_POINTER}; min-height: 2px; border-radius: 999px; margin: 2px 160px 4px 0; }}
+.oc-dark button.shelf-item {{ background-color: transparent; padding: 6px 10px; border-radius: 10px; }}
+.oc-dark button.shelf-item:hover {{ background-color: rgba(255,255,255,0.08); }}
+.oc-tour {{ padding: 20px 40px 24px 40px; min-width: 430px; }}
+.oc-flat .oc-tour {{ background-color: {HUD_ISLAND}; }}
+.oc-tour .tour-title {{ font-size: 13.5pt; font-weight: 700; color: {HUD_TEXT}; }}
+.oc-tour .tour-detail {{ font-size: 10.5pt; color: {HUD_TEXT_2}; }}
+.oc-tour .tour-status {{ font-size: 10.5pt; font-weight: 600; color: #7FD08C; }}
+.oc-tour .tour-dash {{ background-color: #2E2E2E; border-radius: 2px; min-width: 18px; min-height: 3px; }}
+.oc-tour .tour-dash.done {{ background-color: #E2673F; }}
+.oc-tour .tour-key {{ background-color: #1C1C1E; border: 1px solid rgba(255,255,255,0.16); border-radius: 9px; min-width: 34px; min-height: 34px;
+  padding: 0 6px; font-size: 11pt; font-weight: 700; color: {HUD_TEXT}; }}
+.oc-tour .tour-badge {{ background-color: #2B211D; border-radius: 999px; min-width: 54px; min-height: 54px; }}
+.oc-tour .tour-check {{ background-color: #E2673F; border-radius: 999px; min-width: 24px; min-height: 24px; }}
+.oc-tour button.primary {{ background-color: #D2613F; color: #1a0d09; border-radius: 9px; min-height: 30px; padding: 0 14px; font-size: 10.5pt; }}
+.oc-tour button.quiet {{ font-size: 10pt; min-height: 22px; }}
 
 .oc-ask {{ background-color: rgba(10,10,10,0.96); border-radius: 18px; padding: 10px 14px 10px 16px; margin: 20px;
   border: 1px solid rgba(255,255,255,0.10); box-shadow: 0 3px 8px rgba(0,0,0,0.45); }}
 .oc-ask entry {{ background-color: transparent; border: none; min-height: 34px; padding: 0 2px; font-size: 13.5pt; }}
 .oc-ask entry:focus {{ border: none; }}
 .oc-flat .oc-ask {{ border-radius: 0; margin: 0; box-shadow: none; }}
+.oc-ask.eared {{ background-color: transparent; border: none; box-shadow: none; border-radius: 0; margin: 0; padding: 30px 34px 18px 34px; }}
+.oc-ask entry {{ font-size: 11.5pt; caret-color: #6E8BFF; }}
+.oc-ask .esc-cap {{ background-color: #2A2A2C; border-radius: 5px; padding: 1px 6px; font-size: 8pt; font-weight: 600; color: {HUD_TEXT_2}; }}
+.oc-goodbye {{ padding: 30px 40px 24px 40px; }}
+.oc-goodbye.flat {{ background-color: {HUD_ISLAND}; }}
+.oc-goodbye label {{ color: {HUD_TEXT}; font-size: 10.5pt; font-weight: 600; }}
+.oc-ask .placeholder {{ color: {HUD_TEXT_2}; font-size: 11.5pt; }}
 
 .oc-card {{ background-color: {HUD_ISLAND}; border-radius: 26px; padding: 26px 28px 22px 28px; margin: 30px;
   border: 1px solid rgba(255,255,255,0.09); box-shadow: 0 4px 12px rgba(0,0,0,0.45); }}
