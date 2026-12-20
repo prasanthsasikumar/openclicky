@@ -115,9 +115,15 @@ final class CompanionManager: ObservableObject {
 
     /// Speech-to-speech over OpenAI Realtime instead of transcribe → Claude → TTS. On by default
     /// when a backend token exists; falls back to the classic lane if the session cannot open.
-    @Published var isRealtimeVoiceEnabled: Bool = UserDefaults.standard.object(forKey: "isOpenClickyRealtimeVoiceEnabled") == nil
-        ? true
-        : UserDefaults.standard.bool(forKey: "isOpenClickyRealtimeVoiceEnabled")
+    @Published var isRealtimeVoiceEnabled: Bool = CompanionManager.fastRepliesAreOn(in: .standard)
+
+    /// Fast replies (OpenAI Realtime or Gemini Live, with a key) are on unless switched off on the
+    /// Clicky page. A new name: the old fast voice switch was often left off by accident, and every
+    /// request then went the slow way without anything saying so (2026-12-20).
+    nonisolated static let fastRepliesDefaultsKey = "openclicky.fastReplies"
+    nonisolated static func fastRepliesAreOn(in defaults: UserDefaults) -> Bool {
+        defaults.object(forKey: fastRepliesDefaultsKey) as? Bool ?? true
+    }
 
     /// Always-on listening (server VAD, barge-in) instead of push-to-talk. Session-only: a launch
     /// always starts in push-to-talk, so a forgotten hands-free toggle never greets the user out
@@ -217,7 +223,7 @@ final class CompanionManager: ObservableObject {
 
     func setRealtimeVoiceEnabled(_ enabled: Bool) {
         isRealtimeVoiceEnabled = enabled
-        UserDefaults.standard.set(enabled, forKey: "isOpenClickyRealtimeVoiceEnabled")
+        UserDefaults.standard.set(enabled, forKey: Self.fastRepliesDefaultsKey)
         if enabled { warmUpRealtimeVoice() } else { realtimeVoiceClient.disconnect(reason: "realtime voice turned off") }
         // Hands-free carries on, on whichever lane is now the one.
         if isAlwaysListening { setAlwaysListening(true) }

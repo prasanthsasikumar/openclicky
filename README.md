@@ -204,8 +204,8 @@ Account, and Settings → Clicky → *Answers come from* picks one when you have
 | A model on your own computer, or any server that speaks OpenAI's chat format (Ollama, LM Studio, llama.cpp) | its address. Windows since 0.11.0; on the Mac it is merged and comes with the next release |
 | Free OpenClicky account | an email, no key |
 
-A key you paste goes straight to its vendor. Fast voice (the answer spoken as it is written) runs on an
-OpenAI key or a Gemini key. The Linux client's sources are listed in [docs/linux.md](docs/linux.md).
+A key you paste goes straight to its vendor. An OpenAI or Gemini key also makes replies faster (about
+2 seconds instead of 7): the answer is spoken as it is written. There's nothing to switch on. The Linux client's sources are listed in [docs/linux.md](docs/linux.md).
 
 ## What leaves your computer
 

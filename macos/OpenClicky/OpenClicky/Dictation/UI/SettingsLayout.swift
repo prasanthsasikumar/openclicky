@@ -50,7 +50,7 @@ enum SettingsLayout {
     private static let clickyGroups: [Group] = [
         Group(page: .clicky, title: "", itemIDs: ["keyboard.talk", "clicky.speechVoice", "clicky.language", "clicky.answerSource", "clicky.drawToExplain", "clicky.nextQuestions", "clicky.suggestTasks"]),
         Group(page: .clicky, title: "Hands-free", itemIDs: [
-            "clicky.fastVoice", "clicky.realtimeProvider", "clicky.fastVoiceNeedsKey", "clicky.alwaysListening",
+            "clicky.fastReplies", "clicky.realtimeProvider", "clicky.fastRepliesNeedKey", "clicky.alwaysListening",
         ]),
         Group(page: .clicky, title: "Pointer", itemIDs: ["clicky.pointer"]),
         Group(page: .clicky, title: "More", isAdvanced: true, itemIDs: [
