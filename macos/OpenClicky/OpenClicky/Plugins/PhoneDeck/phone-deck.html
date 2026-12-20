@@ -114,6 +114,41 @@
   #hands[data-s="on"][data-seen="1"] { color: var(--ok); }
   #hands[data-s="flash"] { color: var(--bg); background: var(--ok); }
   body[data-editing="1"] #hands { display: none; }
+  /* ---- teaching the gestures: how high a hand counts, and what this person's swipe looks like */
+  #teach { display: none; position: fixed; inset: 0; z-index: 12; background: var(--bg); flex-direction: column; align-items: center; justify-content: center; text-align: center;
+    gap: calc(var(--u) * 3.5); padding: calc(var(--u) * 8); }
+  #teach[data-open="1"] { display: flex; }
+  #teachview { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #teach > :not(#teachview) { z-index: 1; }
+  #teachstep, #teachtitle, #teachnote, #teachmarks { position: relative; text-shadow: 0 0 calc(var(--u) * 2) var(--bg), 0 0 calc(var(--u) * 1) var(--bg); pointer-events: none; }
+  /* The little film on each step: a hand in the camera's picture doing what is asked. `i` is
+     the area for swipes, the two `b` are the open hand and the fist, one on top of the other. */
+  #teachfilm { position: relative; flex: none; width: calc(var(--u) * 44); height: calc(var(--u) * 30); border: calc(var(--u) * 0.5) solid #3a362f; border-radius: calc(var(--u) * 3); background: #100f0d; overflow: hidden; z-index: 1; }
+  #teachfilm:not([data-film]), #teachfilm[data-film=""] { display: none; }
+  #teachfilm i { display: none; position: absolute; left: 25%; top: 20%; width: 50%; height: 60%; border: calc(var(--u) * 0.4) dashed var(--accent); border-radius: calc(var(--u) * 1.5); }
+  #teachfilm[data-film^="corner"] i, #teachfilm[data-film="left"] i, #teachfilm[data-film="up"] i { display: block; }
+  #teachfilm b { position: absolute; left: 50%; top: 50%; font-size: calc(var(--u) * 11); line-height: 1; margin: calc(var(--u) * -5.5) 0 0 calc(var(--u) * -5.5); animation: 3s ease-in-out infinite; }
+  #teachfilm b + b { opacity: 0; }
+  #teachfilm[data-film="far"] b { animation-name: filmfar; } #teachfilm[data-film="corner1"] b { animation-name: filmcorner1; } #teachfilm[data-film="corner2"] b { animation-name: filmcorner2; }
+  #teachfilm[data-film="far"] b + b, #teachfilm[data-film^="corner"] b + b { animation-name: filmfist, var(--path); }
+  #teachfilm[data-film="far"] b:first-of-type, #teachfilm[data-film^="corner"] b:first-of-type { animation-name: filmopen, var(--path); }
+  #teachfilm[data-film="far"] { --path: filmfar; } #teachfilm[data-film="corner1"] { --path: filmcorner1; } #teachfilm[data-film="corner2"] { --path: filmcorner2; }
+  #teachfilm[data-film="left"] b:first-of-type { animation: filmleft 1.6s ease-in infinite; } #teachfilm[data-film="up"] b:first-of-type { animation: filmup 1.6s ease-in infinite; }
+  @keyframes filmopen { 0%, 62% { opacity: 1; } 68%, 94% { opacity: 0; } 100% { opacity: 1; } }
+  @keyframes filmfist { 0%, 62% { opacity: 0; } 68%, 94% { opacity: 1; } 100% { opacity: 0; } }
+  @keyframes filmfar { 0% { transform: scale(1.7); } 45%, 100% { transform: scale(0.8); } }
+  @keyframes filmcorner1 { 0% { transform: none; } 45%, 100% { transform: translate(calc(var(--u) * -11), calc(var(--u) * -9)); } }
+  @keyframes filmcorner2 { 0% { transform: translate(calc(var(--u) * -11), calc(var(--u) * -9)); } 45%, 100% { transform: translate(calc(var(--u) * 11), calc(var(--u) * 9)); } }
+  @keyframes filmleft { 0%, 15% { transform: translateX(calc(var(--u) * 13)); opacity: 1; } 60% { transform: translateX(calc(var(--u) * -13)); opacity: 1; } 75%, 100% { transform: translateX(calc(var(--u) * -13)); opacity: 0; } }
+  @keyframes filmup { 0%, 15% { transform: translateY(calc(var(--u) * 9)); opacity: 1; } 60% { transform: translateY(calc(var(--u) * -9)); opacity: 1; } 75%, 100% { transform: translateY(calc(var(--u) * -9)); opacity: 0; } }
+  #teachstep { font-size: calc(var(--u) * 4.4); color: var(--dim); }
+  #teachtitle { font-size: calc(var(--u) * 8.5); line-height: 1.15; max-width: 22em; }
+  #teachnote { font-size: calc(var(--u) * 5); color: var(--dim); max-width: 26em; }
+  #teachmarks { font-size: calc(var(--u) * 7); min-height: 1.4em; color: var(--dim); }
+  #teachmarks[data-seen="1"] { color: var(--ok); }
+  #teachbar { position: absolute; left: 0; right: 0; bottom: max(calc(var(--u) * 4), env(safe-area-inset-bottom)); display: flex; justify-content: center; gap: calc(var(--u) * 3); }
+  #teachbar button { font-size: calc(var(--u) * 4.6); font-weight: 600; padding: calc(var(--u) * 2.2) calc(var(--u) * 4.4); border-radius: calc(var(--u) * 3.4); background: #201d1a; color: var(--ink); }
+  #teachbar button[hidden] { display: none; }
 
   /* ---- no link, the Mac locked, the first tap, pairing */
   #off, #start, #pair { flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 4); text-align: center; }
@@ -130,7 +165,7 @@
     :root { --u: 0.52vw; --columns: 2; --rows: 4; }
     .agent b { max-width: 44vw; }
   }
-  @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+  @media (prefers-reduced-motion: reduce) { *:not(#teachfilm b) { animation: none !important; } }
 </style>
 </head>
 <body data-state="start">
@@ -152,6 +187,12 @@
     <div id="pages"></div>
     <div id="dots"></div>
     <button id="hands"></button>
+    <div id="teach">
+      <canvas id="teachview"></canvas>
+      <div id="teachfilm"><i></i><b>✋</b><b>✊</b></div>
+      <div id="teachstep"></div><b id="teachtitle"></b><span id="teachnote"></span><div id="teachmarks"></div>
+      <div id="teachbar"><button id="teachcancel">Cancel</button><button id="teachskip">Skip this</button><button id="teachforget">Back to the standard settings</button></div>
+    </div>
     <div id="palette"></div>
   </div>
 
@@ -434,26 +475,47 @@
     state.layout = arranged; stopEditing();
   });
 
-  // ---- hand gestures: the phone lies face up and its front camera watches for an open hand
-  // swiping over it. The picture never leaves the phone; the Mac is sent the gesture's name.
+  // ---- hand gestures: the phone stands on the desk facing the person (between the keyboard
+  // and the screen) and its front camera watches for an open hand swiping in front of it. The picture never leaves the phone; the Mac is sent the gesture's name.
   //
   // A swipe is an open hand whose palm crosses a good part of the picture, mostly along one
   // axis, within the last moments. Positions are as the person sees them: x grows to their
-  // right, y grows towards them, each from 0 to 1.
-  function makeSwipeDetector() {
-    const lookBackMilliseconds = 450, quietAfterASwipeMilliseconds = 900, handLostAfterMilliseconds = 250;
-    const farEnoughSideways = 0.30, farEnoughLengthways = 0.28, openShareNeeded = 0.6;
+  // right, y grows downwards, each from 0 to 1. The two names 'swipeAway' and 'swipeTowards' are
+  // from when the phone was thought to lie flat: they are a swipe up and a swipe down.
+  //
+  // `reach` is what the person taught it, or null for the standard settings: how big their hand
+  // looks at the farthest and nearest points a swipe should count (a hand looks smaller the
+  // farther it is from the phone, which is how hands on the keyboard are told apart), and how far and how fast their own swipes go. A taught swipe is measured in hand
+  // sizes, so the same sweep counts the same at any distance inside that range.
+  function makeSwipeDetector(reach) {
+    const quietAfterASwipeMilliseconds = 900, handLostAfterMilliseconds = 250, openShareNeeded = 0.6, mostAHandMayGrowInASwipe = 1.25;
+    const lookBackMilliseconds = reach ? Math.min(900, Math.max(400, reach.swipeMilliseconds * 1.5)) : 450;
+    // A taught swipe counts from half of the shortest one shown.
+    const shareOfATaughtSwipe = 0.5;
+    const farEnoughSideways = reach ? reach.sidewaysTravel * shareOfATaughtSwipe : 0.30, farEnoughLengthways = reach ? reach.lengthwaysTravel * shareOfATaughtSwipe : 0.28;
     let samples = [], quietUntil = 0;
     return {
-      feed(time, hand) {
+      isWithinReach(hand) { return !reach || handIsWithin(reach, hand); },
+      feed(time, hand, widthOverHeight) {
+        if (hand && !this.isWithinReach(hand)) hand = null;
         if (!hand) { if (samples.length && time - samples[samples.length - 1].time > handLostAfterMilliseconds) samples = []; return null; }
         // The hand going back after a swipe is not the opposite swipe.
         if (time < quietUntil) return null;
-        samples.push({ time, x: hand.x, y: hand.y, open: hand.open });
+        // The other hand taking its place is not this hand having moved.
+        if (samples.length && samples[samples.length - 1].side !== hand.side) samples = [];
+        samples.push({ time, x: hand.x, y: hand.y, open: hand.open, size: hand.size, side: hand.side });
         while (samples.length && time - samples[0].time > lookBackMilliseconds) samples.shift();
         if (samples.length < 3 || time - samples[0].time < 60) return null;
         if (samples.filter((sample) => sample.open).length / samples.length < openShareNeeded) return null;
-        const movedX = hand.x - samples[0].x, movedY = hand.y - samples[0].y;
+        // A hand coming up from the keyboard towards the phone, or going back, grows or shrinks as
+        // it moves; a swipe stays at one distance.
+        const grew = hand.size / samples[0].size;
+        if (grew > mostAHandMayGrowInASwipe || grew < 1 / mostAHandMayGrowInASwipe) return null;
+        let movedX = hand.x - samples[0].x, movedY = hand.y - samples[0].y;
+        if (reach) {
+          const handSize = middleOf(samples.map((sample) => sample.size));
+          movedX = movedX * widthOverHeight / handSize; movedY = movedY / handSize;
+        }
         let gesture = null;
         if (Math.abs(movedX) >= farEnoughSideways && Math.abs(movedX) >= 2 * Math.abs(movedY)) gesture = movedX > 0 ? 'swipeRight' : 'swipeLeft';
         else if (Math.abs(movedY) >= farEnoughLengthways && Math.abs(movedY) >= 2 * Math.abs(movedX)) gesture = movedY > 0 ? 'swipeTowards' : 'swipeAway';
@@ -462,21 +524,124 @@
       },
     };
   }
+  function middleOf(numbers) { const sorted = [...numbers].sort((first, second) => first - second); return sorted[Math.floor(sorted.length / 2)]; }
+  // Whether a hand is inside what was taught: no farther than the farthest point marked, and inside the area marked.
+  // Each has a little room, since a hand is never held twice in quite the same place.
+  function handIsWithin(reach, hand) {
+    if (reach.smallestHand && hand.size < reach.smallestHand * 0.85) return false;
+    // A nearest point is no longer taught (as near the phone as you like counts); one kept from before is still honoured.
+    if (reach.largestHand && hand.size > Math.max(reach.largestHand * 1.2, reach.smallestHand * 1.6)) return false;
+    const area = reach.area, room = 0.08;
+    return !area || (hand.x >= area.left - room && hand.x <= area.right + room && hand.y >= area.top - room && hand.y <= area.bottom + room);
+  }
+  // Learns one person's reach and swipes from what they show it. A place is marked the way the
+  // little film on each step shows: an open hand held there, then closed into a fist. First the
+  // farthest point from the phone, then two opposite corners of the area that should count, then
+  // three swipes left and three up. Fed the same hands the detector is; `reach` is set once
+  // every step is done.
+  const teachingSteps = [
+    { kind: 'mark', name: 'farthest', film: 'far', title: 'Hold your open hand as far from the phone as a swipe should count, then make a fist', note: 'A hand farther back than this is ignored, such as one on the keyboard.' },
+    { kind: 'mark', name: 'firstCorner', film: 'corner1', title: 'Open hand at the top left corner of the area for swipes, then make a fist', note: 'A hand outside the area is ignored, such as one on the mouse.', canBeSkipped: true },
+    { kind: 'mark', name: 'secondCorner', film: 'corner2', title: 'Now the bottom right corner, then make a fist', note: '' },
+    { kind: 'swipe', name: 'sidewaysTravel', film: 'left', alongX: true, title: 'Swipe left three times, the way you naturally would', note: 'Bring your hand back between swipes.' },
+    { kind: 'swipe', name: 'lengthwaysTravel', film: 'up', alongX: false, title: 'Swipe up three times', note: 'Bring your hand back down between swipes.' },
+  ];
+  function makeGestureTeacher(tell = () => {}) {
+    const openBeforeAFistMilliseconds = 500, fistFramesNeeded = 3, smallestHandThatMarks = 0.09, smallestAreaSide = 0.2, triesWanted = 3;
+    const smallestTryInPictureHeights = 0.10, longestTryMilliseconds = 1200, tryIsOverAfterMilliseconds = 450, restAfterATryMilliseconds = 300;
+    let stepIndex = 0, openSamples = [], fistFrames = 0, marks = {}, tries = [], recent = [], restUntil = 0;
+    const learned = { swipeMilliseconds: 0, largestHand: null };
+    const teacher = {
+      reach: null, handIsSeen: false, handIsOpen: false, handIsTooFar: false,
+      get step() { return teachingSteps[stepIndex] || null; },
+      get stepNumber() { return stepIndex + 1; },
+      get triesDone() { return tries.length; },
+      // The area once both corners are marked, for the picture of the hand.
+      get areaSoFar() { return learned.area || null; },
+      // Skipping the first corner skips the area: any place in the picture then counts.
+      skip() { if (teacher.step && teacher.step.canBeSkipped) { learned.area = null; stepIndex += 1; nextStep(); } },
+      feed(time, hand, widthOverHeight) {
+        const step = teacher.step;
+        if (!step) return;
+        if (step.kind === 'mark') {
+          // A hand as small as one on the keyboard or the mouse marks nothing: gripping the mouse
+          // looked like a fist and set the farthest point there.
+          teacher.handIsTooFar = !!hand && hand.size < smallestHandThatMarks;
+          if (teacher.handIsTooFar) hand = null;
+          teacher.handIsSeen = !!hand; teacher.handIsOpen = !!hand && hand.open;
+          if (!hand) { fistFrames = 0; openSamples = []; return; }
+          if (hand.open) { fistFrames = 0; openSamples.push({ time, x: hand.x, y: hand.y, size: hand.size }); while (time - openSamples[0].time > 900) openSamples.shift(); return; }
+          // A fist counts only straight after an open hand: one that was a fist all along marks nothing.
+          if (!hand.fist || !openSamples.length || time - openSamples[openSamples.length - 1].time > 600 || openSamples[openSamples.length - 1].time - openSamples[0].time < openBeforeAFistMilliseconds) return;
+          fistFrames += 1;
+          if (fistFrames < fistFramesNeeded) return;
+          // Where the open hand was just before it closed: a closing hand shifts and shrinks.
+          marks[step.name] = { x: middleOf(openSamples.map((sample) => sample.x)), y: middleOf(openSamples.map((sample) => sample.y)), size: middleOf(openSamples.map((sample) => sample.size)) };
+          tell('marked ' + step.name + ': ' + JSON.stringify(marks[step.name], roundedForTelling));
+          if (step.name === 'farthest') learned.smallestHand = marks.farthest.size;
+          if (step.name === 'secondCorner') {
+            // Whichever two opposite corners were shown, and never too small an area to swipe in.
+            const centreX = (marks.firstCorner.x + marks.secondCorner.x) / 2, centreY = (marks.firstCorner.y + marks.secondCorner.y) / 2;
+            const halfWidth = Math.max(smallestAreaSide, Math.abs(marks.firstCorner.x - marks.secondCorner.x)) / 2, halfHeight = Math.max(smallestAreaSide, Math.abs(marks.firstCorner.y - marks.secondCorner.y)) / 2;
+            learned.area = { left: centreX - halfWidth, right: centreX + halfWidth, top: centreY - halfHeight, bottom: centreY + halfHeight };
+          }
+          nextStep();
+          return;
+        }
+        // From here on only a hand inside what was marked counts, as it will afterwards.
+        if (hand && !handIsWithin(learned, hand)) hand = null;
+        teacher.handIsSeen = !!hand; teacher.handIsOpen = !!hand && hand.open;
+        // A swipe: the farthest the hand went the way asked (left, or up) in the last moments,
+        // taken once it has stopped going farther. A blurred hand is often lost or read as closed
+        // for a frame or two mid-swipe, so neither ends the try.
+        if (time < restUntil) return;
+        if (hand) recent.push({ time, along: -(step.alongX ? hand.x * widthOverHeight : hand.y), size: hand.size });
+        while (recent.length && time - recent[0].time > longestTryMilliseconds) recent.shift();
+        let best = null;
+        for (let from = 0; from < recent.length; from++) for (let to = from + 1; to < recent.length; to++) {
+          const travel = recent[to].along - recent[from].along;
+          if (!best || travel > best.travel) best = { travel, from: recent[from], to: recent[to] };
+        }
+        if (!best || best.travel < smallestTryInPictureHeights || time - best.to.time < tryIsOverAfterMilliseconds) return;
+        const oneTry = { travelInHandSizes: best.travel / middleOf(recent.map((sample) => sample.size)), milliseconds: Math.max(60, best.to.time - best.from.time) };
+        tries.push(oneTry); recent = []; restUntil = time + restAfterATryMilliseconds;
+        tell('try ' + tries.length + ' of ' + step.name + ': ' + oneTry.travelInHandSizes.toFixed(2) + ' hand sizes in ' + Math.round(oneTry.milliseconds) + ' ms');
+        if (tries.length < triesWanted) return;
+        // The shortest and the slowest of the three: every one of them should have counted.
+        learned[step.name] = Math.min(...tries.map((each) => each.travelInHandSizes));
+        learned.swipeMilliseconds = Math.max(learned.swipeMilliseconds, ...tries.map((each) => each.milliseconds));
+        nextStep();
+      },
+    };
+    function nextStep() {
+      stepIndex += 1; openSamples = []; fistFrames = 0; tries = []; recent = []; restUntil = 0;
+      if (stepIndex >= teachingSteps.length) teacher.reach = { ...learned };
+    }
+    return teacher;
+  }
+  const roundedForTelling = (name, value) => typeof value === 'number' ? Math.round(value * 100) / 100 : value;
   // The tracker's 21 points of one hand, as the camera sees them, into where the palm is and
-  // whether the hand is open, as the person sees it. The front camera looks up out of the
-  // screen, so its left is the person's right; away from the person is the top of both.
-  function handFromLandmarks(landmarks) {
+  // whether the hand is open, as the person sees it. The front camera looks back at the
+  // person, so its left is the person's right; up is the top of both.
+  function handFromLandmarks(landmarks, widthOverHeight) {
     const palmPoints = [0, 5, 9, 13, 17].map((index) => landmarks[index]);
     const palmX = palmPoints.reduce((sum, point) => sum + point.x, 0) / palmPoints.length;
     const palmY = palmPoints.reduce((sum, point) => sum + point.y, 0) / palmPoints.length;
     const wrist = landmarks[0], fromWrist = (point) => Math.hypot(point.x - wrist.x, point.y - wrist.y);
     // A finger is out when its tip is clearly farther from the wrist than its middle joint.
     const fingersOut = [[8, 6], [12, 10], [16, 14], [20, 18]].filter(([tip, middleJoint]) => fromWrist(landmarks[tip]) > 1.15 * fromWrist(landmarks[middleJoint])).length;
-    return { x: 1 - palmX, y: palmY, open: fingersOut >= 3 };
+    // How big the hand looks, wrist to the middle finger's knuckle, in picture heights: how near the phone it is.
+    const size = Math.hypot((landmarks[9].x - wrist.x) * widthOverHeight, landmarks[9].y - wrist.y);
+    return { x: 1 - palmX, y: palmY, open: fingersOut >= 3, fist: fingersOut === 0, size, points: landmarks.map((point) => ({ x: 1 - point.x, y: point.y })) };
   }
   const gestureArrows = { swipeLeft: '←', swipeRight: '→', swipeAway: '↑', swipeTowards: '↓' };
   const hands = { status: 'off', problem: '', stream: null, video: null, landmarker: null, timer: null, seen: false, flash: '', flashAt: 0,
-    paused: localStorage.getItem('openclicky-deck-hands-paused') === '1', detector: makeSwipeDetector(), debug: query.get('hands') === 'debug', debugLine: '' };
+    paused: localStorage.getItem('openclicky-deck-hands-paused') === '1', reach: storedReach(), detector: null, teacher: null, debug: query.get('hands') === 'debug', debugLine: '' };
+  hands.detector = makeSwipeDetector(hands.reach);
+  // What this phone was taught, kept on the phone: the next person's phone is taught by them.
+  function storedReach() {
+    try { const reach = JSON.parse(localStorage.getItem('openclicky-deck-hands-reach')); return reach && reach.smallestHand > 0 && reach.sidewaysTravel > 0 && reach.lengthwaysTravel > 0 ? reach : null; } catch { return null; }
+  }
   const handsOffered = () => !!(state && state.hands) && !demo;
   const handsWanted = () => handsOffered() && started && linked && !state.locked && !hands.paused && document.visibilityState === 'visible';
   function drawHands() {
@@ -491,6 +656,7 @@
     else if (status === 'starting') text = '✋ starting…';
     else if (status === 'error') text = '✋ ' + hands.problem;
     else if (hands.debug) text = '✋ ' + hands.debugLine;
+    else if (status === 'on' && !hands.reach) text = '✋ hold to teach';
     pill.dataset.s = status; pill.dataset.seen = hands.seen ? '1' : '0';
     if (pill.textContent !== text) pill.textContent = text;
   }
@@ -499,7 +665,7 @@
     if (hands.stream) for (const track of hands.stream.getTracks()) track.stop();
     if (hands.video) hands.video.remove();
     hands.stream = null; hands.video = null; hands.seen = false; hands.status = 'off';
-    drawHands();
+    stopTeaching(); drawHands();
   }
   async function startHands() {
     hands.status = 'starting'; hands.problem = ''; drawHands();
@@ -507,10 +673,20 @@
     try {
       if (!hands.landmarker) {
         // Served by the Mac itself: MediaPipe's hand tracker, fetched and checked there once.
-        const vision = await import('/hands/vision_bundle.mjs');
-        const fileset = await vision.FilesetResolver.forVisionTasks('/hands');
+        // Fetched as plain bytes first, then run from them: a fetch says what went wrong (an answer
+        // code, a short file), where a failed import says nothing and Safari remembers the failure.
+        const trackerResponse = await fetch('/hands/vision_bundle.mjs?attempt=' + Date.now());
+        if (!trackerResponse.ok) throw new Error('the Mac answered ' + trackerResponse.status);
+        const trackerSource = await trackerResponse.blob();
+        step = 'running the tracker script (' + trackerSource.size + ' bytes)';
+        const trackerSourceURL = URL.createObjectURL(new Blob([trackerSource], { type: 'text/javascript' }));
+        const vision = await import(trackerSourceURL);
+        URL.revokeObjectURL(trackerSourceURL);
+        step = 'loading the tracker engine';
+        // A full address: the script no longer has one of its own to measure '/hands' from.
+        const fileset = await vision.FilesetResolver.forVisionTasks(location.origin + '/hands');
         step = 'starting the tracker';
-        const trackerOptions = (delegate) => ({ baseOptions: { modelAssetPath: '/hands/hand_landmarker.task', delegate }, runningMode: 'VIDEO', numHands: 1 });
+        const trackerOptions = (delegate) => ({ baseOptions: { modelAssetPath: '/hands/hand_landmarker.task', delegate }, runningMode: 'VIDEO', numHands: 2 });
         // Some phones' graphics chips refuse the tracker; it then runs on the processor, slower but the same.
         try { hands.landmarker = await vision.HandLandmarker.createFromOptions(fileset, trackerOptions('GPU')); }
         catch { hands.landmarker = await vision.HandLandmarker.createFromOptions(fileset, trackerOptions('CPU')); }
@@ -527,11 +703,13 @@
     } catch (problem) {
       stopHands();
       // What went wrong is told to the Mac's log: on a phone there is nowhere to read it.
-      const whatWentWrong = step + ': ' + ((problem && problem.name) || '') + ' ' + ((problem && problem.message) || problem);
+      const whatWentWrong = step + ': ' + ((problem && problem.name) || '') + ' ' + ((problem && problem.message) || (problem && problem.type) || problem);
       fetch('/api/hands-problem?k=' + encodeURIComponent(key) + '&text=' + encodeURIComponent(whatWentWrong.slice(0, 300)), { method: 'POST' }).catch(() => {});
-      hands.status = 'error'; hands.problem = problem && problem.name === 'NotAllowedError' ? 'Camera not allowed · tap to try again' : 'Hand tracking could not start · tap to try again';
+      // The step is shown too, so the person can say where it stopped.
+      hands.status = 'error'; hands.problem = problem && problem.name === 'NotAllowedError' ? 'Camera not allowed · tap to try again' : 'Could not start (' + step.replace(/ \(.*/, '') + ') · tap to try again';
       drawHands(); return;
     }
+    fetch('/api/hands-problem?k=' + encodeURIComponent(key) + '&text=' + encodeURIComponent('started'), { method: 'POST' }).catch(() => {});
     // Switched off, or the page hidden, while the camera was opening.
     if (!handsWanted()) { stopHands(); return; }
     hands.status = 'on'; drawHands();
@@ -542,10 +720,27 @@
       lastFrameTime = video.currentTime;
       const now = performance.now();
       let hand = null;
-      try { const found = hands.landmarker.detectForVideo(video, now); if (found.landmarks && found.landmarks.length) hand = handFromLandmarks(found.landmarks[0]); } catch { return; }
-      if (hands.debug) hands.debugLine = hand ? hand.x.toFixed(2) + ' ' + hand.y.toFixed(2) + (hand.open ? ' open' : ' closed') : 'no hand';
-      if (hands.seen !== !!hand || hands.debug) { hands.seen = !!hand; drawHands(); }
-      const gesture = hands.detector.feed(now, hand);
+      const widthOverHeight = video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 4 / 3;
+      // Two hands are looked for: asked for one, the tracker stays with whichever it found first,
+      // often the one resting on the mouse or keyboard, and never sees the one that swipes.
+      let handsInView = [];
+      try {
+        const found = hands.landmarker.detectForVideo(video, now);
+        handsInView = (found.landmarks || []).map((landmarks, index) => {
+          const oneHand = handFromLandmarks(landmarks, widthOverHeight), named = found.handedness && found.handedness[index] && found.handedness[index][0];
+          oneHand.side = named ? named.categoryName : String(index);
+          return oneHand;
+        });
+      } catch { return; }
+      // The one meant is the nearest the phone, so the largest; outside teaching, of those within reach.
+      const largestOf = (someHands) => someHands.reduce((largest, oneHand) => !largest || oneHand.size > largest.size ? oneHand : largest, null);
+      hand = hands.teacher ? largestOf(handsInView) : largestOf(handsInView.filter((oneHand) => hands.detector.isWithinReach(oneHand))) || largestOf(handsInView);
+      // While being taught, nothing is sent to the Mac.
+      if (hands.teacher) { drawHandView(hand, widthOverHeight); hands.teacher.feed(now, hand, widthOverHeight); if (hands.teacher.reach) finishTeaching(); else drawTeaching(); return; }
+      const handCounts = !!hand && hands.detector.isWithinReach(hand);
+      if (hands.debug) hands.debugLine = hand ? hand.x.toFixed(2) + ' ' + hand.y.toFixed(2) + ' size ' + hand.size.toFixed(2) + (hand.open ? ' open' : ' closed') + (handCounts ? '' : ' out of reach') : 'no hand';
+      if (hands.seen !== handCounts || hands.debug) { hands.seen = handCounts; drawHands(); }
+      const gesture = hands.detector.feed(now, hand, widthOverHeight);
       if (gesture) sendGesture(gesture);
     }, 60);
   }
@@ -562,7 +757,78 @@
     else if (!shouldRun && (hands.status === 'on' || hands.status === 'error')) stopHands();
     else drawHands();
   }
+  // ---- teaching: press and hold the pill
+  function startTeaching() {
+    if (hands.status !== 'on') return;
+    hands.teacher = makeGestureTeacher(tellTheMac); $('teach').dataset.open = '1'; drawTeaching();
+  }
+  // For the Mac's log: a phone has no console to read while it stands on the desk.
+  function tellTheMac(text) { fetch('/api/hands-problem?k=' + encodeURIComponent(key) + '&text=' + encodeURIComponent('note: ' + text.slice(0, 280)), { method: 'POST' }).catch(() => {}); }
+  function stopTeaching() { hands.teacher = null; $('teach').dataset.open = '0'; }
+  function finishTeaching() {
+    hands.reach = hands.teacher.reach; localStorage.setItem('openclicky-deck-hands-reach', JSON.stringify(hands.reach));
+    hands.detector = makeSwipeDetector(hands.reach); hands.teacher = null;
+    tellTheMac('taught ' + JSON.stringify(hands.reach, roundedForTelling));
+    if (navigator.vibrate) navigator.vibrate([25, 60, 25]);
+    $('teachfilm').dataset.film = '';
+    showTeaching('', 'Learned', 'Swipes now count only inside the range you showed.', '', false);
+    $('teachcancel').hidden = true; $('teachskip').hidden = true; $('teachforget').hidden = true;
+    setTimeout(() => { if (!hands.teacher) stopTeaching(); drawHands(); }, 1800);
+  }
+  function showTeaching(stepText, title, note, marks, handIsSeen) {
+    const texts = { teachstep: stepText, teachtitle: title, teachnote: note, teachmarks: marks };
+    for (const [id, text] of Object.entries(texts)) if ($(id).textContent !== text) $(id).textContent = text;
+    $('teachmarks').dataset.seen = handIsSeen ? '1' : '0';
+  }
+  function drawTeaching() {
+    const teacher = hands.teacher, step = teacher && teacher.step;
+    if (!step) return;
+    let marks;
+    if (step.kind === 'swipe') marks = '●'.repeat(teacher.triesDone) + '○'.repeat(3 - teacher.triesDone) + (teacher.handIsSeen ? '' : '  · no hand in the area');
+    else marks = teacher.handIsTooFar ? 'Bring your hand nearer the phone' : !teacher.handIsSeen ? 'No hand in view' : teacher.handIsOpen ? 'Now make a fist ✊' : 'Open your hand first ✋';
+    if ($('teachfilm').dataset.film !== step.film) $('teachfilm').dataset.film = step.film;
+    showTeaching('Step ' + teacher.stepNumber + ' of ' + teachingSteps.length, step.title, step.note, marks, teacher.handIsSeen);
+    $('teachcancel').hidden = false; $('teachskip').hidden = !step.canBeSkipped; $('teachforget').hidden = !hands.reach;
+  }
+  // What the camera makes of the hand, as its 21 points, behind the words: the person sees where
+  // the picture ends and when their hand stops being read. The picture itself is never shown or sent.
+  const handBones = [[0, 1, 2, 3, 4], [0, 5, 6, 7, 8], [5, 9, 10, 11, 12], [9, 13, 14, 15, 16], [13, 17, 18, 19, 20], [0, 17]];
+  function drawHandView(hand, widthOverHeight) {
+    const canvas = $('teachview'), scale = window.devicePixelRatio || 1;
+    const width = Math.round(canvas.clientWidth * scale), height = Math.round(canvas.clientHeight * scale);
+    if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
+    const drawing = canvas.getContext('2d');
+    drawing.clearRect(0, 0, width, height);
+    // The camera's picture, as large as fits whole.
+    const pictureHeight = Math.min(height, width / widthOverHeight), pictureWidth = pictureHeight * widthOverHeight;
+    const left = (width - pictureWidth) / 2, top = (height - pictureHeight) / 2;
+    const acrossTo = (x) => left + x * pictureWidth, downTo = (y) => top + y * pictureHeight;
+    drawing.lineWidth = 2 * scale; drawing.strokeStyle = '#2c2924';
+    drawing.strokeRect(left, top, pictureWidth, pictureHeight);
+    const area = hands.teacher && hands.teacher.areaSoFar;
+    if (area) { drawing.strokeStyle = '#f0452b'; drawing.setLineDash([8 * scale, 8 * scale]); drawing.strokeRect(acrossTo(area.left), downTo(area.top), (area.right - area.left) * pictureWidth, (area.bottom - area.top) * pictureHeight); drawing.setLineDash([]); }
+    if (!hand) return;
+    const colour = hands.teacher && hands.teacher.handIsSeen ? '#39c27a' : '#6f6a61';
+    drawing.strokeStyle = colour; drawing.fillStyle = colour; drawing.lineWidth = 3 * scale;
+    for (const bone of handBones) { drawing.beginPath(); bone.forEach((index, place) => { const point = hand.points[index]; if (place) drawing.lineTo(acrossTo(point.x), downTo(point.y)); else drawing.moveTo(acrossTo(point.x), downTo(point.y)); }); drawing.stroke(); }
+    for (const point of hand.points) { drawing.beginPath(); drawing.arc(acrossTo(point.x), downTo(point.y), 5 * scale, 0, 2 * Math.PI); drawing.fill(); }
+  }
+  $('teachcancel').addEventListener('click', () => { stopTeaching(); drawHands(); });
+  $('teachskip').addEventListener('click', () => { if (!hands.teacher) return; hands.teacher.skip(); if (hands.teacher.reach) finishTeaching(); else drawTeaching(); });
+  $('teachforget').addEventListener('click', () => {
+    hands.reach = null; localStorage.removeItem('openclicky-deck-hands-reach'); hands.detector = makeSwipeDetector(null);
+    stopTeaching(); drawHands();
+  });
+  let pillHoldTimer = null, pillWasHeld = false;
+  $('hands').addEventListener('pointerdown', () => {
+    pillWasHeld = false; clearTimeout(pillHoldTimer);
+    pillHoldTimer = setTimeout(() => { if (hands.status !== 'on') return; pillWasHeld = true; if (navigator.vibrate) navigator.vibrate(25); startTeaching(); }, 550);
+  });
+  for (const eventName of ['pointerup', 'pointercancel', 'pointerleave']) $('hands').addEventListener(eventName, () => clearTimeout(pillHoldTimer));
+  $('hands').addEventListener('contextmenu', (event) => event.preventDefault());
   $('hands').addEventListener('click', () => {
+    // The press that opened the teaching is not also a tap.
+    if (pillWasHeld) { pillWasHeld = false; return; }
     if (!handsOffered()) return;
     if (!isSecureContext) {
       // The camera is given only to an https page: the same deck on the Mac's encrypted port.

@@ -2,7 +2,8 @@
 //  PhoneDeckHandGestures.swift
 //  OpenClicky
 //
-//  Hand gestures over the phone. The phone lies face up in front of the keyboard and its own
+//  Hand gestures in front of the phone. The phone stands facing the person, between the keyboard
+//  and the screen, and its own
 //  browser watches its front camera (`phone-deck.html`, with MediaPipe's hand tracker); what
 //  reaches the Mac is only the name of a gesture, never a picture. This file is what the Mac
 //  knows of it: the gestures there are, and which action each one runs. An action is one of the
@@ -19,17 +20,17 @@ import Foundation
 enum PhoneDeckHandGesture: String, CaseIterable {
     case swipeLeft
     case swipeRight
-    /// Away from the person, towards the screen.
+    /// Upwards. (Named when the phone was thought to lie flat; the name is what is stored.)
     case swipeAway
-    /// Towards the person.
+    /// Downwards.
     case swipeTowards
 
     var title: String {
         switch self {
         case .swipeLeft: return "Swipe left"
         case .swipeRight: return "Swipe right"
-        case .swipeAway: return "Swipe away from you"
-        case .swipeTowards: return "Swipe towards you"
+        case .swipeAway: return "Swipe up"
+        case .swipeTowards: return "Swipe down"
         }
     }
 

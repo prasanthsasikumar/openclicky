@@ -126,11 +126,15 @@ final class PhoneDeckRouter {
             // Why hand tracking did not start on a phone, for the Mac's log: a phone has no console to read.
             guard requestCarriesTheKey(request) else { return .problem(401, "bad key") }
             let problemText = (request.queryItems["text"] ?? "").filter { !$0.isNewline }.prefix(300)
-            AppLog.append("phone deck: hand tracking did not start on a phone (\(problemText))")
+            if problemText.hasPrefix("note: ") { AppLog.append("phone deck: a phone says \(problemText.dropFirst(6))"); return .json(200, [:]) }
+            AppLog.append(problemText == "started" ? "phone deck: hand tracking started on a phone" : "phone deck: hand tracking did not start on a phone (\(problemText))")
             return .json(200, [:])
         case ("GET", let path) where path.hasPrefix(Self.handTrackingPathPrefix):
             // The hand tracker itself: published code and a published model, so no key is asked.
-            guard let file = handTrackingFile(String(path.dropFirst(Self.handTrackingPathPrefix.count))) else { return .problem(404, "not found") }
+            let fileName = String(path.dropFirst(Self.handTrackingPathPrefix.count))
+            guard let file = handTrackingFile(fileName) else { return .problem(404, "not found") }
+            // Logged, since a phone that cannot start its tracker cannot always say so itself.
+            AppLog.append("phone deck: a phone asked for \(fileName)")
             var response = PhoneDeckHTTPResponse(statusCode: 200, contentType: file.contentType, body: file.bytes)
             // 23 MB that never change under one name: the phone keeps them.
             response.extraHeaders["Cache-Control"] = "public, max-age=31536000, immutable"

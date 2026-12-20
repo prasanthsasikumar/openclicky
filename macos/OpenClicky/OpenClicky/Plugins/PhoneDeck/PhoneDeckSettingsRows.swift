@@ -35,7 +35,7 @@ enum PhoneDeckSettings {
     static let layoutTitle = "Screens and buttons"
     static let layoutDetail = "Arrange them on the phone: hold a finger on the deck, then drag, resize, add or remove. Every paired phone shows the same screens."
     static let handGesturesTitle = "Hand gestures"
-    static let handGesturesDetail = "Lay the phone face up in front of the keyboard and swipe an open hand over it. The phone's own browser watches its front camera; only the name of a gesture reaches this Mac, never a picture. The Mac downloads the hand tracker once (MediaPipe, about 23 MB). The phone then opens an https address, and warns once that the connection is not private because this Mac vouches for itself: choose to continue, and allow the camera."
+    static let handGesturesDetail = "Stand the phone facing you, between the keyboard and the screen, and swipe an open hand in front of it. The phone's own browser watches its front camera; only the name of a gesture reaches this Mac, never a picture. Press and hold the ✋ on the phone to teach it how near your hand has to be and what your swipes look like. The Mac downloads the hand tracker once (MediaPipe, about 23 MB). The phone then opens an https address, and warns once that the connection is not private because this Mac vouches for itself: choose to continue, and allow the camera."
     static let handGestureActionsTitle = "What each swipe does"
     static let handGestureActionsDetail = "The desktop and Mission Control actions press macOS's own shortcuts (⌃ with an arrow key)."
     static let networkNote = "The phone and this Mac must be on the same Wi-Fi. Anyone on that network could reach the page, but only a paired phone can use it."
