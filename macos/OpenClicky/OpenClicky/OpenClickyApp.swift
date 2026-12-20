@@ -125,7 +125,16 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
                 client.onEvent = { print("smoke: ▸ \($0)") }
                 client.onTranscript = { role, text in print("smoke: \(role == .user ? "you" : "openclicky"): \(text)") }
                 client.onAgentTask = { task in "smoke agent would run: \(task)" }
-                client.onMacAction = { action in .failed("smoke run does not perform \(action)") }
+                // OPENCLICKY_SMOKE_PERFORM=1 performs what the model asks for, as the app would.
+                let performsActions = ProcessInfo.processInfo.environment["OPENCLICKY_SMOKE_PERFORM"] == "1"
+                let runner = MacActionRunner.live(workspaceDirectory: FileManager.default.temporaryDirectory.appendingPathComponent("openclicky-smoke"))
+                client.onMacAction = { action in
+                    print("smoke: action \(action)")
+                    guard performsActions else { return .failed("smoke run does not perform \(action)") }
+                    let outcome = await runner.perform(action)
+                    print("smoke: outcome \(outcome.spokenSentence)")
+                    return outcome
+                }
                 client.screenContextProvider = { await CompanionScreenCaptureUtility.captureCursorScreenContext() }
                 client.writingTargetProvider = { await WritingTarget.captureFromFrontApp() }
                 client.onPointAt = { screenshotPoint, label, capture in
@@ -216,7 +225,9 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
                     }
                     // A `point_at` that fell back to Claude is still resolving when the reply ends.
                     await client.awaitPendingPointing()
-                    try? await Task.sleep(nanoseconds: 3_000_000_000)
+                    // OPENCLICKY_SMOKE_LINGER (seconds) waits for requests that take several tool calls.
+                    let linger = ProcessInfo.processInfo.environment["OPENCLICKY_SMOKE_LINGER"].flatMap(Double.init) ?? 3
+                    try? await Task.sleep(for: .seconds(linger))
                     // The drawing is written in the background and then drawn; give it time to show.
                     if offersTeacher { try? await Task.sleep(nanoseconds: 14_000_000_000) }
                     print("smoke: after idle → \(await client.debugSummary())")

@@ -263,7 +263,7 @@ struct MacActionRunnerTests {
 
         #expect(await runner.perform(.openFolder(name: nil, location: .downloads)) == .openedFolder(name: nil, location: .downloads))
         #expect(await runner.perform(.openFolder(name: "Riti", location: .desktop)) == .openedFolder(name: "Riti", location: .desktop))
-        #expect(await runner.perform(.openFolder(name: "Missing", location: .desktop)) == .nothingToReveal(name: "Missing", location: .desktop))
+        #expect(await runner.perform(.openFolder(name: "Missing", location: .desktop)) == .noFolderNamed("Missing"))
         #expect(await runner.perform(.openFolder(name: "../etc", location: .desktop)) == .invalidName)
         #expect(recorder.openedFolders == [root.appendingPathComponent("Downloads"), root.appendingPathComponent("Desktop/Riti")])
         #expect(MacActionOutcome.openedFolder(name: nil, location: .downloads).spokenSentence == "Opened your Downloads folder.")
@@ -782,7 +782,7 @@ struct FastActionToolDefinitionTests {
 
     @Test func everyFastActionIsOfferedToTheModel() {
         let names = MacAction.realtimeToolDefinitions().compactMap { $0["name"] as? String }
-        #expect(names == ["open_app", "open_url", "create_folder", "reveal_in_finder", "set_volume", "media_control", "web_search", "minimize_all", "check_email", "draft_email", "play_music", "restore_windows", "scroll", "stop_scrolling", "open_folder", "find_files", "find_on_page", "browser_tab", "switch_tab"])
+        #expect(names == ["open_app", "open_url", "create_folder", "reveal_in_finder", "set_volume", "media_control", "web_search", "minimize_all", "check_email", "draft_email", "play_music", "restore_windows", "scroll", "stop_scrolling", "open_folder", "find_files", "find_on_page", "browser_tab", "switch_tab", "arrange_windows", "window", "show_side_by_side", "play_video"])
     }
 
     @Test func createFolderDeclaresTheClosedLocationSet() throws {
@@ -844,7 +844,9 @@ struct FastActionToolDefinitionTests {
                 if let enumValues = propertySchema["enum"] as? [String] {
                     arguments[key] = try #require(enumValues.first)
                 } else if propertySchema["type"] as? String == "integer" {
-                    arguments[key] = 55
+                    arguments[key] = 5
+                } else if propertySchema["type"] as? String == "array" {
+                    arguments[key] = ["Test Value"]
                 } else {
                     arguments[key] = "Test Value"
                 }
@@ -910,6 +912,21 @@ struct FastActionToolDefinitionTests {
             case .pressKey(let keyPress, let confirmed):
                 #expect(keyPress.name == arguments["key"] as? String)
                 #expect(!confirmed)
+            case .arrangeWindows(let apps, let allWindowsOf):
+                #expect(apps == arguments["apps"] as? [String])
+                #expect(allWindowsOf == arguments["all_windows_of"] as? String)
+            case .window(let command, let app):
+                #expect(command.rawValue == arguments["action"] as? String)
+                #expect(app == arguments["app"] as? String)
+            case .showSideBySide(let query, let kind, let count):
+                #expect(query == arguments["query"] as? String)
+                #expect(kind.rawValue == arguments["kind"] as? String)
+                #expect(count == arguments["count"] as? Int)
+            case .playVideo(let query):
+                #expect(query == arguments["query"] as? String)
+            case .createFolderIn(let name, let folder):
+                #expect(name == arguments["name"] as? String)
+                #expect(folder == arguments["in_folder"] as? String)
             }
         }
     }

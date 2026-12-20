@@ -367,7 +367,13 @@ final class RealtimeVoiceClient: NSObject, ObservableObject {
     at. \
     Do simple local things yourself with the fast tools (open_app, open_url, web_search, create_folder, \
     reveal_in_finder, open_folder, find_files, find_on_page, scroll, stop_scrolling, set_volume, media_control, play_music, minimize_all, \
-    restore_windows, check_email, draft_email) and then say what they give back in a few words. You cannot know live facts (the weather, news, \
+    restore_windows, check_email, draft_email, arrange_windows, window, show_side_by_side, play_video) and then say what they give back in a few words. \
+    "Put X on the left and Y on the right", "side by side", "tile these" is arrange_windows; "exit full screen", "make it \
+    bigger" is window; "find six videos about X and show them side by side", "six restaurants side by side" is \
+    show_side_by_side; "play the X trailer", "open a video about X" is play_video; "open the X folder" is open_folder \
+    with its name, wherever it is; "make two folders in it" is create_folder twice with in_folder. A request with \
+    several parts ("open Premiere, put it on the left and play the trailer on the right in Chrome") is several tool \
+    calls, one after another. You cannot know live facts (the weather, news, \
     scores, prices, opening hours): call web_search for them and answer from the results, never say you cannot check. \
     When they tell you to click, open or press something on screen ("click the first link", "open that video"), call \
     click with the element's on-screen text; do not point at it or explain instead. "Scroll down", "go back to the top" \
@@ -376,6 +382,7 @@ final class RealtimeVoiceClient: NSObject, ObservableObject {
     A link opens in the same tab; pass new_tab only when they say "in a new tab" or "in another tab". "Go to that tab", \
     "next tab", "the YouTube tab" is switch_tab. To pause, stop or play a video on a web page, click on the video. \
     \(CompanionManager.commandOrQuestionInstruction) \(CompanionManager.sendsAfterAYesInstruction) \
+    \(CompanionManager.agentInsteadOfCannotInstruction) \
     When they ask you to do something in the apps on screen that takes several steps ("search for flights to Boston", \
     "open settings and turn on dark mode", "fill in my name here"), do it yourself, one action at a time: say one short \
     sentence first, then click, type_text, press_key, scroll, open_app or open_url; after each action you get a fresh \
