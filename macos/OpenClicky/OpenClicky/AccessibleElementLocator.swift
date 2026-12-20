@@ -154,17 +154,46 @@ nonisolated enum AccessibleElementLocator {
         )
     }
 
+    /// Every captioned control in the front app's focused window, in AppKit screen points, for local
+    /// pointing (no screenshot, no model guess).
+    @MainActor
+    static func frontWindowCaptions() -> [ScreenCaption] {
+        let primaryDisplayHeight = NSScreen.screens.first?.frame.height ?? 0
+        var captions: [ScreenCaption] = []
+        walkFrontWindow { role, caption, _, frame in
+            captions.append(ScreenCaption(text: caption, role: role,
+                                          center: CGPoint(x: frame.midX, y: primaryDisplayHeight - frame.midY)))
+        }
+        return captions
+    }
+
     /// Every captioned control in the front app's focused window, in screenshot pixels. The walk is
     /// capped the same way the tab-strip walk is: a deep tree costs more than the pass is worth.
     @MainActor
     private static func candidatesInFrontWindow(capture: CompanionScreenCapture) -> [AccessibleElementCandidate] {
-        guard let frontApplication = NSWorkspace.shared.frontmostApplication else { return [] }
-        let application = AXUIElementCreateApplication(frontApplication.processIdentifier)
-        AXUIElementSetMessagingTimeout(application, 0.25)
-        guard let window = copyElement(application, kAXFocusedWindowAttribute) ?? copyElement(application, kAXMainWindowAttribute) else { return [] }
-
         let primaryDisplayHeight = NSScreen.screens.first?.frame.height ?? capture.displayFrame.height
         var candidates: [AccessibleElementCandidate] = []
+        walkFrontWindow { role, caption, containerTitles, frame in
+            let globalCenter = CGPoint(x: frame.midX, y: frame.midY)
+            let screenshotCenter = capture.screenshotPoint(forGlobalPoint: globalCenter, primaryDisplayHeight: primaryDisplayHeight)
+            if capture.containsScreenshotPoint(screenshotCenter) {
+                candidates.append(AccessibleElementCandidate(
+                    role: role, title: caption, containerTitles: containerTitles, center: screenshotCenter
+                ))
+            }
+        }
+        return candidates
+    }
+
+    /// Visits every captioned element of the front app's focused window with its role, caption,
+    /// container titles and global (top-left origin) frame; capped at 600 elements and depth 12.
+    @MainActor
+    private static func walkFrontWindow(_ visit: (_ role: String, _ caption: String, _ containerTitles: [String], _ frame: CGRect) -> Void) {
+        guard let frontApplication = NSWorkspace.shared.frontmostApplication else { return }
+        let application = AXUIElementCreateApplication(frontApplication.processIdentifier)
+        AXUIElementSetMessagingTimeout(application, 0.25)
+        guard let window = copyElement(application, kAXFocusedWindowAttribute) ?? copyElement(application, kAXMainWindowAttribute) else { return }
+
         var queue: [(element: AXUIElement, depth: Int, containerTitles: [String])] = [(window, 0, [])]
         var visitedCount = 0
 
@@ -178,13 +207,7 @@ nonisolated enum AccessibleElementLocator {
                 ?? ""
 
             if !caption.isEmpty, let frame = copyFrame(element) {
-                let globalCenter = CGPoint(x: frame.midX, y: frame.midY)
-                let screenshotCenter = capture.screenshotPoint(forGlobalPoint: globalCenter, primaryDisplayHeight: primaryDisplayHeight)
-                if capture.containsScreenshotPoint(screenshotCenter) {
-                    candidates.append(AccessibleElementCandidate(
-                        role: role, title: caption, containerTitles: containerTitles, center: screenshotCenter
-                    ))
-                }
+                visit(role, caption, containerTitles, frame)
             }
 
             guard depth < 12 else { continue }
@@ -197,7 +220,6 @@ nonisolated enum AccessibleElementLocator {
                 queue.append((child, depth + 1, childContainerTitles))
             }
         }
-        return candidates
     }
 
     /// The controls in the smallest container around the keyboard focus that holds one called
