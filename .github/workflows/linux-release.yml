@@ -10,6 +10,10 @@ on:
       tag:
         description: "Release tag to attach the Linux package to (e.g. v0.8.7)"
         required: true
+      ref:
+        description: "Build from this commit or branch instead of the tag (for a packaging fix made after the tag); empty means the tag"
+        required: false
+        default: ""
 
 permissions: { contents: write }
 
@@ -21,7 +25,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.tag }}
+          ref: ${{ inputs.ref || inputs.tag }}
       - name: Build the wheel, the source package and the .deb
         working-directory: linux
         run: |
