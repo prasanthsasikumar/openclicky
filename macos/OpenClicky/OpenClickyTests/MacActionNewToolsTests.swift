@@ -5,8 +5,8 @@ import Testing
 @MainActor
 struct MacActionNewToolsTests {
     @Test func arrangeWindowsParsesAppsInOrder() {
-        #expect(MacAction.parse(toolName: "arrange_windows", arguments: ["apps": ["Premiere Pro", "Terminal"]]) == .action(.arrangeWindows(apps: ["Premiere Pro", "Terminal"], allWindowsOf: nil)))
-        #expect(MacAction.parse(toolName: "arrange_windows", arguments: ["all_windows_of": "Chrome"]) == .action(.arrangeWindows(apps: [], allWindowsOf: "Chrome")))
+        #expect(MacAction.parse(toolName: "arrange_windows", arguments: ["apps": ["Premiere Pro", "Terminal"]]) == .action(.arrangeWindows(apps: ["Premiere Pro", "Terminal"], allWindowsOf: nil, side: nil)))
+        #expect(MacAction.parse(toolName: "arrange_windows", arguments: ["all_windows_of": "Chrome"]) == .action(.arrangeWindows(apps: [], allWindowsOf: "Chrome", side: nil)))
     }
 
     @Test func arrangeWindowsNeedsSomething() {
@@ -109,5 +109,10 @@ struct MacActionNewToolsTests {
     @Test func theVoiceHandsUnknownCommandsToTheAgentInsteadOfSayingItCant() {
         #expect(RealtimeVoiceClient.defaultInstructions.contains(CompanionManager.agentInsteadOfCannotInstruction))
         #expect(RealtimeVoiceClient.defaultInstructions.contains("arrange_windows"))
+    }
+
+    /// "Move the terminal to the right" (2026-12-20): one app and a side, not one window full screen.
+    @Test func oneAppWithASideParses() {
+        #expect(MacAction.parse(toolName: "arrange_windows", arguments: ["apps": ["Terminal"], "side": "right"]) == .action(.arrangeWindows(apps: ["Terminal"], allWindowsOf: nil, side: .right)))
     }
 }

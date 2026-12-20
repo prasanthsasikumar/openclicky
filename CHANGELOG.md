@@ -18,7 +18,7 @@ downloads table. Under a platform heading, don't start bullets with "Windows:" a
 ## Unreleased
 
 ### Mac
-- **Arrange windows by voice.** "Put Premiere on the left and the terminal on the right", "tile my Chrome windows", "exit full screen", "make it bigger": Clicky moves the windows itself instead of telling you how.
+- **Arrange windows by voice.** "Put Premiere on the left and the terminal on the right", "tile my Chrome windows", "move the terminal to the right", "exit full screen", "make it bigger": Clicky moves the windows itself instead of telling you how.
 - **Several things side by side.** "Find six videos about iPhone cases and show them side by side" or "show me six restaurants near me side by side" opens each in its own browser window, tiled across your screen.
 - **Folders anywhere, videos by name.** "Open my Holiday Videos folder and make two folders in it called Premiere Pro Files and Exports" works wherever that folder is, and "play the Avengers Doomsday trailer" plays the video rather than showing search results.
 - **Fewer "I can't do that"s.** With fast replies, a request no quick action covers goes to the agent instead.

@@ -523,7 +523,7 @@ enum MacAction: Equatable {
     case pressKey(TaskKeyPress, confirmed: Bool)
     /// One window per app, left to right ("Premiere on the left, the terminal on the right"); with
     /// `allWindowsOf`, every window of that app in a grid.
-    case arrangeWindows(apps: [String], allWindowsOf: String?)
+    case arrangeWindows(apps: [String], allWindowsOf: String?, side: WindowSide?)
     /// Full screen, maximize and the like on the named app's window, or the one in front.
     case window(WindowCommand, app: String?)
     /// Found results, each in its own browser window, tiled on screen.
@@ -585,7 +585,7 @@ final class MacActionRunner {
         var browserTab: (BrowserTabCommand) -> Bool
         var typeText: (String) -> TaskTypingResult
         var pressKey: (TaskKeyPress, Bool) -> TaskKeyResult
-        var arrangeWindows: ([String], String?) async -> ArrangeResult
+        var arrangeWindows: ([String], String?, WindowSide?) async -> ArrangeResult
         var windowCommand: (WindowCommand, String?) async -> ArrangeResult
         /// Folders whose names hold the words, anywhere in the home folder, best first.
         var findFolders: (String) async -> [URL]
@@ -619,7 +619,7 @@ final class MacActionRunner {
             browserTab: @escaping (BrowserTabCommand) -> Bool = { _ in false },
             typeText: @escaping (String) -> TaskTypingResult = { _ in .refused(.nothingInFront) },
             pressKey: @escaping (TaskKeyPress, Bool) -> TaskKeyResult = { _, _ in .nothingInFront },
-            arrangeWindows: @escaping ([String], String?) async -> ArrangeResult = { _, _ in .noWindows },
+            arrangeWindows: @escaping ([String], String?, WindowSide?) async -> ArrangeResult = { _, _, _ in .noWindows },
             windowCommand: @escaping (WindowCommand, String?) async -> ArrangeResult = { _, _ in .noWindows },
             findFolders: @escaping (String) async -> [URL] = { _ in [] },
             frontFinderFolder: @escaping () async -> URL? = { nil },
@@ -886,8 +886,8 @@ final class MacActionRunner {
             case .needsAccessibility: return .needsAccessibility
             }
 
-        case .arrangeWindows(let apps, let allWindowsOf):
-            return Self.outcome(await extras.arrangeWindows(apps, allWindowsOf)) { .arrangedWindows(count: $0) }
+        case .arrangeWindows(let apps, let allWindowsOf, let side):
+            return Self.outcome(await extras.arrangeWindows(apps, allWindowsOf, side)) { .arrangedWindows(count: $0) }
 
         case .window(let command, let app):
             return Self.outcome(await extras.windowCommand(command, app)) { _ in .windowDone(command) }
@@ -1038,7 +1038,7 @@ final class MacActionRunner {
                 browserTab: { command in BrowserControl.press(command) },
                 typeText: { text in TaskActions.type(text) },
                 pressKey: { keyPress, confirmed in TaskActions.press(keyPress, confirmed: confirmed) },
-                arrangeWindows: { apps, allOf in await WindowArranger.arrange(apps: apps, allWindowsOf: allOf) },
+                arrangeWindows: { apps, allOf, side in await WindowArranger.arrange(apps: apps, allWindowsOf: allOf, side: side) },
                 windowCommand: { command, app in await WindowArranger.perform(command, app: app) },
                 findFolders: { name in await FolderFinder.find(named: name) },
                 frontFinderFolder: { FolderFinder.frontFinderFolder() },
@@ -1324,12 +1324,13 @@ extension MacAction {
             [
                 "type": "function",
                 "name": "arrange_windows",
-                "description": "Place windows side by side or in a grid on the screen: 'Premiere on the left and the terminal on the right' (apps: Premiere Pro, Terminal), 'put this next to Chrome' (apps: front, Google Chrome), 'tile my Chrome windows' (all_windows_of: Google Chrome). Apps that are not open are opened. Do this, never explain how to drag windows.",
+                "description": "Place windows side by side or in a grid on the screen: 'Premiere on the left and the terminal on the right' (apps: Premiere Pro, Terminal), 'put this next to Chrome' (apps: front, Google Chrome), 'move the terminal to the right' (apps: Terminal, side: right), 'tile my Chrome windows' (all_windows_of: Google Chrome). Apps that are not open are opened. Do this, never explain how to drag windows.",
                 "parameters": [
                     "type": "object",
                     "properties": [
                         "apps": ["type": "array", "items": ["type": "string"], "description": "App names in order, left to right then row by row; 'front' for the window in front. Name an app twice for two of its windows."],
                         "all_windows_of": ["type": "string", "description": "Instead of apps: every window of this one app."],
+                        "side": ["type": "string", "enum": WindowSide.allCases.map(\.rawValue), "description": "When they named one app and a side ('move the terminal to the right', 'put Chrome on the left'): apps is just that app and side is where it goes; the window behind it takes the other half."],
                     ],
                 ],
             ],
@@ -1521,7 +1522,7 @@ extension MacAction {
                 .filter { !$0.isEmpty }.prefix(12)
             let allOf = string("all_windows_of")
             guard !apps.isEmpty || !allOf.isEmpty else { return .badArguments(.failed("Which windows should I arrange?")) }
-            return .action(.arrangeWindows(apps: Array(apps), allWindowsOf: allOf.isEmpty ? nil : allOf))
+            return .action(.arrangeWindows(apps: Array(apps), allWindowsOf: allOf.isEmpty ? nil : allOf, side: WindowSide(rawValue: string("side").lowercased())))
 
         case "window":
             guard let command = WindowCommand(rawValue: string("action").lowercased()) else {

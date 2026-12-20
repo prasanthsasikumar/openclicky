@@ -20,6 +20,12 @@ nonisolated enum WindowCommand: String, CaseIterable, Sendable {
     case center
 }
 
+/// Which half the named app takes when only one was named.
+nonisolated enum WindowSide: String, CaseIterable, Sendable {
+    case left
+    case right
+}
+
 nonisolated enum ArrangeResult: Equatable, Sendable {
     case arranged(count: Int)
     case appNotFound(String)
@@ -65,6 +71,13 @@ nonisolated enum WindowLayout {
         return frames
     }
 
+    /// "The terminal on the right": the named window's half, and the other half for the window
+    /// that was behind it.
+    static func frames(namedOn side: WindowSide, in area: CGRect) -> (named: CGRect, other: CGRect) {
+        let halves = frames(count: 2, in: area)
+        return side == .left ? (halves[0], halves[1]) : (halves[1], halves[0])
+    }
+
     /// Apps people call by another name: "the terminal" is iTerm when that is the one running.
     private static let otherNames: [String: [String]] = [
         "terminal": ["iterm2", "iterm", "warp", "ghostty", "alacritty", "kitty"],
@@ -99,8 +112,30 @@ enum WindowArranger {
     /// Arranges one window per entry of `apps`, left to right then row by row; an app named twice
     /// gives its first two windows. With `allWindowsOf`, every window of that app instead. Apps
     /// that are not running are opened first.
-    static func arrange(apps: [String], allWindowsOf: String?) async -> ArrangeResult {
+    static func arrange(apps: [String], allWindowsOf: String?, side: WindowSide? = nil) async -> ArrangeResult {
         guard AXIsProcessTrusted() else { return .notAllowed }
+        // One app on one side: it takes that half and the window behind it the other half. Laid
+        // out as "one window" it filled the whole screen instead (2026-12-20).
+        if let side, apps.count == 1, let name = apps.first {
+            guard let pid = await runningOrLaunchedPID(for: name) else { return .appNotFound(name) }
+            guard let named = frontWindow(of: pid) else { return .noWindows }
+            await leaveFullScreen([named])
+            let halves = WindowLayout.frames(namedOn: side, in: usableArea())
+            var placed = [named]
+            var frames = [halves.named]
+            if let otherPID = topmostOtherAppPID(excluding: pid), let other = frontWindow(of: otherPID) {
+                await leaveFullScreen([other])
+                placed.append(other)
+                frames.append(halves.other)
+            }
+            await place(placed, in: frames)
+            for window in placed.reversed() {
+                if let owner = owner(of: window) { NSRunningApplication(processIdentifier: owner)?.activate() }
+                AXUIElementPerformAction(window, kAXRaiseAction as CFString)
+                try? await Task.sleep(for: .milliseconds(120))
+            }
+            return .arranged(count: placed.count)
+        }
         var windows: [AXUIElement] = []
         if let allWindowsOf {
             guard let pid = await runningOrLaunchedPID(for: allWindowsOf) else { return .appNotFound(allWindowsOf) }
@@ -108,7 +143,13 @@ enum WindowArranger {
         } else {
             var usedPerApp: [pid_t: Int] = [:]
             for name in apps {
-                guard let pid = await runningOrLaunchedPID(for: name) else { return .appNotFound(name) }
+                guard var pid = await runningOrLaunchedPID(for: name) else { return .appNotFound(name) }
+                // "This next to Terminal" while Terminal is in front: "this" is the window behind.
+                if frontWindowWords.contains(name.lowercased()), usedPerApp[pid] != nil || apps.contains(where: { other in
+                    !frontWindowWords.contains(other.lowercased()) && WindowLayout.processIDs(ofAppNamed: other, among: runningAppNames()).contains(pid)
+                }), let other = topmostOtherAppPID(excluding: pid) {
+                    pid = other
+                }
                 let index = usedPerApp[pid, default: 0]
                 usedPerApp[pid] = index + 1
                 let ofApp = standardWindows(of: pid)
@@ -184,6 +225,16 @@ enum WindowArranger {
     }
 
     // MARK: Helpers
+
+    /// The app with the topmost ordinary window other than `excluded` and OpenClicky.
+    static func topmostOtherAppPID(excluding excluded: pid_t) -> pid_t? {
+        let ownPID = ProcessInfo.processInfo.processIdentifier
+        let regular = Set(NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }.map(\.processIdentifier))
+        return OnScreenWindows.current().first { window in
+            window.layer == 0 && window.ownerPID != excluded && window.ownerPID != ownPID && regular.contains(window.ownerPID)
+                && window.bounds.width > 200 && window.bounds.height > 200
+        }?.ownerPID
+    }
 
     /// The app in front, never OpenClicky itself.
     static func frontAppPID() -> pid_t? {

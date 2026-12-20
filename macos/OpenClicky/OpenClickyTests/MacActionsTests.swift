@@ -912,7 +912,8 @@ struct FastActionToolDefinitionTests {
             case .pressKey(let keyPress, let confirmed):
                 #expect(keyPress.name == arguments["key"] as? String)
                 #expect(!confirmed)
-            case .arrangeWindows(let apps, let allWindowsOf):
+            case .arrangeWindows(let apps, let allWindowsOf, let side):
+                #expect(side?.rawValue == arguments["side"] as? String)
                 #expect(apps == arguments["apps"] as? [String])
                 #expect(allWindowsOf == arguments["all_windows_of"] as? String)
             case .window(let command, let app):
