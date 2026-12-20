@@ -37,6 +37,34 @@ struct StandardHandsFreeTests {
         #expect(seconds < 1.9)
     }
 
+    /// After Clicky answers, listening resumes with the room already known: a reset made it relearn
+    /// the room for a second, deaf to the first words (2026-12-20: "…from New York to Singapore").
+    @Test func afterAnAnswerTheFirstWordsAreHeard() throws {
+        var detector = UtteranceDetector()
+        _ = run(&detector, quiet: 50, loud: 0, thenQuiet: 0)
+        detector.resumeListening()
+        let events = run(&detector, quiet: 5, loud: 50, thenQuiet: 50)
+        #expect(events.first == .started)
+        guard case .finished(let samples) = events.last else {
+            Issue.record("no finished turn: \(events)")
+            return
+        }
+        #expect(Double(samples.count) / Double(UtteranceDetector.sampleRate) > 1.0)
+    }
+
+    /// A sentence begun while Clicky was still talking is never heard as its last half (a cut
+    /// "don't open Safari" must not become "open Safari"); the next one is heard whole.
+    @Test func aSentenceAlreadyUnderWayIsNotHeardAsAFragment() throws {
+        var detector = UtteranceDetector()
+        _ = run(&detector, quiet: 50, loud: 0, thenQuiet: 0)
+        detector.resumeListening()
+        let fragment = run(&detector, quiet: 0, loud: 50, thenQuiet: 50)
+        #expect(!fragment.contains { if case .finished = $0 { return true } else { return false } })
+        let next = run(&detector, quiet: 5, loud: 50, thenQuiet: 50)
+        #expect(next.first == .started)
+        #expect(next.contains { if case .finished = $0 { return true } else { return false } })
+    }
+
     @Test func aShortSoundIsNotATurn() {
         var detector = UtteranceDetector()
         let events = run(&detector, quiet: 50, loud: 10, thenQuiet: 50)

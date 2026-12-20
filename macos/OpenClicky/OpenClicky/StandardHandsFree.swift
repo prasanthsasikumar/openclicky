@@ -51,6 +51,10 @@ nonisolated struct UtteranceDetector {
     private(set) var noiseFloor: Float = minimumLevel / levelOverNoise
     private var recentLevels: [Float] = []
     private(set) var isInTurn = false
+    /// Frames of quiet heard after `resumeListening` before a turn may start.
+    static let quietFramesToJoin = 5
+    private var waitsForQuiet = false
+    private var quietRun = 0
     private var recentFrames: [[Float]] = []
     private var recentWasSpeech: [Bool] = []
     private var turn: [Float] = []
@@ -85,6 +89,15 @@ nonisolated struct UtteranceDetector {
         endTurn()
     }
 
+    /// Listening again after Clicky answered: the room is still known (a reset would spend a
+    /// second relearning it, deaf to the first words), but a voice already going is someone who
+    /// began during the answer, so no turn starts until a moment of quiet: never half a sentence.
+    mutating func resumeListening() {
+        endTurn()
+        waitsForQuiet = true
+        quietRun = 0
+    }
+
     private mutating func endTurn() {
         isInTurn = false
         recentFrames.removeAll()
@@ -100,6 +113,11 @@ nonisolated struct UtteranceDetector {
         let level = Self.level(frame)
         noteLevel(level)
         let speech = isSpeech(level: level)
+        if waitsForQuiet {
+            quietRun = speech ? 0 : quietRun + 1
+            guard quietRun >= Self.quietFramesToJoin else { return nil }
+            waitsForQuiet = false
+        }
         guard isInTurn else {
             recentFrames.append(frame)
             recentWasSpeech.append(speech)
@@ -209,7 +227,7 @@ nonisolated final class StandardHandsFreeListener: @unchecked Sendable {
         }
         guard changed else { return }
         queue.async {
-            self.detector.reset()
+            self.detector.resumeListening()
             self.pending.removeAll()
         }
     }
