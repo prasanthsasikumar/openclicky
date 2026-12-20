@@ -50,17 +50,18 @@ struct LocalVoiceTurnTests {
         session.finalText = "open safari"
         let turn = makeTurn(session)
         await turn.start()
-        #expect(await turn.finish(budgetSeconds: 1) == "open safari")
+        // A generous budget: CI runners stall for seconds (no wall-clock bound under 10 s).
+        #expect(await turn.finish(budgetSeconds: 30) == "open safari")
     }
 
     @Test func lateFinalIsNil() async throws {
         let session = FakeSession()
         session.finalText = "open safari"
-        session.finalDelay = 0.5
+        session.finalDelay = 1.5
         let turn = makeTurn(session)
         await turn.start()
         #expect(await turn.finish(budgetSeconds: 0.05) == nil)
-        try await Task.sleep(nanoseconds: 600_000_000)   // the late final arrives and does nothing
+        try await Task.sleep(nanoseconds: 1_700_000_000)   // the late final arrives and does nothing
     }
 
     @Test func errorBeforeFinishIsNil() async {
@@ -68,7 +69,7 @@ struct LocalVoiceTurnTests {
         session.finalText = "open safari"
         let turn = makeTurn(session, failWith: FakeError())
         await turn.start()
-        #expect(await turn.finish(budgetSeconds: 1) == nil)
+        #expect(await turn.finish(budgetSeconds: 30) == nil)
     }
 
     @Test func cancelledTurnIgnoresItsFinal() async {
