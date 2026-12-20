@@ -2846,6 +2846,14 @@ final class CompanionManager: ObservableObject {
 
     // MARK: - Realtime push-to-talk
 
+    /// "Not connected" while connecting means the socket was closed under the handshake (a mode
+    /// switch), not that the voice is down: worth one more try before saying it is unavailable.
+    nonisolated static func shouldRetryRealtimeConnect(after error: Error, attempt: Int) -> Bool {
+        guard attempt == 0, let realtimeError = error as? RealtimeVoiceError else { return false }
+        if case .notConnected = realtimeError { return true }
+        return false
+    }
+
     private func handleRealtimeShortcutTransition(_ transition: BuddyPushToTalkShortcut.ShortcutTransition) {
         switch transition {
         case .pressed:
@@ -2868,7 +2876,13 @@ final class CompanionManager: ObservableObject {
                 do {
                     // The warm-up may not have run yet (signed in or switched on after launch); without this the turn has no way to act.
                     self.configureRealtimeCallbacksIfNeeded()
-                    try await self.realtimeVoiceClient.connectIfNeeded(mode: self.isAlwaysListening ? .alwaysOn : .pushToTalk)
+                    do {
+                        try await self.realtimeVoiceClient.connectIfNeeded(mode: self.isAlwaysListening ? .alwaysOn : .pushToTalk)
+                    } catch where Self.shouldRetryRealtimeConnect(after: error, attempt: 0) {
+                        // Hands-free switched off and on again closes the old socket mid-handshake.
+                        AppLog.append("realtime: connection closed while connecting, trying once more")
+                        try await self.realtimeVoiceClient.connectIfNeeded(mode: self.isAlwaysListening ? .alwaysOn : .pushToTalk)
+                    }
                     guard self.voiceState == .listening else { return }
                     self.startLocalVoiceTurnIfNeeded()
                     self.realtimeVoiceClient.beginPushToTalk()
