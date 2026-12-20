@@ -132,10 +132,12 @@
       "slots": {},
       "arguments": {},
       "patterns": [
-        "(bring|put) (back )?(all )?(the |my )?windows back( up)?",
-        "(bring|put) back (all )?(the |my )?windows",
-        "bring (them )?all back",
-        "restore (all )?(the |my )?windows"
+        "(bring|put) (back )?(all )?(the |my )?windows? back( up)?",
+        "(bring|put) back (all )?(the |my )?(windows?|everything)",
+        "bring (them |everything )?(all )?back",
+        "restore (all )?(the |my )?(windows?|everything)",
+        "un-?minimi[sz]e (all |everything|my |the )?(the |my )?(windows?)?",
+        "show (me )?(all )?(the |my )?windows( again| back)"
       ]
     },
     {
@@ -244,7 +246,8 @@
         "(set|change)( the)? volume( to)? {level}( percent)?",
         "turn( the)? volume to {level}( percent)?",
         "turn( the)? volume (up|down) to {level}( percent)?",
-        "volume( to)? {level}( percent)?"
+        "volume( to)? {level}( percent)?",
+        "(the )?volume (up|down) to {level}( percent)?"
       ]
     },
     {
@@ -258,6 +261,40 @@
       },
       "patterns": [
         "mute( the)?( sound| volume| audio)?"
+      ]
+    },
+    {
+      "tool": "set_volume",
+      "platforms": [
+        "mac"
+      ],
+      "slots": {},
+      "arguments": {
+        "change": "up"
+      },
+      "patterns": [
+        "(turn )?(the )?(volume|sound) up",
+        "turn (the volume|the sound) up",
+        "turn up (the )?(volume|sound)",
+        "(raise|increase) (the )?(volume|sound)",
+        "(make it |a bit )?louder"
+      ]
+    },
+    {
+      "tool": "set_volume",
+      "platforms": [
+        "mac"
+      ],
+      "slots": {},
+      "arguments": {
+        "change": "down"
+      },
+      "patterns": [
+        "(turn )?(the )?(volume|sound) down",
+        "turn (the volume|the sound) down",
+        "turn down (the )?(volume|sound)",
+        "(lower|decrease|reduce) (the )?(volume|sound)",
+        "(make it |a bit )?quieter"
       ]
     },
     {

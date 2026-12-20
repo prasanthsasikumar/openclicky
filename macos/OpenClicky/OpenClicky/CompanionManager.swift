@@ -122,6 +122,9 @@ final class CompanionManager: ObservableObject {
     /// Always-on listening (server VAD, barge-in) instead of push-to-talk. Session-only: a launch
     /// always starts in push-to-talk, so a forgotten hands-free toggle never greets the user out
     /// of nowhere the next day. (The old persisted key is cleared so nothing reads it again.)
+    /// Taps of the talk keys, told apart from holds: two quick taps switch hands-free on.
+    private var talkKeyTaps = TalkKeyTaps()
+
     @Published var isAlwaysListening: Bool = {
         UserDefaults.standard.removeObject(forKey: "isOpenClickyAlwaysListening")
         return false
@@ -1628,7 +1631,8 @@ final class CompanionManager: ObservableObject {
             switch AskLaneEscape.target(dictationTakeInProgress: dictationTakeController.isTakeInProgress, askLaneCanBeStopped: askLaneCanBeStopped,
                                         realtimeIsBusy: usesRealtimeVoice && realtimeVoiceClient.isBusy,
                                         drawingIsPlaying: DrawStageSession.shared.state == .playing,
-                                        drawingIsOpen: DrawStageSession.shared.state == .open || DrawStageSession.shared.state == .bubble) {
+                                        drawingIsOpen: DrawStageSession.shared.state == .open || DrawStageSession.shared.state == .bubble,
+                                        handsFreeIsOn: isAlwaysListening) {
             case .dictationTake: dictationTakeController.handle(shortcutEvent)
             case .drawing:
                 escapeStopsTheDrawing()
@@ -1642,6 +1646,10 @@ final class CompanionManager: ObservableObject {
                 realtimeVoiceClient.stopSpeaking()
                 voiceState = .idle
                 showAskCaption("stopped", holdSeconds: 1.5)
+                TeacherPlugin.clearBoard(reason: "esc")
+            case .handsFree:
+                setAlwaysListening(false)
+                announceHandsFreeChange(how: "esc")
                 TeacherPlugin.clearBoard(reason: "esc")
             case .nothing:
                 // Nothing else to stop: esc takes a lesson off the screen.
@@ -1706,14 +1714,14 @@ final class CompanionManager: ObservableObject {
 
     /// fn tapped twice with control held: always-on listening on or off. Fast voice when it is on;
     /// otherwise the standard lane listens on this Mac and asks as ⌃⌥ would.
-    func toggleHandsFree() {
+    func toggleHandsFree(how: String? = nil) {
         guard usesRealtimeVoice || OpenClickyConfiguration.isConfigured else {
             // Nothing could answer: no key, no plan and no account.
             streamCursorCaption(ProviderRouter.needsAnthropicKeySentence, holdSeconds: 6)
             return
         }
         setAlwaysListening(!isAlwaysListening)
-        announceHandsFreeChange(how: nil)
+        announceHandsFreeChange(how: how)
     }
 
     /// "that's all, thanks" while hands-free is on: the Realtime model called `stop_listening` and
@@ -1728,7 +1736,7 @@ final class CompanionManager: ObservableObject {
     /// the shortcut.
     private func announceHandsFreeChange(how: String?) {
         let feedback = isAlwaysListening
-            ? "hands-free is on. just talk, i'm listening. hold control and tap fn twice to stop."
+            ? "hands-free is on. just talk, i'm listening. tap \(activeTalkShortcut.keycapLabel) or press esc to stop."
             : "hands-free is off. hold \(activeTalkShortcut.spokenName) to talk."
         streamCursorCaption(feedback, holdSeconds: 6)
         let state = isAlwaysListening ? "on" : "off"
@@ -1738,6 +1746,27 @@ final class CompanionManager: ObservableObject {
     }
 
     private func handleShortcutTransition(_ transition: BuddyPushToTalkShortcut.ShortcutTransition) {
+        // Two quick taps of the talk keys switch hands-free on; one tap while it is on switches it
+        // off (TalkKeyTaps). A hold is a question, as always.
+        switch transition {
+        case .pressed:
+            talkKeyTaps.pressed(at: Date())
+        case .released:
+            if talkKeyTaps.handsFreeChange(releasedAt: Date(), handsFreeIsOn: isAlwaysListening) != .none {
+                // The tap's own press asked nothing: drop it quietly, as a shortcut would be.
+                handleTalkTransitionInLane(.cancelled)
+                toggleHandsFree(how: "talk keys tapped")
+                return
+            }
+        case .cancelled:
+            talkKeyTaps.cancelled()
+        case .none:
+            break
+        }
+        handleTalkTransitionInLane(transition)
+    }
+
+    private func handleTalkTransitionInLane(_ transition: BuddyPushToTalkShortcut.ShortcutTransition) {
         if usesRealtimeVoice {
             handleRealtimeShortcutTransition(transition)
             return
@@ -1922,6 +1951,9 @@ final class CompanionManager: ObservableObject {
             TeacherPlugin.clearBoard(reason: "a new question")
         }
         guidedStepPointedLocation = nil
+        // Every request's words, local or cloud, so a miss can be traced ("restore my windows"
+        // went to the cloud on 2026-12-20 and the log could not say what was heard).
+        if !isGuidedStepContinuation { AppLog.append("talk: you said: \(transcript.prefix(300))") }
 
         isAskInFlight = true
         // A guide's own "what's next?" never pauses: the person already let the task go ahead, and
@@ -1954,7 +1986,6 @@ final class CompanionManager: ObservableObject {
                         let decision = await localLane.decide(transcript: transcript, replyLanguageCode: ReplyLanguage.currentCode, writingTarget: nil, budgetSeconds: 0)
                         guard !Task.isCancelled else { return }
                         if case .cloud = decision {} else {
-                            AppLog.append("talk: you said: \(transcript.prefix(300))")
                             await performLocalDecision(decision, transcript: transcript, writingTarget: nil)
                             await finishAskTurn()
                             return
@@ -1998,7 +2029,6 @@ final class CompanionManager: ObservableObject {
                             localRungOutcome = "cloud_" + reason.lowercased().replacingOccurrences(of: ":", with: "").split(separator: " ").joined(separator: "_")
                         } else {
                             guard !Task.isCancelled else { return }
-                            AppLog.append("talk: you said: \(transcript.prefix(300))")
                             await performLocalDecision(decision, transcript: transcript, writingTarget: earlyWritingTarget)
                             await finishAskTurn()
                             return

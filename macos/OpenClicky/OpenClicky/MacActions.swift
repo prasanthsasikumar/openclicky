@@ -443,6 +443,8 @@ enum MacAction: Equatable {
     case createFolder(name: String, location: MacActionLocation)
     case revealInFinder(name: String, location: MacActionLocation)
     case setVolume(level: Int)
+    /// "Volume down", "louder": a step from where the volume is now, never a guessed level.
+    case changeVolume(by: Int)
     case mediaControl(action: String)
     case webSearch(query: String, site: WebSearchSite)
     /// Every window to the Dock, except the named app's when there is one.
@@ -510,6 +512,8 @@ final class MacActionRunner {
         var stopScrolling: () -> Bool
         /// Opens a folder in Finder.
         var openFolder: (URL) -> Void
+        /// The Mac's output volume now (0–100), or nil when it cannot be read.
+        var readVolume: () -> Int?
         /// Spotlight's best matches for the words, best first.
         var findFiles: (String) async -> [URL]
         /// Selects a found file in Finder.
@@ -536,6 +540,7 @@ final class MacActionRunner {
             scrollFrontWindow: @escaping (ScrollDirection, ScrollAmount) async -> ScrollResult = { _, _ in .noWindow },
             stopScrolling: @escaping () -> Bool = { false },
             openFolder: @escaping (URL) -> Void = { _ in },
+            readVolume: @escaping () -> Int? = { nil },
             findFiles: @escaping (String) async -> [URL] = { _ in [] },
             revealFiles: @escaping ([URL]) -> Void = { _ in },
             findOnPage: @escaping (String) async -> FindOnPageResult = { _ in .noApp },
@@ -559,6 +564,7 @@ final class MacActionRunner {
             self.scrollFrontWindow = scrollFrontWindow
             self.stopScrolling = stopScrolling
             self.openFolder = openFolder
+            self.readVolume = readVolume
             self.findFiles = findFiles
             self.revealFiles = revealFiles
             self.findOnPage = findOnPage
@@ -645,6 +651,12 @@ final class MacActionRunner {
 
         case .setVolume(let requestedLevel):
             let level = min(100, max(0, requestedLevel))
+            setVolume(level)
+            return .volumeSet(level)
+
+        case .changeVolume(let step):
+            // Unreadable: step from the middle, so "down" can never mean silence.
+            let level = min(100, max(0, (extras.readVolume() ?? 50) + step))
             setVolume(level)
             return .volumeSet(level)
 
@@ -873,6 +885,17 @@ final class MacActionRunner {
                 scrollFrontWindow: { direction, amount in await ScreenNavigation.scrollFrontWindow(direction, amount) },
                 stopScrolling: { ScreenNavigation.stopContinuousScroll() },
                 openFolder: { folderURL in NSWorkspace.shared.open(folderURL) },
+                readVolume: {
+                    let process = Process()
+                    let output = Pipe()
+                    process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+                    process.arguments = ["-e", "output volume of (get volume settings)"]
+                    process.standardOutput = output
+                    guard (try? process.run()) != nil else { return nil }
+                    process.waitUntilExit()
+                    let text = String(data: output.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+                    return Int(text.trimmingCharacters(in: .whitespacesAndNewlines))
+                },
                 findFiles: { query in await ScreenNavigation.findFiles(named: query) },
                 revealFiles: { fileURLs in NSWorkspace.shared.activateFileViewerSelecting(fileURLs) },
                 findOnPage: { text in await ScreenNavigation.findOnPage(text) },
@@ -938,6 +961,9 @@ enum MacActionParseResult: Equatable {
 }
 
 extension MacAction {
+
+    /// How far one "volume up" or "volume down" moves the volume, in percent.
+    nonisolated static let volumeStep = 15
 
     /// The local actions OpenClicky performs itself. Typed arguments only: `location` is a closed
     /// set and there is no path or command anywhere in the schema, so a mishearing cannot widen
@@ -1013,8 +1039,11 @@ extension MacAction {
             [
                 "type": "function",
                 "name": "set_volume",
-                "description": "Set the Mac's output volume.",
-                "parameters": ["type": "object", "properties": ["level": ["type": "integer", "description": "0 to 100."]], "required": ["level"]],
+                "description": "Set the Mac's output volume. For louder, quieter, volume up or down, send change and no level. Level 0 only when they ask to mute.",
+                "parameters": ["type": "object", "properties": [
+                    "level": ["type": "integer", "description": "0 to 100, only when they said a number, mute or full."],
+                    "change": ["type": "string", "enum": ["up", "down"], "description": "A step up or down from the volume now."],
+                ]],
             ],
             [
                 "type": "function",
@@ -1189,6 +1218,11 @@ extension MacAction {
             if let number = raw as? NSNumber { return .action(.setVolume(level: number.intValue)) }
             if let text = raw as? String, let number = Int(text.trimmingCharacters(in: .whitespaces)) {
                 return .action(.setVolume(level: number))
+            }
+            // A direction, in `change` or (the model's slip) in `level`: a step, not a level.
+            for direction in [arguments["change"] as? String, raw as? String].compactMap({ $0?.lowercased().trimmingCharacters(in: .whitespaces) }) {
+                if direction == "up" { return .action(.changeVolume(by: volumeStep)) }
+                if direction == "down" { return .action(.changeVolume(by: -volumeStep)) }
             }
             return .badArguments(.failed("I need a volume between 0 and 100"))
 

@@ -380,8 +380,8 @@ struct NotchShortcutGrid: View {
             }
             GridRow {
                 shortcut(title: "dictate", keys: [dictationKey], gesture: "hold", isLive: false)
-                // Control goes down first: fn pressed first starts a dictation take.
-                shortcut(title: "hands-free", heldKey: "⌃", keys: [dictationKey], gesture: "tap ×2", isLive: companionManager.isAlwaysListening)
+                // The talk keys tapped twice (TalkKeyTaps); ⌃ held + fn tapped twice still works.
+                shortcut(title: "hands-free", keys: companionManager.activeTalkShortcut.keycaps, gesture: "tap ×2", isLive: companionManager.isAlwaysListening)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

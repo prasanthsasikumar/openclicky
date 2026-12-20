@@ -161,4 +161,13 @@ struct AskLaneControlTests {
         try? await sureSpeaker.play()
         #expect(pointedBySure == ["[POINT:400,300:gear]"])
     }
+
+    @Test func escWithNothingElseToStopEndsHandsFree() {
+        #expect(AskLaneEscape.target(dictationTakeInProgress: false, askLaneCanBeStopped: false, handsFreeIsOn: true) == .handsFree)
+        // An answer under way is stopped first; hands-free stays on.
+        #expect(AskLaneEscape.target(dictationTakeInProgress: false, askLaneCanBeStopped: true, handsFreeIsOn: true) == .askLane)
+        #expect(AskLaneEscape.target(dictationTakeInProgress: false, askLaneCanBeStopped: false, realtimeIsBusy: true, handsFreeIsOn: true) == .realtime)
+        #expect(AskLaneEscape.target(dictationTakeInProgress: false, askLaneCanBeStopped: false, drawingIsOpen: true, handsFreeIsOn: true) == .drawing)
+        #expect(AskLaneEscape.target(dictationTakeInProgress: false, askLaneCanBeStopped: false, handsFreeIsOn: false) == .nothing)
+    }
 }
