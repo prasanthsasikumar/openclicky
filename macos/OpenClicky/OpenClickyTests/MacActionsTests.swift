@@ -844,7 +844,9 @@ struct FastActionToolDefinitionTests {
                 if let enumValues = propertySchema["enum"] as? [String] {
                     arguments[key] = try #require(enumValues.first)
                 } else if propertySchema["type"] as? String == "integer" {
-                    arguments[key] = 55
+                    arguments[key] = 5
+                } else if propertySchema["type"] as? String == "array" {
+                    arguments[key] = ["Test Value"]
                 } else {
                     arguments[key] = "Test Value"
                 }
@@ -910,6 +912,21 @@ struct FastActionToolDefinitionTests {
             case .pressKey(let keyPress, let confirmed):
                 #expect(keyPress.name == arguments["key"] as? String)
                 #expect(!confirmed)
+            case .arrangeWindows(let apps, let allWindowsOf):
+                #expect(apps == arguments["apps"] as? [String])
+                #expect(allWindowsOf == arguments["all_windows_of"] as? String)
+            case .window(let command, let app):
+                #expect(command.rawValue == arguments["action"] as? String)
+                #expect(app == arguments["app"] as? String)
+            case .showSideBySide(let query, let kind, let count):
+                #expect(query == arguments["query"] as? String)
+                #expect(kind.rawValue == arguments["kind"] as? String)
+                #expect(count == arguments["count"] as? Int)
+            case .playVideo(let query):
+                #expect(query == arguments["query"] as? String)
+            case .createFolderIn(let name, let folder):
+                #expect(name == arguments["name"] as? String)
+                #expect(folder == arguments["in_folder"] as? String)
             }
         }
     }

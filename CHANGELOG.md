@@ -18,6 +18,10 @@ downloads table. Under a platform heading, don't start bullets with "Windows:" a
 ## Unreleased
 
 ### Mac
+- **Arrange windows by voice.** "Put Premiere on the left and the terminal on the right", "tile my Chrome windows", "exit full screen", "make it bigger": Clicky moves the windows itself instead of telling you how.
+- **Several things side by side.** "Find six videos about iPhone cases and show them side by side" or "show me six restaurants near me side by side" opens each in its own browser window, tiled across your screen.
+- **Folders anywhere, videos by name.** "Open my Holiday Videos folder and make two folders in it called Premiere Pro Files and Exports" works wherever that folder is, and "play the Avengers Doomsday trailer" plays the video rather than showing search results.
+- **Fewer "I can't do that"s.** With fast replies, a request no quick action covers goes to the agent instead.
 
 - **Simple requests happen on your Mac, at once, on every Mac.** Holding ⌃⌥ and saying "minimise everything", "bring the windows back", "search for rotary engines", "open my Downloads folder", "pause the music" or "check my email" is now understood on your Mac in a few milliseconds and done straight away: no pause, no screenshot sent, no answer credits used. It works on Intel Macs and on Macs without Apple Intelligence too. Anything else (a question, two requests in one, something on screen) goes to the cloud as before. Settings → Clicky → "Simple requests stay on this Mac" turns it off.
 - **With your own OpenAI key, simple spoken commands are done on your Mac too.** On fast voice the same requests are heard by your Mac as you speak and done when you let go: OpenAI isn't asked and nothing is sent. Window and playback commands answer with a soft sound instead of a voice. The first time, macOS asks to allow Speech Recognition.

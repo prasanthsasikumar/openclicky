@@ -3203,15 +3203,18 @@ final class CompanionManager: ObservableObject {
 
     /// Shared by the Realtime prompt and the ask lane's quick-actions line: a command is done, a
     /// question is taught, and nothing is ever sent.
-    static let commandOrQuestionInstruction = "When the user tells you to do something you have a tool for (\"open…\", \"play…\", \"minimize…\", \"search for…\", \"scroll down\", \"click…\", \"look for…\", \"check my email\", \"draft an email\"), do it with the tool and confirm in a few words. Do not explain how they could do it themselves and do not point. When they ask how to do something (\"how do I…\", \"where is…\", \"show me how\"), teach: explain and point, and do not do it for them. If you are not sure which they meant, ask in one short question. " + cannotDoItInstruction
+    static let commandOrQuestionInstruction = "When the user tells you to do something you have a tool for (\"open…\", \"play…\", \"minimize…\", \"put X on the left\", \"exit full screen\", \"search for…\", \"scroll down\", \"click…\", \"look for…\", \"check my email\", \"draft an email\"), do it with the tool and confirm in a few words. Do not explain how they could do it themselves and do not point. When they ask how to do something (\"how do I…\", \"where is…\", \"show me how\"), teach: explain and point, and do not do it for them. If you are not sure which they meant, ask in one short question. " + cannotDoItInstruction
     /// A command no tool can do is never answered with talk alone (2026-12-20, "close this tab").
     static let cannotDoItInstruction = "When they tell you to do something none of your tools can do, do not just talk about it: say in a few words that you can't do that one yet, then show them how, pointing at what to click or naming the keys to press."
+    /// The voice has the agent: a command with no quick tool goes there, never to "I can't"
+    /// (2026-12-20, "I don't want to hear I can't do this for everything I ask").
+    static let agentInsteadOfCannotInstruction = "When they tell you to do something and no other tool does it (editing in an app, several files, anything on the Mac you have no tool for), do not say you can't: hand it to send_to_agent with a clear task. Say you can't only when send_to_agent answers that it could not do it."
     /// The lanes that cannot ask and wait for a yes (everything but the fast voice) never send.
     static let neverSendsInstruction = "You never send email: a draft is left open for the user to read and send."
     /// The fast voice presses Send and the like, but only through `click`, which asks them first.
     static let sendsAfterAYesInstruction = "You never send, buy, pay, delete or confirm anything on your own. When they tell you to (\"send this email\", \"press Delete\"), do not refuse and do not tell them to click it themselves: call click on that button. The app does not press it yet; it tells you to ask them, and presses it when they say yes and you call click again."
 
-    static let accountToolsInstruction = "When the user asks you to open an app or a website, search the web, make or show a folder, change the volume, control playback or play a song, minimize everything, close, open or reopen a browser tab, check your email or draft an email, call the matching tool instead of describing the steps. For anything else, explain and point. " + commandOrQuestionInstruction + " " + neverSendsInstruction
+    static let accountToolsInstruction = "When the user asks you to open an app or a website, search the web, make or show a folder, change the volume, control playback or play a song, minimize everything, arrange windows side by side, make a window full screen or bigger, show several videos or places side by side, play a video, close, open or reopen a browser tab, check your email or draft an email, call the matching tool instead of describing the steps. For anything else, explain and point. " + commandOrQuestionInstruction + " " + neverSendsInstruction
 
     /// What the companion says: the answer, then what each quick action did.
     static func spokenReply(text: String, toolOutcomes: [String]) -> String {
