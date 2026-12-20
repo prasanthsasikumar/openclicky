@@ -456,6 +456,27 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             return
         }
 
+        if let localPointIndex = launchArguments.firstIndex(of: "--openclicky-local-point"), localPointIndex + 1 < launchArguments.count {
+            // Local pointing for one request on the real screen, timed: what the matcher made of it
+            // and what the pointer found. Nothing is pointed at or clicked. In Release builds too,
+            // since only they keep the Accessibility permission on a development Mac.
+            setvbuf(stdout, nil, _IONBF, 0)
+            let request = launchArguments[localPointIndex + 1]
+            Task { @MainActor in
+                guard let vocabulary = FastLaneVocabulary.bundled() else { print("local-point: no vocabulary"); exit(2) }
+                let match = LocalCommandMatcher(vocabulary: vocabulary, resolveApp: { _ in nil }).match(request)
+                print("local-point: matcher \(match)")
+                guard case .screen(let screenRequest) = match else { exit(0) }
+                let ordinals = AppleScreenModelAvailability.makeOrdinalFinder()
+                print("local-point: accessibility \(AXIsProcessTrusted() ? "granted" : "not granted"), ordinal model \(ordinals == nil ? "unavailable" : "available")")
+                let startedAt = Date()
+                let result = await LocalPointer(source: LiveScreenCaptionSource(), ordinals: ordinals).locate(screenRequest)
+                print("local-point: \(result) in \(Int(Date().timeIntervalSince(startedAt) * 1000)) ms")
+                exit(0)
+            }
+            return
+        }
+
         #if DEBUG
         if let localAskIndex = launchArguments.firstIndex(of: "--openclicky-local-ask"), localAskIndex + 1 < launchArguments.count {
             // Debug: the local ask rung for one request (gate, Apple's classification, the mapping),
