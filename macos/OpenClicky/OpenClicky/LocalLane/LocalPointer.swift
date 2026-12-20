@@ -36,12 +36,19 @@ struct LocalPointer: Sendable {
     let source: ScreenCaptionSource
     /// nil before macOS 27 or without Apple's model: positions go to the cloud.
     let ordinals: OrdinalFinder?
-    /// The most a screen request may wait here before going to the cloud (design: 0.9 s on an
-    /// Apple-model Mac for something that looks like a command).
-    var budgetSeconds: TimeInterval = 0.9
+    /// Overrides `budget(for:)` (tests).
+    var budgetSeconds: TimeInterval?
+
+    /// The most a screen request may wait here before going to the cloud: 0.9 s for a name (the
+    /// design's limit for something that looks like a command), 1.6 s for a position, which needs
+    /// the screen read and Apple's model (the design's target there is 1.4 s).
+    static func budget(for target: ScreenRequest.Target) -> TimeInterval {
+        if case .ordinal = target { return 1.6 }
+        return 0.9
+    }
 
     func locate(_ request: ScreenRequest) async -> LocalPointResult {
-        let budget = budgetSeconds
+        let budget = budgetSeconds ?? Self.budget(for: request.target)
         return await withTaskGroup(of: LocalPointResult?.self) { group in
             group.addTask { await self.find(request) }
             group.addTask {

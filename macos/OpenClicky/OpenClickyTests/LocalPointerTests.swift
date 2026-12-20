@@ -87,4 +87,9 @@ struct LocalPointerTests {
         pointer.budgetSeconds = 0.05
         #expect(await pointer.locate(named("accept all")) == .unsure("too slow"))
     }
+
+    @Test func positionsGetALongerBudgetThanNames() {
+        #expect(LocalPointer.budget(for: .ordinal(index: 1, kind: "link")) == 1.6)
+        #expect(LocalPointer.budget(for: .named("share")) == 0.9)
+    }
 }
