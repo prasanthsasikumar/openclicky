@@ -456,6 +456,37 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
             return
         }
 
+        if let localPointIndex = launchArguments.firstIndex(of: "--openclicky-local-point"), localPointIndex + 1 < launchArguments.count {
+            // Local pointing for one request on the real screen, timed: what the matcher made of it
+            // and what the pointer found. Nothing is pointed at or clicked. In Release builds too,
+            // since only they keep the Accessibility permission on a development Mac.
+            setvbuf(stdout, nil, _IONBF, 0)
+            let request = launchArguments[localPointIndex + 1]
+            Task { @MainActor in
+                guard let vocabulary = FastLaneVocabulary.bundled() else { print("local-point: no vocabulary"); exit(2) }
+                let match = LocalCommandMatcher(vocabulary: vocabulary, resolveApp: { _ in nil }).match(request)
+                print("local-point: matcher \(match)")
+                guard case .screen(let screenRequest) = match else { exit(0) }
+                let ordinals = AppleScreenModelAvailability.makeOrdinalFinder()
+                print("local-point: accessibility \(AXIsProcessTrusted() ? "granted" : "not granted"), ordinal model \(ordinals == nil ? "unavailable" : "available")")
+                let startedAt = Date()
+                var pointer = LocalPointer(source: LiveScreenCaptionSource(), ordinals: ordinals)
+                // OPENCLICKY_POINT_BUDGET lifts the budget to measure how long a finder really takes.
+                if let budget = ProcessInfo.processInfo.environment["OPENCLICKY_POINT_BUDGET"].flatMap(Double.init) { pointer.budgetSeconds = budget }
+                let result = await pointer.locate(screenRequest)
+                // How and where only: never the on-screen text itself, so the flag cannot read the screen out.
+                let elapsed = Int(Date().timeIntervalSince(startedAt) * 1000)
+                switch result {
+                case .found(let caption, let via):
+                    print("local-point: found via \(via), role \(caption.role ?? "screen text"), at (\(Int(caption.center.x)), \(Int(caption.center.y))) in \(elapsed) ms")
+                case .unsure(let reason):
+                    print("local-point: unsure (\(reason)) in \(elapsed) ms")
+                }
+                exit(0)
+            }
+            return
+        }
+
         #if DEBUG
         if let localAskIndex = launchArguments.firstIndex(of: "--openclicky-local-ask"), localAskIndex + 1 < launchArguments.count {
             // Debug: the local ask rung for one request (gate, Apple's classification, the mapping),

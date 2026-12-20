@@ -13,8 +13,8 @@ import Foundation
 
 nonisolated enum LocalCommandMatch: Equatable, Sendable {
     case hit(toolName: String, arguments: [String: String])
-    /// Needs something located on screen ("click the first link", "send this email").
-    case screen
+    /// Needs something found on screen ("click accept all", "send this email", "the first link").
+    case screen(ScreenRequest)
     /// A key of the vocabulary's `chitChat` ("thanks", "goodbye").
     case chitChat(kind: String)
     /// The reason is for the log: "question", "two requests", "no app match", "no pattern", …
@@ -34,7 +34,11 @@ nonisolated struct LocalCommandMatcher {
     }
 
     private let compiled: [CompiledPattern]
-    private let screenExpressions: [NSRegularExpression]
+    private struct CompiledScreenPattern {
+        let entry: FastLaneVocabulary.Screen.Pattern
+        let expression: NSRegularExpression
+    }
+    private let screenPatterns: [CompiledScreenPattern]
 
     init(vocabulary: FastLaneVocabulary, resolveApp: @escaping (String) -> String?, platform: String = "mac") {
         self.vocabulary = vocabulary
@@ -56,7 +60,10 @@ nonisolated struct LocalCommandMatcher {
             }
         }
         self.compiled = compiled
-        self.screenExpressions = vocabulary.screen.compactMap(Self.anchored)
+        self.screenPatterns = vocabulary.screen.patterns.compactMap { entry in
+            let withGroup = entry.pattern.replacingOccurrences(of: "{target}", with: "(?<target>.+?)")
+            return Self.anchored(withGroup).map { CompiledScreenPattern(entry: entry, expression: $0) }
+        }
     }
 
     private static func anchored(_ pattern: String) -> NSRegularExpression? {
@@ -76,10 +83,11 @@ nonisolated struct LocalCommandMatcher {
         guard !lower.isEmpty else { return .miss(reason: "empty") }
         // "Search for cats, open Safari": a second clause is a second request, even without "and".
         if clauseCount(transcript) > 1 { return .miss(reason: "two requests") }
+        // Before the question check: "where's the share button" is a request to be shown it.
+        if let request = screenRequest(cleaned) { return .screen(request) }
         for opener in vocabulary.questionOpeners where lower == opener || lower.hasPrefix(opener + " ") {
             return .miss(reason: "question")
         }
-        if screenExpressions.contains(where: { Self.matchesWhole($0, cleaned) }) { return .screen }
         // A bare app name ("Google Chrome.") is a mishearing or a fragment, not a request.
         if let app = resolveApp(cleaned), app.caseInsensitiveCompare(cleaned) == .orderedSame {
             return .miss(reason: "only an app name")
@@ -107,6 +115,34 @@ nonisolated struct LocalCommandMatcher {
             }
         }
         return .miss(reason: firstFailure ?? "no pattern")
+    }
+
+    /// The first screen pattern that accounts for the whole utterance and leaves a usable target:
+    /// no pronoun or second request in it, a control word where the pattern needs one, a position
+    /// where it needs one.
+    private func screenRequest(_ text: String) -> ScreenRequest? {
+        let screen = vocabulary.screen
+        let range = NSRange(text.startIndex..., in: text)
+        for pattern in screenPatterns {
+            guard let found = pattern.expression.firstMatch(in: text, range: range),
+                  let intent = ScreenRequest.Intent(rawValue: pattern.entry.intent) else { continue }
+            if let fixed = pattern.entry.target { return ScreenRequest(intent: intent, target: .named(fixed)) }
+            guard let targetRange = Range(found.range(withName: "target"), in: text) else { continue }
+            var words = text[targetRange].lowercased()
+                .components(separatedBy: CharacterSet.alphanumerics.inverted.subtracting(CharacterSet(charactersIn: "'")))
+                .filter { !$0.isEmpty }
+            guard !words.isEmpty, !containsNeverLocal(words.joined(separator: " ")) else { continue }
+            // "The first link": "link" is a kind here, not a control word to drop.
+            if words.count == 2, let index = screen.ordinals[words[0]], screen.ordinalKinds.contains(words[1]) {
+                return ScreenRequest(intent: intent, target: .ordinal(index: index, kind: words[1]))
+            }
+            if pattern.entry.ordinalOnly == true { continue }
+            let endsInControlWord = words.count > 1 && screen.controlWords.contains(words[words.count - 1])
+            if pattern.entry.needsControlWord == true, !endsInControlWord { continue }
+            if endsInControlWord { words.removeLast() }
+            return ScreenRequest(intent: intent, target: .named(words.joined(separator: " ")))
+        }
+        return nil
     }
 
     private struct SlotFailure: Error { let reason: String }

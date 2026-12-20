@@ -37,8 +37,31 @@ nonisolated struct FastLaneVocabulary: Decodable, Equatable, Sendable {
     let questionOpeners: [String]
     /// Kind ("thanks", "goodbye") → whole-utterance phrasings.
     let chitChat: [String: [String]]
-    /// Whole-utterance patterns that need something located on screen ("click the first link").
-    let screen: [String]
+    /// Requests that need something found on screen ("click accept all", "the first link").
+    let screen: Screen
+
+    nonisolated struct Screen: Decodable, Equatable, Sendable {
+        nonisolated struct Pattern: Decodable, Equatable, Sendable {
+            /// "click" or "show" (`ScreenRequest.Intent`).
+            let intent: String
+            /// Whole-utterance pattern; `{target}` is what to find.
+            let pattern: String
+            /// A fixed target for a pattern without `{target}` ("send this email" → "send").
+            let target: String?
+            /// Only a position ("the first link") counts: "open the downloads folder" is an action.
+            let ordinalOnly: Bool?
+            /// The target must end in a control word ("where's the share button"): "where is my
+            /// resume" is a question.
+            let needsControlWord: Bool?
+        }
+        /// Trailing words naming the kind of control, dropped from the target ("button", "link").
+        let controlWords: [String]
+        /// Spoken position → 1-based index, -1 for "last".
+        let ordinals: [String: Int]
+        /// What "the first …" may name.
+        let ordinalKinds: [String]
+        let patterns: [Pattern]
+    }
     /// Spoken site → `WebSearchSite` raw value.
     let sites: [String: String]
     let actions: [Action]

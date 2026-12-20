@@ -17,6 +17,9 @@ private struct Phrasing: Decodable, CustomTestStringConvertible {
     let tool: String?
     let arguments: [String: String]?
     let kind: String?
+    let intent: String?
+    let target: String?
+    let ordinal: Int?
     var testDescription: String { "“\(say)” → \(expect)" }
 }
 
@@ -54,7 +57,9 @@ struct LocalCommandMatcherTests {
         case "hit":
             #expect(result == .hit(toolName: phrasing.tool ?? "", arguments: phrasing.arguments ?? [:]))
         case "screen":
-            #expect(result == .screen)
+            let target: ScreenRequest.Target = phrasing.ordinal.map { .ordinal(index: $0, kind: phrasing.kind ?? "") }
+                ?? .named(phrasing.target ?? "")
+            #expect(result == .screen(ScreenRequest(intent: ScreenRequest.Intent(rawValue: phrasing.intent ?? "") ?? .click, target: target)))
         case "chitChat":
             #expect(result == .chitChat(kind: phrasing.kind ?? ""))
         default:

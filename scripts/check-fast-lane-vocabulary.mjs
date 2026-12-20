@@ -17,6 +17,14 @@ const source = fs.readFileSync(path.join(root, SOURCE));
 try {
   const vocabulary = JSON.parse(source.toString("utf8"));
   if (!Array.isArray(vocabulary.actions) || vocabulary.actions.length === 0) problems.push(`${SOURCE}: no actions`);
+  // Screen requests (local pointing): each pattern says whether it clicks or shows.
+  const screenPatterns = vocabulary.screen?.patterns;
+  if (!Array.isArray(screenPatterns)) problems.push(`${SOURCE}: screen.patterns is missing`);
+  else for (const entry of screenPatterns) {
+    if (typeof entry.pattern !== "string" || !["click", "show"].includes(entry.intent)) {
+      problems.push(`${SOURCE}: screen pattern ${JSON.stringify(entry)} needs a pattern and an intent of click or show`);
+    }
+  }
 } catch (error) {
   problems.push(`${SOURCE}: does not parse (${error.message})`);
 }

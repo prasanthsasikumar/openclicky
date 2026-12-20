@@ -6,6 +6,7 @@
 //  looks like a command and only where the model exists, the cloud otherwise.
 //
 
+import CoreGraphics
 import Foundation
 import Testing
 @testable import OpenClicky
@@ -39,6 +40,12 @@ private func lane(model: RecordingModel?) throws -> LocalLane {
     return LocalLane(matcher: matcher, rung: rung, log: { _ in })
 }
 
+private struct StubSource: ScreenCaptionSource {
+    let captions: [ScreenCaption]
+    func accessibilityCaptions() async -> AccessibilityCaptions? { AccessibilityCaptions(captions: captions, isComplete: true) }
+    func screenTextCaptions(matching name: String) async -> [ScreenCaption] { [] }
+}
+
 private func decide(_ lane: LocalLane, _ transcript: String, language: String = "en") async -> LocalAskDecision {
     await lane.decide(transcript: transcript, replyLanguageCode: language, writingTarget: nil, budgetSeconds: 2)
 }
@@ -54,6 +61,20 @@ struct LocalLaneTests {
 
     @Test func chitChatGetsTheCannedReply() async throws {
         #expect(await decide(try lane(model: nil), "thanks that's all") == .chitChat(reply: "You're welcome."))
+    }
+
+    @Test func screenFoundIsAPointDecision() async throws {
+        let accept = ScreenCaption(text: "Accept all", role: "AXButton", center: CGPoint(x: 10, y: 20))
+        var lane = try lane(model: nil)
+        lane.pointer = LocalPointer(source: StubSource(captions: [accept]), ordinals: nil, budgetSeconds: 60)
+        #expect(await decide(lane, "click accept all") == .point(accept, intent: .click, via: "accessibility"))
+        #expect(lane.matchesInstantly("click accept all"))
+    }
+
+    @Test func screenUnsureGoesToTheCloud() async throws {
+        var lane = try lane(model: nil)
+        lane.pointer = LocalPointer(source: StubSource(captions: []), ordinals: nil, budgetSeconds: 60)
+        #expect(await decide(lane, "click accept all") == .cloud(reason: "needs the screen: not on screen"))
     }
 
     @Test func screenGoesToTheCloudInPartOne() async throws {
