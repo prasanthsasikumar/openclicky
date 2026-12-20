@@ -24,7 +24,7 @@ mkdir -p "$package" "$root/DEBIAN" "$root/usr/bin" "$root/usr/share/applications
 # files, and only what pyproject.toml's package-data names.
 cp openclicky_linux/*.py "$package/"
 mkdir -p "$package/assets" "$package/recorded_voice"
-cp openclicky_linux/assets/* "$package/assets/"
+cp -R openclicky_linux/assets/. "$package/assets/"
 cp openclicky_linux/recorded_voice/notice-*.mp3 "$package/recorded_voice/" 2>/dev/null || true
 for skill in openclicky_linux/app_skills/*/SKILL.md; do
     [ -f "$skill" ] || continue
