@@ -18,6 +18,8 @@ enum EscapeTarget: Equatable {
     /// The ask lane has something under way: esc stops it.
     case askLane
     case nothing
+    /// Hands-free is on and nothing else is running: esc turns it off.
+    case handsFree
     /// The fast voice lane: stop its reply and drop what its actions were about to say.
     case realtime
     /// A drawing on the stage: one playing stops and goes to its bubble; a finished one, with
@@ -32,12 +34,14 @@ enum AskLaneEscape {
     /// else in the ask lane; `drawingIsOpen`: a finished drawing (open or in its bubble) that esc
     /// clears when nothing else is running.
     static func target(dictationTakeInProgress: Bool, askLaneCanBeStopped: Bool, realtimeIsBusy: Bool = false,
-                       drawingIsPlaying: Bool = false, drawingIsOpen: Bool = false) -> EscapeTarget {
+                       drawingIsPlaying: Bool = false, drawingIsOpen: Bool = false, handsFreeIsOn: Bool = false) -> EscapeTarget {
         if dictationTakeInProgress { return .dictationTake }
         if drawingIsPlaying { return .drawing }
         if askLaneCanBeStopped { return .askLane }
         if realtimeIsBusy { return .realtime }
-        return drawingIsOpen ? .drawing : .nothing
+        if drawingIsOpen { return .drawing }
+        // Last: esc during an answer stops the answer and leaves hands-free on.
+        return handsFreeIsOn ? .handsFree : .nothing
     }
 
     /// Whether the ask lane has anything to stop: a ⌃⌥ press not yet settled (listening or
