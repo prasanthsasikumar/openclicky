@@ -2190,9 +2190,12 @@ nonisolated final class RealtimeAudioEngine: @unchecked Sendable {
                 notes.append(selectedMicrophone ? "microphone \(preferredMicrophoneUID ?? "mac default")" : "microphone not selected, system input")
             }
         }
-        let inputNode = engine.inputNode
+        // engine.inputNode is never touched when the chosen microphone records on its own: touching
+        // it turns on the engine's input on the Mac's default input, and an iPhone set as that
+        // default (Continuity) woke up and listened beside the chosen microphone (2026-12-20).
         let outputNode = engine.outputNode
         if voiceProcessing {
+            let inputNode = engine.inputNode
             try inputNode.setVoiceProcessingEnabled(true)
             // Apple's voice-processing unit ducks every other app's audio while it runs (the user's
             // music went quiet or silent whenever OpenClicky listened or spoke). Keep echo
@@ -2218,7 +2221,7 @@ nonisolated final class RealtimeAudioEngine: @unchecked Sendable {
         }
         engine.connect(playerNode, to: engine.mainMixerNode, format: Self.playbackFormat)
 
-        let hardwareFormat = separateMicrophone?.format ?? MicrophoneDevices.tapFormat(of: inputNode)
+        let hardwareFormat = separateMicrophone?.format ?? MicrophoneDevices.tapFormat(of: engine.inputNode)
         guard hardwareFormat.sampleRate > 0, hardwareFormat.channelCount > 0 else {
             throw RealtimeVoiceError.audio("no microphone input available")
         }
@@ -2237,7 +2240,7 @@ nonisolated final class RealtimeAudioEngine: @unchecked Sendable {
             }
         }
         if separateMicrophone == nil {
-            inputNode.installTap(onBus: 0, bufferSize: 2400, format: hardwareFormat) { [weak self] buffer, _ in
+            engine.inputNode.installTap(onBus: 0, bufferSize: 2400, format: hardwareFormat) { [weak self] buffer, _ in
                 self?.handleMicrophoneBuffer(buffer)
             }
         }
