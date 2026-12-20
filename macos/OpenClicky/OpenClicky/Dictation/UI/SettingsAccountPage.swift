@@ -303,7 +303,7 @@ enum KeyProvider: String, CaseIterable, Identifiable {
 
     var detail: String {
         switch self {
-        case .openAI: return "Answers, fast voice and hands-free."
+        case .openAI: return "Answers, fast replies and hands-free."
         case .anthropic: return "Claude answers your questions about the screen."
         case .openRouter: return "One key for Claude, GPT, Gemini, Llama and more."
         case .gemini: return "Answers and a voice. From Google AI Studio."

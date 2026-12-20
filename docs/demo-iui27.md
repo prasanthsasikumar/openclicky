@@ -13,7 +13,7 @@ guide and no pause before sending. On the demo Macs, make sure the classic lane 
 
 ## Setup, per Mac
 
-- [ ] Settings → Clicky: **Fast voice** off. Or sign in with a free account, which never uses Realtime.
+- [ ] Settings → Clicky: **Fast replies** off. Or sign in with a free account, which never uses Realtime.
 - [ ] Settings → Privacy & Security: **Pause before sending my screen** on (the default).
 - [ ] Signed in to fictional accounts only: a demo mail account, a demo user on the Mac, no real
       names, inboxes or files anywhere on screen. Close every other app and notification.

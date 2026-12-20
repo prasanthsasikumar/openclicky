@@ -149,6 +149,8 @@ struct MacActionRunnerTests {
         var pageSearches: [String] = []
         var tabSwitchResult: BrowserTabSwitchResult = .switched(title: "Cars & Bids")
         var tabTargets: [BrowserTabTarget] = []
+        var tabCommands: [BrowserTabCommand] = []
+        var browserInFront = true
     }
 
     private func makeRunner(root: URL, recorder: Recorder) -> MacActionRunner {
@@ -212,6 +214,11 @@ struct MacActionRunnerTests {
                 switchTab: { target in
                     recorder.tabTargets.append(target)
                     return recorder.tabSwitchResult
+                },
+                browserTab: { command in
+                    guard recorder.browserInFront else { return false }
+                    recorder.tabCommands.append(command)
+                    return true
                 }
             )
         )
@@ -399,6 +406,31 @@ struct MacActionRunnerTests {
         // Unreadable: a step from the middle, never a jump to silence.
         recorder.currentVolume = nil
         #expect(await runner.perform(.changeVolume(by: -MacAction.volumeStep)) == .volumeSet(50 - MacAction.volumeStep))
+    }
+
+    @Test func tabCommandsGoToTheBrowserInFrontOnly() async throws {
+        let root = try makeTemporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let recorder = Recorder()
+        let runner = makeRunner(root: root, recorder: recorder)
+
+        #expect(await runner.perform(.browserTab(.close)) == .browserTabDone(.close))
+        #expect(await runner.perform(.browserTab(.reopen)) == .browserTabDone(.reopen))
+        #expect(recorder.tabCommands == [.close, .reopen])
+        // Another app in front: ⌘W there would close its window, so nothing is pressed.
+        recorder.browserInFront = false
+        #expect(await runner.perform(.browserTab(.close)) == .noBrowserOpen)
+        #expect(recorder.tabCommands == [.close, .reopen])
+        #expect(MacActionOutcome.browserTabDone(.close).spokenSentence == "Closed the tab.")
+        #expect(MacActionOutcome.browserTabDone(.new).spokenSentence == "Opened a new tab.")
+        #expect(MacActionOutcome.browserTabDone(.reopen).didSomething)
+    }
+
+    @Test func browserTabParsesItsAction() {
+        #expect(MacAction.parse(toolName: "browser_tab", arguments: ["action": "close"]) == .action(.browserTab(.close)))
+        #expect(MacAction.parse(toolName: "browser_tab", arguments: ["action": "New"]) == .action(.browserTab(.new)))
+        #expect(MacAction.parse(toolName: "browser_tab", arguments: ["action": "reopen"]) == .action(.browserTab(.reopen)))
+        #expect(MacAction.parse(toolName: "browser_tab", arguments: ["action": "close all"]) == .badArguments(.failed("I can close, open or reopen a tab")))
     }
 
     @Test func pauseGoesToTheRunningPlayerAndNeverToThePlayPauseKey() async throws {
@@ -750,7 +782,7 @@ struct FastActionToolDefinitionTests {
 
     @Test func everyFastActionIsOfferedToTheModel() {
         let names = MacAction.realtimeToolDefinitions().compactMap { $0["name"] as? String }
-        #expect(names == ["open_app", "open_url", "create_folder", "reveal_in_finder", "set_volume", "media_control", "web_search", "minimize_all", "check_email", "draft_email", "play_music", "restore_windows", "scroll", "stop_scrolling", "open_folder", "find_files", "find_on_page", "switch_tab"])
+        #expect(names == ["open_app", "open_url", "create_folder", "reveal_in_finder", "set_volume", "media_control", "web_search", "minimize_all", "check_email", "draft_email", "play_music", "restore_windows", "scroll", "stop_scrolling", "open_folder", "find_files", "find_on_page", "browser_tab", "switch_tab"])
     }
 
     @Test func createFolderDeclaresTheClosedLocationSet() throws {
@@ -782,6 +814,16 @@ struct FastActionToolDefinitionTests {
         #expect(!instructions.contains(CompanionManager.neverSendsInstruction))
         #expect(CompanionManager.accountToolsInstruction.contains(CompanionManager.commandOrQuestionInstruction))
         #expect(CompanionManager.accountToolsInstruction.contains("check your email"))
+    }
+
+    /// "Do this" with no tool for it is never answered with talk alone: it says so, then shows how
+    /// (Prasanth, 2026-12-20: "close this tab" got an explanation and nothing else).
+    @Test func aCommandWithNoToolSaysSoThenShowsHow() {
+        #expect(CompanionManager.cannotDoItInstruction.contains("can't do that one yet"))
+        #expect(CompanionManager.cannotDoItInstruction.contains("point"))
+        #expect(CompanionManager.commandOrQuestionInstruction.contains(CompanionManager.cannotDoItInstruction))
+        #expect(RealtimeVoiceClient.defaultInstructions.contains(CompanionManager.cannotDoItInstruction))
+        #expect(!CompanionManager.accountToolsInstruction.contains("you can only explain and point"))
     }
 
     /// Nothing else keeps the schema's argument keys and `MacAction.parse`'s argument keys in
@@ -826,6 +868,8 @@ struct FastActionToolDefinitionTests {
                 #expect(location.rawValue == arguments["location"] as? String)
             case .setVolume(let level):
                 #expect(level == arguments["level"] as? Int)
+            case .browserTab(let command):
+                #expect(command.rawValue == arguments["action"] as? String)
             case .changeVolume(let step):
                 #expect(step == (arguments["change"] as? String == "down" ? -MacAction.volumeStep : MacAction.volumeStep))
             case .mediaControl(let action):

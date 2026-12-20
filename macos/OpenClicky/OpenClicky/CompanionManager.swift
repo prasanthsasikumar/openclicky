@@ -115,15 +115,23 @@ final class CompanionManager: ObservableObject {
 
     /// Speech-to-speech over OpenAI Realtime instead of transcribe → Claude → TTS. On by default
     /// when a backend token exists; falls back to the classic lane if the session cannot open.
-    @Published var isRealtimeVoiceEnabled: Bool = UserDefaults.standard.object(forKey: "isOpenClickyRealtimeVoiceEnabled") == nil
-        ? true
-        : UserDefaults.standard.bool(forKey: "isOpenClickyRealtimeVoiceEnabled")
+    @Published var isRealtimeVoiceEnabled: Bool = CompanionManager.fastRepliesAreOn(in: .standard)
+
+    /// Fast replies (OpenAI Realtime or Gemini Live, with a key) are on unless switched off on the
+    /// Clicky page. A new name: the old fast voice switch was often left off by accident, and every
+    /// request then went the slow way without anything saying so (2026-12-20).
+    nonisolated static let fastRepliesDefaultsKey = "openclicky.fastReplies"
+    nonisolated static func fastRepliesAreOn(in defaults: UserDefaults) -> Bool {
+        defaults.object(forKey: fastRepliesDefaultsKey) as? Bool ?? true
+    }
 
     /// Always-on listening (server VAD, barge-in) instead of push-to-talk. Session-only: a launch
     /// always starts in push-to-talk, so a forgotten hands-free toggle never greets the user out
     /// of nowhere the next day. (The old persisted key is cleared so nothing reads it again.)
     /// Taps of the talk keys, told apart from holds: two quick taps switch hands-free on.
     private var talkKeyTaps = TalkKeyTaps()
+    /// A press that might be a second tap, waiting to become a question (see handleShortcutTransition).
+    private var heldBackTalkPress: Task<Void, Never>?
 
     @Published var isAlwaysListening: Bool = {
         UserDefaults.standard.removeObject(forKey: "isOpenClickyAlwaysListening")
@@ -215,7 +223,7 @@ final class CompanionManager: ObservableObject {
 
     func setRealtimeVoiceEnabled(_ enabled: Bool) {
         isRealtimeVoiceEnabled = enabled
-        UserDefaults.standard.set(enabled, forKey: "isOpenClickyRealtimeVoiceEnabled")
+        UserDefaults.standard.set(enabled, forKey: Self.fastRepliesDefaultsKey)
         if enabled { warmUpRealtimeVoice() } else { realtimeVoiceClient.disconnect(reason: "realtime voice turned off") }
         // Hands-free carries on, on whichever lane is now the one.
         if isAlwaysListening { setAlwaysListening(true) }
@@ -1750,16 +1758,38 @@ final class CompanionManager: ObservableObject {
         // off (TalkKeyTaps). A hold is a question, as always.
         switch transition {
         case .pressed:
-            talkKeyTaps.pressed(at: Date())
+            let now = Date()
+            let mightBeSecondTap = talkKeyTaps.mightBeSecondTap(at: now)
+            talkKeyTaps.pressed(at: now)
+            if mightBeSecondTap {
+                // Held back from the microphone: the first tap's recording may still be closing,
+                // and a second tap must not start one. Still down after a tap's length, it is a question.
+                heldBackTalkPress = Task { @MainActor [weak self] in
+                    try? await Task.sleep(for: .seconds(TalkKeyTaps.longestTap))
+                    guard let self, !Task.isCancelled else { return }
+                    self.heldBackTalkPress = nil
+                    self.handleTalkTransitionInLane(.pressed)
+                }
+                return
+            }
         case .released:
+            let pressWasHeldBack = heldBackTalkPress != nil
+            heldBackTalkPress?.cancel()
+            heldBackTalkPress = nil
             if talkKeyTaps.handsFreeChange(releasedAt: Date(), handsFreeIsOn: isAlwaysListening) != .none {
                 // The tap's own press asked nothing: drop it quietly, as a shortcut would be.
-                handleTalkTransitionInLane(.cancelled)
+                if !pressWasHeldBack { handleTalkTransitionInLane(.cancelled) }
                 toggleHandsFree(how: "talk keys tapped")
                 return
             }
+            if pressWasHeldBack { return }
         case .cancelled:
             talkKeyTaps.cancelled()
+            if heldBackTalkPress != nil {
+                heldBackTalkPress?.cancel()
+                heldBackTalkPress = nil
+                return
+            }
         case .none:
             break
         }
@@ -2194,6 +2224,12 @@ final class CompanionManager: ObservableObject {
                     throw error
                 }
                 AppLog.append("ask: answer \(fullResponseText.count) chars in \(String(format: "%.1f", Date().timeIntervalSince(askStartedAt))) s")
+                // A command that came back as talk only: what was said, so the miss can be read
+                // (2026-12-20: Claude Code acted every time outside the app, never in it).
+                if !askTools.isEmpty, toolCalls.isEmpty,
+                   case .tryModel = LocalAskRung.gate(transcript: transcript, replyLanguageCode: ReplyLanguage.currentCode) {
+                    AppLog.append("ask: a command got no action; the reply began: \(fullResponseText.prefix(200))")
+                }
                 // Stopped (esc, the island, a new question) while the answer was coming in: nothing
                 // it asked for may run. Each call is checked too, since a rewrite or an action awaits.
                 guard !Task.isCancelled else {
@@ -3089,13 +3125,15 @@ final class CompanionManager: ObservableObject {
 
     /// Shared by the Realtime prompt and the ask lane's quick-actions line: a command is done, a
     /// question is taught, and nothing is ever sent.
-    static let commandOrQuestionInstruction = "When the user tells you to do something you have a tool for (\"open…\", \"play…\", \"minimize…\", \"search for…\", \"scroll down\", \"click…\", \"look for…\", \"check my email\", \"draft an email\"), do it with the tool and confirm in a few words. Do not explain how they could do it themselves and do not point. When they ask how to do something (\"how do I…\", \"where is…\", \"show me how\"), teach: explain and point, and do not do it for them. If you are not sure which they meant, ask in one short question."
+    static let commandOrQuestionInstruction = "When the user tells you to do something you have a tool for (\"open…\", \"play…\", \"minimize…\", \"search for…\", \"scroll down\", \"click…\", \"look for…\", \"check my email\", \"draft an email\"), do it with the tool and confirm in a few words. Do not explain how they could do it themselves and do not point. When they ask how to do something (\"how do I…\", \"where is…\", \"show me how\"), teach: explain and point, and do not do it for them. If you are not sure which they meant, ask in one short question. " + cannotDoItInstruction
+    /// A command no tool can do is never answered with talk alone (2026-12-20, "close this tab").
+    static let cannotDoItInstruction = "When they tell you to do something none of your tools can do, do not just talk about it: say in a few words that you can't do that one yet, then show them how, pointing at what to click or naming the keys to press."
     /// The lanes that cannot ask and wait for a yes (everything but the fast voice) never send.
     static let neverSendsInstruction = "You never send email: a draft is left open for the user to read and send."
     /// The fast voice presses Send and the like, but only through `click`, which asks them first.
     static let sendsAfterAYesInstruction = "You never send, buy, pay, delete or confirm anything on your own. When they tell you to (\"send this email\", \"press Delete\"), do not refuse and do not tell them to click it themselves: call click on that button. The app does not press it yet; it tells you to ask them, and presses it when they say yes and you call click again."
 
-    static let accountToolsInstruction = "When the user asks you to open an app or a website, search the web, make or show a folder, change the volume, control playback or play a song, minimize everything, check your email or draft an email, call the matching tool instead of describing the steps. For anything else you can only explain and point. " + commandOrQuestionInstruction + " " + neverSendsInstruction
+    static let accountToolsInstruction = "When the user asks you to open an app or a website, search the web, make or show a folder, change the volume, control playback or play a song, minimize everything, close, open or reopen a browser tab, check your email or draft an email, call the matching tool instead of describing the steps. For anything else, explain and point. " + commandOrQuestionInstruction + " " + neverSendsInstruction
 
     /// What the companion says: the answer, then what each quick action did.
     static func spokenReply(text: String, toolOutcomes: [String]) -> String {

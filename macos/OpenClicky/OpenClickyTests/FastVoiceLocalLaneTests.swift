@@ -49,6 +49,7 @@ struct FastVoiceLocalLaneTests {
     @Test func silentToolsAreTheWindowAndPlaybackOnes() {
         #expect(FastVoiceLocalLane.silentTools.contains("minimize_all"))
         #expect(FastVoiceLocalLane.silentTools.contains("media_control"))
+        #expect(FastVoiceLocalLane.silentTools.contains("browser_tab"))
         #expect(!FastVoiceLocalLane.silentTools.contains("open_app"))
     }
 
