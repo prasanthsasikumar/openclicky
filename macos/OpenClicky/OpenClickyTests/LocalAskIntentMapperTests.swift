@@ -76,6 +76,24 @@ struct LocalAskIntentMapperTests {
         #expect(map(LocalAskIntent(kind: .setVolume, volumeLevel: 140)) == .cloud(reason: "no volume level"))
     }
 
+    @Test(arguments: [("Volume down.", "down"), ("Turn it down", "down"), ("Make it quieter", "down"), ("Louder", "up"), ("Turn the volume up", "up")])
+    func upOrDownIsAStepWhateverLevelTheModelGuessed(transcript: String, change: String) {
+        // Seen live 2026-12-20: "Volume down." came back as level 0 and the Mac went silent.
+        for guessed in [0, 100, -1, 30] {
+            #expect(map(LocalAskIntent(kind: .setVolume, volumeLevel: guessed), transcript: transcript) == .quickAction(toolName: "set_volume", arguments: ["change": change]))
+        }
+    }
+
+    @Test func silenceNeedsToBeAskedFor() {
+        #expect(map(LocalAskIntent(kind: .setVolume, volumeLevel: 0), transcript: "Mute") == .quickAction(toolName: "set_volume", arguments: ["level": "0"]))
+        #expect(map(LocalAskIntent(kind: .setVolume, volumeLevel: 0), transcript: "Volume to zero") == .quickAction(toolName: "set_volume", arguments: ["level": "0"]))
+        #expect(map(LocalAskIntent(kind: .setVolume, volumeLevel: 0), transcript: "Set the volume") == .cloud(reason: "no volume level"))
+    }
+
+    @Test func aNumberSaidWithADirectionIsTheLevel() {
+        #expect(map(LocalAskIntent(kind: .setVolume, volumeLevel: 20), transcript: "Turn it down to 20") == .quickAction(toolName: "set_volume", arguments: ["level": "20"]))
+    }
+
     @Test(arguments: [("thirty", 30), ("fifty percent", 50), ("mute", 0), ("full volume", 100), ("max", 100)])
     func aSpokenVolumeLevelIsReadWhenTheModelLeftItAsWords(spoken: String, level: Int) {
         // The model sometimes puts "thirty" in name and leaves volumeLevel at -1 (seen live 2026-10-28).

@@ -456,5 +456,109 @@
   {
     "say": "",
     "expect": "miss"
+  },
+  {
+    "say": "Volume down.",
+    "expect": "hit",
+    "tool": "set_volume",
+    "arguments": {
+      "change": "down"
+    }
+  },
+  {
+    "say": "Turn the volume up",
+    "expect": "hit",
+    "tool": "set_volume",
+    "arguments": {
+      "change": "up"
+    }
+  },
+  {
+    "say": "Turn it down",
+    "expect": "miss"
+  },
+  {
+    "say": "A bit louder please",
+    "expect": "hit",
+    "tool": "set_volume",
+    "arguments": {
+      "change": "up"
+    }
+  },
+  {
+    "say": "Make it quieter",
+    "expect": "hit",
+    "tool": "set_volume",
+    "arguments": {
+      "change": "down"
+    }
+  },
+  {
+    "say": "Lower the volume",
+    "expect": "hit",
+    "tool": "set_volume",
+    "arguments": {
+      "change": "down"
+    }
+  },
+  {
+    "say": "Volume down to 20",
+    "expect": "hit",
+    "tool": "set_volume",
+    "arguments": {
+      "level": "20"
+    }
+  },
+  {
+    "say": "Restore my windows.",
+    "expect": "hit",
+    "tool": "restore_windows",
+    "arguments": {}
+  },
+  {
+    "say": "Restore the window.",
+    "expect": "hit",
+    "tool": "restore_windows",
+    "arguments": {}
+  },
+  {
+    "say": "Restore everything",
+    "expect": "hit",
+    "tool": "restore_windows",
+    "arguments": {}
+  },
+  {
+    "say": "Unminimise everything",
+    "expect": "hit",
+    "tool": "restore_windows",
+    "arguments": {}
+  },
+  {
+    "say": "Unminimize all windows",
+    "expect": "hit",
+    "tool": "restore_windows",
+    "arguments": {}
+  },
+  {
+    "say": "Show my windows again",
+    "expect": "hit",
+    "tool": "restore_windows",
+    "arguments": {}
+  },
+  {
+    "say": "Bring everything back",
+    "expect": "hit",
+    "tool": "restore_windows",
+    "arguments": {}
+  },
+  {
+    "say": "Bring back my window",
+    "expect": "hit",
+    "tool": "restore_windows",
+    "arguments": {}
+  },
+  {
+    "say": "Turn down the lights",
+    "expect": "miss"
   }
 ]

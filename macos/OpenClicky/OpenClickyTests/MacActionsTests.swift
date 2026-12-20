@@ -119,6 +119,7 @@ struct MacActionRunnerTests {
         var openedURLs: [URL] = []
         var revealedURLs: [URL] = []
         var volumeLevels: [Int] = []
+        var currentVolume: Int? = 50
         var mediaKeys: [String] = []
         var installedApplications: [String: URL] = ["spotify": URL(fileURLWithPath: "/Applications/Spotify.app")]
         var playerCommands: [MediaCommand] = []
@@ -198,6 +199,7 @@ struct MacActionRunnerTests {
                     return recorder.scrollingRuns
                 },
                 openFolder: { folderURL in recorder.openedFolders.append(folderURL) },
+                readVolume: { recorder.currentVolume },
                 findFiles: { query in
                     recorder.fileSearches.append(query)
                     return recorder.foundFiles
@@ -380,6 +382,23 @@ struct MacActionRunnerTests {
         #expect(await runner.perform(.setVolume(level: 400)) == .volumeSet(100))
         #expect(await runner.perform(.setVolume(level: -5)) == .volumeSet(0))
         #expect(recorder.volumeLevels == [100, 0])
+    }
+
+    @Test func volumeUpOrDownStepsFromWhereItIsAndStaysInRange() async throws {
+        let root = try makeTemporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let recorder = Recorder()
+        let runner = makeRunner(root: root, recorder: recorder)
+
+        recorder.currentVolume = 50
+        #expect(await runner.perform(.changeVolume(by: -MacAction.volumeStep)) == .volumeSet(50 - MacAction.volumeStep))
+        recorder.currentVolume = 5
+        #expect(await runner.perform(.changeVolume(by: -MacAction.volumeStep)) == .volumeSet(0))
+        recorder.currentVolume = 95
+        #expect(await runner.perform(.changeVolume(by: MacAction.volumeStep)) == .volumeSet(100))
+        // Unreadable: a step from the middle, never a jump to silence.
+        recorder.currentVolume = nil
+        #expect(await runner.perform(.changeVolume(by: -MacAction.volumeStep)) == .volumeSet(50 - MacAction.volumeStep))
     }
 
     @Test func pauseGoesToTheRunningPlayerAndNeverToThePlayPauseKey() async throws {
@@ -688,6 +707,15 @@ struct MacActionParsingTests {
         #expect(MacAction.parse(toolName: "set_volume", arguments: ["level": "loud"]) == .badArguments(.failed("I need a volume between 0 and 100")))
     }
 
+    @Test func volumeUpOrDownIsAStepNotALevel() {
+        #expect(MacAction.parse(toolName: "set_volume", arguments: ["change": "down"]) == .action(.changeVolume(by: -MacAction.volumeStep)))
+        #expect(MacAction.parse(toolName: "set_volume", arguments: ["change": "up"]) == .action(.changeVolume(by: MacAction.volumeStep)))
+        // The model sometimes puts the direction where the level goes.
+        #expect(MacAction.parse(toolName: "set_volume", arguments: ["level": "down"]) == .action(.changeVolume(by: -MacAction.volumeStep)))
+        // A level wins over a direction: "turn it down to 20".
+        #expect(MacAction.parse(toolName: "set_volume", arguments: ["level": 20, "change": "down"]) == .action(.setVolume(level: 20)))
+    }
+
     @Test func aMissingOrUnknownLocationIsAnAnswerNotAGuess() {
         #expect(MacAction.parse(toolName: "create_folder", arguments: ["name": "Test", "location": "icloud"])
                 == .badArguments(.unknownLocation("icloud")))
@@ -798,6 +826,8 @@ struct FastActionToolDefinitionTests {
                 #expect(location.rawValue == arguments["location"] as? String)
             case .setVolume(let level):
                 #expect(level == arguments["level"] as? Int)
+            case .changeVolume(let step):
+                #expect(step == (arguments["change"] as? String == "down" ? -MacAction.volumeStep : MacAction.volumeStep))
             case .mediaControl(let action):
                 #expect(action == arguments["action"] as? String)
             case .webSearch(let query, let site):
