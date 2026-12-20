@@ -53,7 +53,7 @@ struct LocalPointerTests {
 
     @Test func accessibilityFirst() async {
         let source = FakeSource(accessibility: [accept])
-        let result = await LocalPointer(source: source, ordinals: nil).locate(named("accept all"))
+        let result = await LocalPointer(source: source, ordinals: nil, budgetSeconds: 60).locate(named("accept all"))
         #expect(result == .found(accept, via: "accessibility"))
         #expect(!source.screenTextAsked)
     }
@@ -61,31 +61,31 @@ struct LocalPointerTests {
     @Test func ambiguousAccessibilityGoesToTheCloud() async {
         let source = FakeSource(accessibility: [ScreenCaption(text: "Reply", role: "AXButton", center: .init(x: 10, y: 10)),
                                                 ScreenCaption(text: "Reply", role: "AXButton", center: .init(x: 10, y: 400))])
-        let result = await LocalPointer(source: source, ordinals: nil).locate(named("reply"))
+        let result = await LocalPointer(source: source, ordinals: nil, budgetSeconds: 60).locate(named("reply"))
         #expect(result == .unsure("2 matches"))
         #expect(!source.screenTextAsked)
     }
 
     @Test func untrustedAccessibilityFallsToScreenText() async {
         let line = ScreenCaption(text: "Accept all", role: nil, center: CGPoint(x: 50, y: 60))
-        let result = await LocalPointer(source: FakeSource(accessibility: nil, screenText: [line]), ordinals: nil).locate(named("accept all"))
+        let result = await LocalPointer(source: FakeSource(accessibility: nil, screenText: [line]), ordinals: nil, budgetSeconds: 60).locate(named("accept all"))
         #expect(result == .found(line, via: "screen text"))
     }
 
     @Test func nothingAnywhereIsUnsure() async {
-        let result = await LocalPointer(source: FakeSource(accessibility: []), ordinals: nil).locate(named("share"))
+        let result = await LocalPointer(source: FakeSource(accessibility: []), ordinals: nil, budgetSeconds: 60).locate(named("share"))
         #expect(result == .unsure("not on screen"))
     }
 
     @Test func ordinalWithoutModelIsUnsure() async {
-        let result = await LocalPointer(source: FakeSource(accessibility: [accept]), ordinals: nil)
+        let result = await LocalPointer(source: FakeSource(accessibility: [accept]), ordinals: nil, budgetSeconds: 60)
             .locate(ScreenRequest(intent: .click, target: .ordinal(index: 1, kind: "link")))
         #expect(result == .unsure("no on-device model"))
     }
 
     @Test func ordinalUsesTheFinder() async {
         let link = ScreenCaption(text: "Example Domain", role: "AXLink", center: CGPoint(x: 10, y: 20))
-        let result = await LocalPointer(source: FakeSource(accessibility: []), ordinals: FakeOrdinals(answer: link))
+        let result = await LocalPointer(source: FakeSource(accessibility: []), ordinals: FakeOrdinals(answer: link), budgetSeconds: 60)
             .locate(ScreenRequest(intent: .click, target: .ordinal(index: 1, kind: "link")))
         #expect(result == .found(link, via: "apple model"))
     }
@@ -107,7 +107,7 @@ struct LocalPointerTests {
     @Test func aUniqueMatchFromACutShortWalkIsUnsure() async {
         let source = FakeSource(accessibility: [accept])
         source.accessibilityIsComplete = false
-        #expect(await LocalPointer(source: source, ordinals: nil).locate(named("accept all")) == .unsure("walk cut short"))
+        #expect(await LocalPointer(source: source, ordinals: nil, budgetSeconds: 60).locate(named("accept all")) == .unsure("walk cut short"))
     }
 
     /// The budget holds even when the source cannot be cancelled (a synchronous AX walk in Chrome).

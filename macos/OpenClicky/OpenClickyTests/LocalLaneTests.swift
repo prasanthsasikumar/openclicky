@@ -66,14 +66,14 @@ struct LocalLaneTests {
     @Test func screenFoundIsAPointDecision() async throws {
         let accept = ScreenCaption(text: "Accept all", role: "AXButton", center: CGPoint(x: 10, y: 20))
         var lane = try lane(model: nil)
-        lane.pointer = LocalPointer(source: StubSource(captions: [accept]), ordinals: nil)
+        lane.pointer = LocalPointer(source: StubSource(captions: [accept]), ordinals: nil, budgetSeconds: 60)
         #expect(await decide(lane, "click accept all") == .point(accept, intent: .click, via: "accessibility"))
         #expect(lane.matchesInstantly("click accept all"))
     }
 
     @Test func screenUnsureGoesToTheCloud() async throws {
         var lane = try lane(model: nil)
-        lane.pointer = LocalPointer(source: StubSource(captions: []), ordinals: nil)
+        lane.pointer = LocalPointer(source: StubSource(captions: []), ordinals: nil, budgetSeconds: 60)
         #expect(await decide(lane, "click accept all") == .cloud(reason: "needs the screen: not on screen"))
     }
 
