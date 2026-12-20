@@ -464,7 +464,29 @@ final class CompanionManager: ObservableObject {
             AppLog.append("local lane: ready (vocabulary v\(vocabulary.version), \(vocabulary.actions.count) actions)")
         }
         guard let builtLocalCommandMatcher else { return nil }
-        return LocalLane(matcher: builtLocalCommandMatcher, rung: localAskRung)
+        return LocalLane(matcher: builtLocalCommandMatcher, rung: localAskRung,
+                         pointer: LocalPointer(source: LiveScreenCaptionSource(), ordinals: localOrdinalFinder))
+    }
+    /// Apple's model for "the first link", where the Mac can show it a picture (macOS 27); checked once.
+    private lazy var localOrdinalFinder: OrdinalFinder? = AppleScreenModelAvailability.makeOrdinalFinder()
+
+    /// What the ⌃⌥ lane does with something found on screen. It never presses a control that could
+    /// send, buy or delete (commit 8e0e066): it points and leaves that to them.
+    enum LocalPointPlan: Equatable {
+        case click
+        case pointOnly(say: String)
+    }
+
+    nonisolated static func localPointPlan(intent: ScreenRequest.Intent, caption: ScreenCaption) -> LocalPointPlan {
+        switch intent {
+        case .show:
+            return .pointOnly(say: "Here it is.")
+        case .click:
+            if ScreenNavigation.clickIsRisky(label: caption.text, text: caption.text) {
+                return .pointOnly(say: "Here's \(caption.text). I'll leave that one to you.")
+            }
+            return .click
+        }
     }
     /// Whether the ⌃⌥ lane tries the local fast lane for this turn.
     nonisolated static func localLaneRuns(switchOn: Bool, isGuidedStepContinuation: Bool, laneExists: Bool) -> Bool {
@@ -2017,17 +2039,24 @@ final class CompanionManager: ObservableObject {
                 if Self.localLaneRuns(switchOn: dictationSettings.answerSimpleRequestsOnThisMac, isGuidedStepContinuation: isGuidedStepContinuation, laneExists: localLane != nil),
                    let localLane {
                     let gate = LocalAskRung.gate(transcript: transcript, replyLanguageCode: ReplyLanguage.currentCode)
+                    var screenWasLookedFor = false
                     if ReplyLanguage.currentCode == "en", localLane.matchesInstantly(transcript) {
-                        // The matcher settled it in milliseconds: no pause, no caption, no screenshot.
+                        // The matcher settled it in milliseconds (or the pointer within its budget):
+                        // no pause, no caption, no screenshot.
                         let decision = await localLane.decide(transcript: transcript, replyLanguageCode: ReplyLanguage.currentCode, writingTarget: nil, budgetSeconds: 0)
                         guard !Task.isCancelled else { return }
-                        if case .cloud = decision {} else {
+                        if case .cloud = decision {
+                            if case .screen = localLane.matcher.match(transcript) { screenWasLookedFor = true }
+                        } else {
                             await performLocalDecision(decision, transcript: transcript, writingTarget: nil)
                             await finishAskTurn()
                             return
                         }
                     }
-                    if localLane.rung == nil {
+                    if screenWasLookedFor {
+                        // Not found on screen here: straight to the cloud, never a second search.
+                        localRungOutcome = "screen_not_found"
+                    } else if localLane.rung == nil {
                         // No on-device model: the matcher already had its say above.
                         localRungOutcome = "no_on_device_model"
                     } else { switch gate {
@@ -2541,6 +2570,27 @@ final class CompanionManager: ObservableObject {
         case .chitChat(let reply):
             outcomeForAnalytics = "local_chit_chat"
             sentence = reply
+        case .point(let caption, let intent, _):
+            outcomeForAnalytics = "local_point"
+            let displayFrame = NSScreen.screens.first { $0.frame.contains(caption.center) }?.frame ?? NSScreen.main?.frame ?? .zero
+            pointAt(screenLocation: caption.center, displayFrame: displayFrame, label: caption.text)
+            switch Self.localPointPlan(intent: intent, caption: caption) {
+            case .pointOnly(let say):
+                sentence = say
+            case .click:
+                switch ScreenNavigation.click(atAppKitPoint: caption.center) {
+                case .clicked, .followedLink:
+                    lastSuccessfulQuickActionAt = Date()
+                    sentence = "Clicked \(caption.text)."
+                    staysQuiet = true
+                case .underScreenEdge:
+                    sentence = "It's at the edge of the screen, under the Dock or the menu bar. I've pointed at it."
+                case .ownWindow:
+                    sentence = "That spot is on my own window, so I left it."
+                case .notAllowed:
+                    sentence = MacActionOutcome.needsAccessibility.spokenSentence
+                }
+            }
         case .cloud:
             return nil
         }
