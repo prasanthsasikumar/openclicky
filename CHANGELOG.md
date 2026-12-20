@@ -15,15 +15,21 @@ release page shows each platform under its own heading once that platform's file
 (`scripts/update-release-page.sh`, run by the Windows and Linux release workflows), followed by a
 downloads table. Under a platform heading, don't start bullets with "Windows:" again.
 
-## Unreleased
+## 0.16.0
+
+### All platforms
+
+- **A drawing on your ChatGPT plan starts while Codex is still writing it (Mac and Windows).** With Codex (your ChatGPT plan) answering, a drawing showed nothing until Codex had finished the whole thing, often twenty seconds or more. The first strokes now appear after about four seconds and the rest follows as it is written. Your own Codex tool servers and notify command are switched off for these answers.
+- **Chemistry drawings come out right, and words stay on the card (Mac and Windows).** Asked to draw a compound, the drawing could be a few circles and lines placed by guesswork, with words running off the edge of the card. A structure is now drawn as its structural formula, the way a chemistry book writes it (bonds as lines, CH₃, OH and Cl written out, a circle in an aromatic ring), worked out from the compound itself. Words that would run off their card are moved back onto it, and written smaller when they are wider than it. Caffeine and other ring compounds with nitrogen or sulfur in the ring no longer get extra hydrogens in the 3D model.
+- **Gemini 4 models answer.** A Gemini 4 model named in `shell.json` (`answerModels.gemini`, for example `gemini-4-hydrogen`) spent its whole answer thinking and often said nothing. Every Gemini model from 3 on is now asked to think briefly, as Gemini 3 already was.
 
 ### Mac
+
 - **Arrange windows by voice.** "Put Premiere on the left and the terminal on the right", "tile my Chrome windows", "move the terminal to the right", "exit full screen", "make it bigger": Clicky moves the windows itself instead of telling you how.
 - **Several things side by side.** "Find six videos about iPhone cases and show them side by side" or "show me six restaurants near me side by side" opens each in its own browser window, tiled across your screen.
 - **Folders anywhere, videos by name.** "Open my Holiday Videos folder and make two folders in it called Premiere Pro Files and Exports" works wherever that folder is, and "play the Avengers Doomsday trailer" plays the video rather than showing search results.
 - **Asks for Input Monitoring when it needs it.** If macOS stops letting OpenClicky hear the talk keys, it now asks for the Input Monitoring permission instead of silently doing nothing.
 - **Fewer "I can't do that"s.** With fast replies, a request no quick action covers goes to the agent instead.
-
 - **Simple requests happen on your Mac, at once, on every Mac.** Holding ⌃⌥ and saying "minimise everything", "bring the windows back", "search for rotary engines", "open my Downloads folder", "pause the music" or "check my email" is now understood on your Mac in a few milliseconds and done straight away: no pause, no screenshot sent, no answer credits used. It works on Intel Macs and on Macs without Apple Intelligence too. Anything else (a question, two requests in one, something on screen) goes to the cloud as before. Settings → Clicky → "Simple requests stay on this Mac" turns it off.
 - **With your own OpenAI key, simple spoken commands are done on your Mac too.** On fast voice the same requests are heard by your Mac as you speak and done when you let go: OpenAI isn't asked and nothing is sent. Window and playback commands answer with a soft sound instead of a voice. The first time, macOS asks to allow Speech Recognition.
 - **"Volume down" turns it down a step instead of muting.** Saying "volume down", "quieter", "louder" or "lower the volume" now moves the volume by a step from where it is; before, "volume down" could set it to 0. Silence only comes from asking for it ("mute", "volume to zero"). "Restore the window", "unminimise everything" and "show my windows again" now bring minimised windows back too.
@@ -34,15 +40,6 @@ downloads table. Under a platform heading, don't start bullets with "Windows:" a
 - **When Clicky can't do something you asked, it says so and shows you how.** Before, a request it had no way to do ("close this tab") was answered with talk alone.
 - **Hands-free hears your first words after an answer.** For about a second after each answer it was deaf, so the start of what you said was lost and only the end was asked ("…from New York to Singapore"). It now listens straight away, and if you were already mid-sentence when it started listening, it waits for your next sentence instead of acting on half of one.
 - **Tap ⌃⌥ twice for hands-free.** Clicky then keeps listening and answers whatever you say. Tap ⌃⌥ once or press esc to stop. Holding ⌃ and tapping fn twice still works. The double tap works on the first try even right after a question.
-
-### All platforms
-
-- **A drawing on your ChatGPT plan starts while Codex is still writing it (Mac and Windows).** With Codex (your ChatGPT plan) answering, a drawing showed nothing until Codex had finished the whole thing, often twenty seconds or more. The first strokes now appear after about four seconds and the rest follows as it is written. Your own Codex tool servers and notify command are switched off for these answers.
-- **Chemistry drawings come out right, and words stay on the card (Mac and Windows).** Asked to draw a compound, the drawing could be a few circles and lines placed by guesswork, with words running off the edge of the card. A structure is now drawn as its structural formula, the way a chemistry book writes it (bonds as lines, CH₃, OH and Cl written out, a circle in an aromatic ring), worked out from the compound itself. Words that would run off their card are moved back onto it, and written smaller when they are wider than it. Caffeine and other ring compounds with nitrogen or sulfur in the ring no longer get extra hydrogens in the 3D model.
-- **Gemini 4 models answer.** A Gemini 4 model named in `shell.json` (`answerModels.gemini`, for example `gemini-4-hydrogen`) spent its whole answer thinking and often said nothing. Every Gemini model from 3 on is now asked to think briefly, as Gemini 3 already was.
-
-### Mac
-
 - **Fast voice hears the first thing you say.** Holding ⌃⌥ after Clicky had been quiet for a while could record nothing: macOS stopped the microphone a moment after it opened and Clicky never started it again, so only the second try worked. It now restarts by itself.
 - **A chosen microphone keeps working when Bluetooth headphones connect.** With a microphone picked in Settings (a USB mic, say) and Bluetooth headphones connected, dictation, questions, hands-free and the microphone test heard nothing: the headphones took over as the Mac's sound output, and the chosen microphone could not run alongside them. A chosen microphone that is not the Mac's default is now recorded on its own, whatever is playing the sound.
 - **Answers on your Claude or ChatGPT plan start about half a second sooner.** OpenClicky looked up where the Claude Code and Codex tools are before every answer and again before the follow-up questions. It now remembers the place for ten minutes.
@@ -76,7 +73,8 @@ downloads table. Under a platform heading, don't start bullets with "Windows:" a
 
 - **One package to install.** A `.deb` brings everything OpenClicky needs, its launcher and icon, and Wayland's keyboard permission, so there is no dependency line to copy and no password prompt during setup. `install.sh` is one command: the `.deb` where apt is there, a virtualenv elsewhere.
 - **Setup is two steps.** Screen and microphone, with free credits and nothing to fill in. The screen dialog names OpenClicky.
-- **The Mac's look.** The island, pointer, captions, ask bar and setup card are drawn from the Mac's design, with see-through corners; Settings takes the dark theme.
+- **The Mac's look.** The island, pointer, captions, ask bar and setup card are drawn from the Mac's design, with see-through corners. The island has the Mac's notch shape, icon tabs, system rings, now-playing card and shelf, and is all black by default.
+- **Settings like the Mac's.** Six pages in a sidebar, search that finds any row, a light/dark switch, and changes saved as you make them. Your words and How it writes are the Mac's pages: this week's bars, takes by day with copy, edit, retry and delete, and the dictionary, snippets and styles.
 - **Clicky does more for you, as on the Mac.** "Search YouTube for…", "open downloads", "find the tax return file", "scroll down", "find refund on this page", "next tab", "hide everything" and "bring my windows back", "check my email", "draft an email to…" (opened, never sent) and "play blinding lights". A tab is picked by position, not by name.
 - **The island no longer folds a moment after a touchpad click.** A tap, a resting finger and the scroll wheel were taken for the mouse moving away.
 - **Models on your own computer, or any provider that speaks OpenAI's chat format, can answer**, the same as on the Mac: an address, an optional key and an optional model under Settings → Keys & Plans, or `customOpenAIUrl`, `customOpenAIKey` and `answerModels.customOpenAI` in `shell.json`. With Ollama or llama.cpp this gives answers with nothing leaving the computer.
