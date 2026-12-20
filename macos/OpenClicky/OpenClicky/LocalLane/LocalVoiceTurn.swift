@@ -24,6 +24,9 @@ final class LocalVoiceTurn {
     private let startSession: StartSession
     private let log: (String) -> Void
     private var session: (any BuddyStreamingTranscriptionSession)?
+    /// Frames heard before the recogniser was ready, handed over when it is (at most ~10 s).
+    private var earlyBuffers: [AVAudioPCMBuffer] = []
+    private static let maximumEarlyBuffers = 500
     private var finalText: String?
     private var hasFailed = false
     private var isCancelled = false
@@ -45,18 +48,25 @@ final class LocalVoiceTurn {
                 session.cancel()
             } else {
                 self.session = session
+                for buffer in earlyBuffers { session.appendAudioBuffer(buffer) }
             }
+            earlyBuffers = []
         } catch {
             log("local voice: no on-device words (\(error.localizedDescription))")
             hasFailed = true
+            earlyBuffers = []
         }
     }
 
     /// PCM16 mono frames at the Realtime client's 24 kHz.
     func append(pcm16 data: Data) {
-        guard !isCancelled, let session,
+        guard !isCancelled, !hasFailed,
               let buffer = Self.pcmBuffer(fromPCM16: data, sampleRate: RealtimeAudioEngine.sampleRate) else { return }
-        session.appendAudioBuffer(buffer)
+        if let session {
+            session.appendAudioBuffer(buffer)
+        } else if earlyBuffers.count < Self.maximumEarlyBuffers {
+            earlyBuffers.append(buffer)
+        }
     }
 
     /// Asks for the final words and waits for them, at most `budgetSeconds`. Nil on a miss.
@@ -92,6 +102,7 @@ final class LocalVoiceTurn {
         isCancelled = true
         session?.cancel()
         session = nil
+        earlyBuffers = []
         resolve(nil)
     }
 

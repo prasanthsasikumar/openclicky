@@ -91,6 +91,17 @@ struct LocalVoiceTurnTests {
         #expect(session.buffers.first?.format.sampleRate == 24_000)
     }
 
+    /// The recogniser can take a moment to start; the first words ("don't…") must not be lost,
+    /// or "don't open Safari" would be heard as "open Safari".
+    @Test func framesBeforeTheRecogniserStartsAreKept() async {
+        let session = FakeSession()
+        let turn = makeTurn(session)
+        turn.append(pcm16: Data(count: 4800))
+        await turn.start()
+        turn.append(pcm16: Data(count: 4800))
+        #expect(session.buffers.count == 2)
+    }
+
     @Test func pcmBufferScalesSamples() throws {
         let samples: [Int16] = [Int16.max, 0, Int16.min]
         let data = samples.withUnsafeBufferPointer { Data(buffer: $0) }
