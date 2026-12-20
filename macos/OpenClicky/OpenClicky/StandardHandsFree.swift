@@ -250,9 +250,9 @@ nonisolated final class StandardHandsFreeListener: @unchecked Sendable {
         if chosenDeviceID == nil {
             MicrophoneDevices.apply(preferredUID: preferredMicrophoneUID, to: engine)
         }
-        let inputNode = engine.inputNode
-        // The chosen device's own format when it records on its own; the engine's otherwise.
-        let hardwareFormat = chosenDeviceID.flatMap(InputOnlyMicrophone.expectedFormat(deviceID:)) ?? MicrophoneDevices.tapFormat(of: inputNode)
+        // The chosen device's own format when it records on its own; the engine's otherwise. The
+        // engine's input is only touched when it records: touching it opens the Mac's default input.
+        let hardwareFormat = chosenDeviceID.flatMap(InputOnlyMicrophone.expectedFormat(deviceID:)) ?? MicrophoneDevices.tapFormat(of: engine.inputNode)
         guard hardwareFormat.sampleRate > 0, hardwareFormat.channelCount > 0,
               let monoFormat = AVAudioFormat(standardFormatWithSampleRate: hardwareFormat.sampleRate, channels: 1),
               let targetFormat = AVAudioFormat(standardFormatWithSampleRate: Double(UtteranceDetector.sampleRate), channels: 1),
@@ -272,7 +272,7 @@ nonisolated final class StandardHandsFreeListener: @unchecked Sendable {
             try microphone.start()
             separateMicrophone = microphone
         } else {
-            inputNode.installTap(onBus: 0, bufferSize: 4096, format: hardwareFormat) { buffer, _ in handleBuffer(buffer) }
+            engine.inputNode.installTap(onBus: 0, bufferSize: 4096, format: hardwareFormat) { buffer, _ in handleBuffer(buffer) }
             engine.prepare()
             try engine.start()
         }
