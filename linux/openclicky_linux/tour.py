@@ -23,12 +23,14 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, GLib, Gtk  # noqa: E402
 
-from . import applog, preferences  # noqa: E402
+from . import applog, preferences, settings_look, style  # noqa: E402
 
 DONE_KEY = "welcomeTourDone"
 SETTINGS_TOUR_DONE_KEY = "settingsTourDone"
 POLL_MILLISECONDS = 500
-CARD_TOP = 44
+CARD_TOP = 0  # it hangs from the top of the screen, as the island does
+# The steps that prove something, shown as dashes under the card.
+PROVING_STEPS = ("dictate", "talk", "act")
 
 
 @dataclass(frozen=True)
@@ -99,46 +101,99 @@ class WelcomeTour:
         self.step: str | None = None
         self._baseline = (0, 0, 0)
         self._poll: int | None = None
-        self.window = Gtk.Window(type=Gtk.WindowType.POPUP)
-        self.window.set_keep_above(True)
-        # See-through around the rounded card (with a compositor; without one the card is square).
-        screen = self.window.get_screen()
-        if screen.is_composited() and screen.get_rgba_visual() is not None:
-            self.window.set_visual(screen.get_rgba_visual())
-            self.window.set_app_paintable(True)
-            self.window.get_style_context().add_class("openclicky-tour-window")
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        box.get_style_context().add_class("openclicky-tour")
+        style.install()
+        settings_look.install()
+        # The card is drawn like the open island (`island.island_path`): black, flaring out at the top.
+        self.window = style.floating_window(accepts_focus=False)
+        self.window.connect("draw", self._paint)
+        card = Gtk.Box(spacing=18)
+        style.add_class(card, "oc-dark", "oc-tour")
+        self.badge = Gtk.Box()
+        self.badge.set_valign(Gtk.Align.CENTER)
+        card.pack_start(self.badge, False, False, 0)
+        words = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        words.set_valign(Gtk.Align.CENTER)
         self.title = Gtk.Label(xalign=0)
+        style.add_class(self.title, "tour-title")
         self.detail = Gtk.Label(xalign=0)
         self.detail.set_line_wrap(True)
         # One width for every card: wrapping lines otherwise shrink it to their shortest.
-        self.detail.set_width_chars(46)
-        self.detail.set_max_width_chars(46)
-        self.keys = Gtk.Box(spacing=4)
+        self.detail.set_width_chars(40)
+        self.detail.set_max_width_chars(40)
+        style.add_class(self.detail, "tour-detail")
         self.status = Gtk.Label(xalign=0)
         self.status.set_line_wrap(True)
-        self.status.set_max_width_chars(46)
-        buttons = Gtk.Box(spacing=8)
-        buttons.set_halign(Gtk.Align.END)
-        self.secondary = Gtk.Button()
-        self.secondary.connect("clicked", lambda _button: self._secondary())
+        self.status.set_max_width_chars(40)
+        style.add_class(self.status, "tour-status")
+        self.dashes = Gtk.Box(spacing=4)
+        self.dashes.set_margin_top(4)
+        # The keys the step uses (kept for the tests and the narration; drawn as the badge).
+        self.keys = Gtk.Box(spacing=4)
+        for widget in (self.title, self.detail, self.status, self.dashes):
+            words.pack_start(widget, False, False, 0)
+        card.pack_start(words, True, True, 0)
+        buttons = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        buttons.set_valign(Gtk.Align.CENTER)
         self.primary = Gtk.Button()
-        self.primary.get_style_context().add_class("suggested-action")
+        style.add_class(self.primary, "primary")
         self.primary.connect("clicked", lambda _button: self._primary())
-        buttons.pack_start(self.secondary, False, False, 0)
+        self.secondary = Gtk.Button()
+        style.add_class(self.secondary, "quiet")
+        self.secondary.connect("clicked", lambda _button: self._secondary())
         buttons.pack_start(self.primary, False, False, 0)
-        for widget in (self.title, self.detail, self.keys, self.status, buttons):
-            box.pack_start(widget, False, False, 0)
-        self.window.add(box)
-        css = Gtk.CssProvider()
-        css.load_from_data(b".openclicky-tour-window { background-color: transparent; }"
-                           b".openclicky-tour { background-color: rgba(18,18,20,0.97); border-radius: 16px; padding: 16px 18px; }"
-                           b".openclicky-tour > label { color: #f4f1ec; }"
-                           b".openclicky-tour button label { color: #1c1a18; }"
-                           b".openclicky-tour button.suggested-action label { color: #ffffff; }"
-                           b".openclicky-tour .openclicky-keycap { color: #f4f1ec; }")
-        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        buttons.pack_start(self.secondary, False, False, 0)
+        card.pack_end(buttons, False, False, 0)
+        self.window.add(card)
+
+    def _paint(self, window, context) -> bool:
+        if not style.is_composited():
+            return False
+        from .island import island_path
+
+        width, height = window.get_allocated_width(), window.get_allocated_height()
+        island_path(context, width, height, 26)
+        context.set_source_rgba(0, 0, 0, 1)
+        context.fill()
+        return False
+
+    def _show_badge(self, card: Card) -> None:
+        """The card's mark at its left: the keys it asks for, or an icon in a dark round badge."""
+        for child in self.badge.get_children():
+            self.badge.remove(child)
+        if card.keys:
+            for key in card.keys if len(card.keys) > 1 else card.keys[:1]:
+                cap = Gtk.Label(label=key if len(key) <= 5 else key[:4] + "…")
+                style.add_class(cap, "tour-key")
+                cap.set_valign(Gtk.Align.CENTER)
+                self.badge.pack_start(cap, False, False, 3)
+            return
+        symbol = {"meet": "waving", "account": "envelope", "done": "check"}.get(card.step, "waving")
+        holder = Gtk.Box()
+        style.add_class(holder, "tour-badge", "done" if card.step == "done" else "")
+        if card.step == "done":
+            inner = Gtk.Box()
+            style.add_class(inner, "tour-check")
+            inner.set_center_widget(settings_look.icon("check", 14, "dark"))
+            inner.set_halign(Gtk.Align.CENTER)
+            inner.set_valign(Gtk.Align.CENTER)
+            holder.set_center_widget(inner)
+        else:
+            holder.set_center_widget(settings_look.icon(symbol, 26, "orange"))
+        self.badge.pack_start(holder, False, False, 0)
+
+    def _show_dashes(self, step: str) -> None:
+        for child in self.dashes.get_children():
+            self.dashes.remove(child)
+        self.dashes.set_no_show_all(step not in PROVING_STEPS)
+        self.dashes.set_visible(step in PROVING_STEPS)
+        if step not in PROVING_STEPS:
+            return
+        reached = PROVING_STEPS.index(step)
+        for index in range(len(PROVING_STEPS)):
+            dash = Gtk.Box()
+            style.add_class(dash, "tour-dash", "done" if index <= reached else "")
+            self.dashes.pack_start(dash, False, False, 0)
+        self.dashes.show_all()
 
     @property
     def is_running(self) -> bool:
@@ -157,24 +212,21 @@ class WelcomeTour:
         self.step = step
         self._baseline = self._snapshot()
         card = cards(self.hooks.key_name(), self.hooks.can_ask(), self.hooks.on_free_account())[step]
-        self.title.set_markup(f"<b>{GLib.markup_escape_text(card.title)}</b>")
+        self.title.set_text(card.title)
         self.detail.set_text(card.detail)
+        self._show_badge(card)
+        self._show_dashes(step)
         self.status.set_text("")
         self.status.set_no_show_all(True)
         self.status.hide()
         for child in self.keys.get_children():
             self.keys.remove(child)
         for key in card.keys:
-            keycap = Gtk.Label(label=key)
-            keycap.get_style_context().add_class("openclicky-keycap")
-            self.keys.pack_start(keycap, False, False, 0)
+            self.keys.pack_start(Gtk.Label(label=key), False, False, 0)
         self.primary.set_label(card.primary or "")
         self.primary.set_visible(bool(card.primary))
         self.primary.set_no_show_all(not card.primary)
         self.secondary.set_label(card.secondary or "")
-        # Rows with nothing in them take no room, and the card shrinks to the new step.
-        self.keys.set_no_show_all(not card.keys)
-        self.keys.set_visible(bool(card.keys))
         self.window.resize(1, 1)
         self.window.show_all()
         self._place()
@@ -263,21 +315,19 @@ class TourStop:
 
 
 def settings_tour_stops(key_name: str) -> list[TourStop]:
-    """The Mac's narration, with the Linux keys."""
+    """The Mac's stops, in its order (`SettingsTourStep.all`), with the Linux keys."""
     return [
-        TourStop("dictation", "region", "Here's a one-minute tour of settings. First, your region. Pick India or the rest of the world, "
-                                        "and I'll only show what's useful to you."),
+        TourStop("dictation", "page_list", "Here's a one-minute tour of settings. Everything is on six pages; esc stops the tour."),
         TourStop("dictation", "dictation_key", "On Dictation, this is the key you hold, anywhere, to type with your voice."),
-        TourStop("dictation", "language_code", "Here you choose the language you speak, and a little further down, whether AI tidies up "
-                                               "your words."),
-        TourStop("voice", "speech_voice", "On Voice, you choose how I sound. There's a free voice, so you don't need a key."),
-        TourStop("clicky", "pointer_presence", "On Clicky, you choose when I follow your mouse. If I'm hiding, shake the mouse and I'll "
-                                               "come back."),
+        TourStop("dictation", "language_segments", "Here you choose the language you speak, and just below, whether AI tidies up "
+                                                   "your words."),
         TourStop("words", "", "Your words keeps everything you've dictated, so you can always find it again."),
-        TourStop("keyboard", "shortcuts_grid", f"Shortcuts shows every key at a glance. Hold {key_name.lower()} and left alt to talk to me."),
-        TourStop("keys", "openai_api_key", "If you have your own AI key, or a Claude or ChatGPT plan, add it here. You don't need one to "
-                                           "start."),
-        TourStop("general", "start_at_login", "That's it! You can watch this tour again from here, any time."),
+        TourStop("clicky", "speech_voice", "On Clicky, you choose how I sound. There's a free voice, so you don't need a key."),
+        TourStop("clicky", "pointer_presence", "And when I follow your mouse. If I'm hiding, shake the mouse and I'll come back."),
+        TourStop("clicky", "talk_keys", f"Hold {key_name.lower()} and left alt to talk to me. Every shortcut is on this page."),
+        TourStop("account", "add_key_entry", "If you have your own AI key, or a Claude or ChatGPT plan, add it here. You don't need one "
+                                             "to start."),
+        TourStop("general", "settings_tour_button", "That's it! You can watch this tour again from here, any time."),
     ]
 
 

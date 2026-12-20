@@ -127,7 +127,7 @@ class LinuxSettings:
     # Settings → General: where the island lives ("notch": the top of the screen, "left", "right",
     # "hidden") and how far its black melts into glass (0…1).
     island_placement: str = "notch"
-    glass_level: float = 0.6
+    glass_level: float = 0.0  # all black, as the Mac's island
     # The agent's folder (the Mac's `workspace`; None: ~/OpenClicky), read by the CLI too.
     workspace: str | None = None
     # An email account's session (`accounts.py`), as the Mac stores it.
@@ -215,7 +215,7 @@ def load_settings(shell_json_path: Path | None = None, environment: dict[str, st
         fast_voice=raw.get("linuxFastVoice") is not False,
         auto_update=raw.get("linuxAutoUpdate") is not False,
         island_placement=raw.get("linuxIslandPlacement") if raw.get("linuxIslandPlacement") in ("notch", "left", "right", "hidden") else "notch",
-        glass_level=min(1.0, max(0.0, float(raw["linuxGlassLevel"]))) if isinstance(raw.get("linuxGlassLevel"), (int, float)) else 0.6,
+        glass_level=min(1.0, max(0.0, float(raw["linuxGlassLevel"]))) if isinstance(raw.get("linuxGlassLevel"), (int, float)) else 0.0,
         refresh_token=_cleaned(raw.get("refreshToken")),
         token_expires_at=float(raw["tokenExpiresAt"]) if isinstance(raw.get("tokenExpiresAt"), (int, float)) else None,
         account_email=_cleaned(raw.get("accountEmail")),
@@ -366,8 +366,8 @@ def save_settings(changes: dict[str, str | None], shell_json_path: Path | None =
                 current.pop(json_key, None)
             continue
         if field_name == "glass_level":
-            level = round(float(value), 2) if value not in (None, "") else 0.6
-            if level == 0.6:
+            level = round(float(value), 2) if value not in (None, "") else 0.0
+            if level == 0.0:
                 current.pop(json_key, None)
             else:
                 current[json_key] = level

@@ -31,6 +31,7 @@ gi.require_version("Pango", "1.0")
 from gi.repository import Gdk, GLib, Gtk, Pango  # noqa: E402
 
 from . import island_plugins, preferences, style  # noqa: E402
+from . import settings_look  # noqa: E402
 
 PLACEMENTS = (("notch", "Top of the screen"), ("left", "Left edge"), ("right", "Right edge"), ("hidden", "Hidden"))
 PLACEMENT_DETAILS = {"notch": "Hangs from the top of the screen. Hover to peek, click to open.",
@@ -49,6 +50,13 @@ LANDED_TRANSCRIPT_SECONDS = 8.0
 HANDLE_SIZE = (132, 9)
 # Flush under the desktop's top bar: the island grows out of it, as the Mac's does out of the notch.
 TOP_GAP = 0
+# The flares where the island meets the top of the screen (the Mac's notch shape), and its corners.
+EAR = 10
+BOTTOM_RADIUS = {"peek": 14, "busy": 16, "open": 26}
+# Each component's tab in the band: (icon, tooltip). The shelf is a button on the right, as on the Mac.
+TAB_ICONS = {SHORTCUTS: ("keyboard", "Shortcuts"), TRANSCRIPT: ("lines", "Transcript"), AGENT: ("scribble", "Agent"),
+             island_plugins.SYSTEM: ("gauge", "System"), island_plugins.MEDIA: ("music", "Now playing"),
+             island_plugins.AGENTS: ("terminal", "Coding agents"), island_plugins.SHELF: ("tray", "Shelf")}
 OPEN_REDRAW_SECONDS = 2.0
 
 
@@ -161,7 +169,7 @@ class IslandHooks:
 
 
 class Island:
-    def __init__(self, hooks: IslandHooks, placement: str = "notch", glass_level: float = 0.6) -> None:
+    def __init__(self, hooks: IslandHooks, placement: str = "notch", glass_level: float = 0.0) -> None:
         self.hooks = hooks
         self.placement = placement
         self.state = "collapsed"  # collapsed | peek | busy | open
@@ -171,7 +179,11 @@ class Island:
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), self._css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         self.set_glass(glass_level)
         style.install()
+        settings_look.install()
         self.window = style.floating_window()
+        self.window.connect("draw", self._paint)
+        self._animation: int | None = None
+        self._phase = 0.0
         self.window.add_events(Gdk.EventMask.ENTER_NOTIFY_MASK | Gdk.EventMask.LEAVE_NOTIFY_MASK | Gdk.EventMask.BUTTON_PRESS_MASK
                                | Gdk.EventMask.POINTER_MOTION_MASK)
         self.window.connect("motion-notify-event", self._moved_inside)
@@ -200,6 +212,7 @@ class Island:
     # MARK: settings
 
     def set_glass(self, glass_level: float) -> None:
+        self.glass_level = glass_level
         self._css.load_from_data(glass_css(glass_level))
 
     def set_placement(self, placement: str) -> None:
@@ -310,8 +323,14 @@ class Island:
         for child in self.body.get_children():
             self.body.remove(child)
         context = self.body.get_style_context()
-        for name in ("oc-island", "oc-island-handle", "side-left", "side-right", "peek", "busy", "open"):
+        for name in ("oc-island", "oc-island-handle", "side-left", "side-right", "peek", "busy", "open", "eared", "pill", "listening"):
             context.remove_class(name)
+        if self._animation is not None:
+            GLib.source_remove(self._animation)
+            self._animation = None
+        drawn_shape = self.placement == "notch" and style.is_composited()
+        if drawn_shape:
+            context.add_class("pill" if self.state == "collapsed" else "eared")
         if self.placement in ("left", "right"):
             context.add_class(f"side-{self.placement}")
         self.body.set_size_request(-1, -1)
@@ -319,6 +338,8 @@ class Island:
             context.add_class("oc-island-handle")
             handle = Gtk.Box()
             width, height = HANDLE_SIZE if self.placement == "notch" else (HANDLE_SIZE[1], HANDLE_SIZE[0] // 2)
+            if drawn_shape:
+                width, height = 132, 11
             handle.set_size_request(width, height)
             self.body.pack_start(handle, False, False, 0)
         else:
@@ -329,6 +350,8 @@ class Island:
             elif self.state == "busy":
                 self.body.set_size_request(style.STRIP_WIDTH, -1)
                 self.body.pack_start(self._busy_strip(moment), False, False, 0)
+                if busy_text(moment) in ("dictating", "typing it in"):
+                    context.add_class("listening")
             else:
                 self.body.set_size_request(style.ISLAND_WIDTH, -1)
                 self._open_panel(moment)
@@ -339,6 +362,55 @@ class Island:
         for button in _buttons_in(self.body):
             button.connect("leave-notify-event", self._left)
             button.connect("motion-notify-event", self._moved_inside)
+
+    def _paint(self, window, context) -> bool:
+        """The top island's shape, as on the Mac: black, flaring out where it meets the top of the screen,
+        round at the bottom; collapsed, a thin pill with a grey edge. A side drawer is drawn by CSS."""
+        if self.placement != "notch" or not style.is_composited():
+            return False
+        import math
+
+        width, height = window.get_allocated_width(), window.get_allocated_height()
+        if self.state == "collapsed":
+            x, y, w, h = 1.5, 1.5, width - 3.0, height - 3.0
+            radius = h / 2
+            context.new_sub_path()
+            context.arc(x + w - radius, y + radius, radius, -math.pi / 2, math.pi / 2)
+            context.arc(x + radius, y + radius, radius, math.pi / 2, 3 * math.pi / 2)
+            context.close_path()
+            context.set_source_rgba(0, 0, 0, 1)
+            context.fill_preserve()
+            context.set_source_rgba(0.62, 0.62, 0.64, 0.9)
+            context.set_line_width(1.5)
+            context.stroke()
+            return False
+        island_path(context, width, height, min(BOTTOM_RADIUS.get(self.state, 22), height / 2))
+        if self.state == "open":
+            import cairo
+
+            bottom_alpha = 1.0 - 0.55 * max(0.0, min(1.0, self.glass_level))
+            gradient = cairo.LinearGradient(0, 0, 0, height)
+            gradient.add_color_stop_rgba(0, 0, 0, 0, 1)
+            gradient.add_color_stop_rgba(0.45, 0, 0, 0, 1)
+            gradient.add_color_stop_rgba(1, 16 / 255, 16 / 255, 18 / 255, bottom_alpha)
+            context.set_source(gradient)
+        else:
+            context.set_source_rgba(0, 0, 0, 1)
+        context.fill_preserve()
+        if self.state == "busy":
+            # The glow along the bottom edge: the pointer's orange while listening, amber while thinking.
+            import cairo
+
+            listening = "listening" in self.body.get_style_context().list_classes()
+            red, green, blue = (1.0, 0.35, 0.24) if listening else (0.95, 0.72, 0.2)
+            glow = cairo.LinearGradient(0, height - 12, 0, height)
+            glow.add_color_stop_rgba(0, red, green, blue, 0)
+            glow.add_color_stop_rgba(1, red, green, blue, 0.55)
+            context.set_source(glow)
+            context.fill()
+        else:
+            context.new_path()
+        return False
 
     def _place(self) -> None:
         display = Gdk.Display.get_default()
@@ -385,70 +457,125 @@ class Island:
         status = agent_line or media_line or pointer_status(self.hooks.pointer_presence(), self.hooks.docked(), short=True)
         row = Gtk.Box(spacing=8)
         row.pack_start(style.mark(14), False, False, 0)
-        line = self._label(status, small=True, strong=True)
+        line = self._label(status, small=True, dim=True)
         line.set_ellipsize(Pango.EllipsizeMode.END)
         # An ellipsized label asks for no width at all unless told how many characters to show.
         line.set_width_chars(min(len(status) + 1, 44))
         line.set_max_width_chars(44)
         row.pack_start(line, False, False, 0)
-        row.pack_start(self._label("click to open", dim=True, small=True), False, False, 0)
+        row.pack_start(self._label("· click to open", dim=True, small=True), False, False, 0)
         return row
 
     def _busy_strip(self, moment: Moment) -> Gtk.Widget:
         row = Gtk.Box(spacing=10)
-        dot = Gtk.Box()
-        dot.set_valign(Gtk.Align.CENTER)
-        dot.get_style_context().add_class("live-dot")
-        row.pack_start(dot, False, False, 0)
-        words = self._label(busy_text(moment) or "", strong=True)
+        text = busy_text(moment) or ""
+        listening = text in ("dictating", "typing it in")
+        activity = Gtk.DrawingArea()
+        activity.set_size_request(22, 16)
+        activity.set_valign(Gtk.Align.CENTER)
+        activity.connect("draw", self._draw_activity, listening)
+        row.pack_start(activity, False, False, 0)
+        words = self._label("listening" if text == "dictating" else text, dim=True)
         words.set_ellipsize(Pango.EllipsizeMode.END)
+        words.set_xalign(1.0)
         row.pack_start(words, True, True, 0)
-        stop = Gtk.Button(label="stop")
-        stop.set_image(style.icon("media-playback-stop-symbolic", 12))
-        stop.set_always_show_image(True)
+        stop = Gtk.Button()
+        stop.add(settings_look.icon("stop", 10, "grey"))
         stop.set_tooltip_text("Stop (esc)")
         stop.set_valign(Gtk.Align.CENTER)
+        style.add_class(stop, "band-icon", "small-stop")
         stop.connect("clicked", lambda _button: self.hooks.stop())
         row.pack_end(stop, False, False, 0)
+
+        def tick() -> bool:
+            if activity.get_parent() is None:
+                return False
+            self._phase += 0.09
+            activity.queue_draw()
+            return True
+        if self._animation is None:
+            self._animation = GLib.timeout_add(60, tick)
         return row
 
+    def _draw_activity(self, area, context, listening: bool) -> bool:
+        """Listening: four small orange bars that rise and fall. Thinking: an amber arc that turns."""
+        import math
+
+        height = area.get_allocated_height()
+        if listening:
+            context.set_source_rgba(1.0, 0.35, 0.24, 1)
+            for index in range(4):
+                level = 0.35 + 0.65 * abs(math.sin(self._phase * 2.2 + index * 0.9))
+                bar = max(3.0, (height - 6) * level)
+                context.rectangle(1 + index * 4, (height - bar) / 2, 2, bar)
+            context.fill()
+        else:
+            context.set_line_width(2.2)
+            context.set_line_cap(1)  # round
+            context.set_source_rgba(0.95, 0.72, 0.2, 0.25)
+            context.arc(9, height / 2, 6, 0, 2 * math.pi)
+            context.stroke()
+            context.set_source_rgba(0.85, 0.45, 0.2, 1)
+            start = self._phase * 3
+            context.arc(9, height / 2, 6, start, start + 4.2)
+            context.stroke()
+        return False
+
+    def _icon_button(self, symbol: str, tooltip: str, on: bool = False) -> Gtk.Button:
+        button = Gtk.Button()
+        button.add(settings_look.icon(symbol, 15, "white"))
+        button.set_tooltip_text(tooltip)
+        style.add_class(button, "band-icon", *(("on",) if on else ()))
+        button.set_valign(Gtk.Align.CENTER)
+        return button
+
     def _open_panel(self, moment: Moment) -> None:
-        band = Gtk.Box(spacing=8)
-        band.pack_start(style.mark(18), False, False, 0)
-        status = self._label(pointer_status(self.hooks.pointer_presence(), self.hooks.docked()), dim=True, small=True)
-        status.set_margin_start(2)
-        band.pack_start(status, True, True, 0)
+        band = Gtk.Box(spacing=6)
+        mark = style.mark(18)
+        mark.set_tooltip_text(pointer_status(self.hooks.pointer_presence(), self.hooks.docked()))
+        mark.set_margin_end(4)
+        band.pack_start(mark, False, False, 0)
+        available = components()
+        chosen = component_for(moment, available, self.chosen_component, time.time())
+        tabs = [name for name in available if name != island_plugins.SHELF]
+        if len(tabs) > 1:
+            capsule = Gtk.Box(spacing=1)
+            capsule.get_style_context().add_class("tabs")
+            capsule.set_valign(Gtk.Align.CENTER)
+            for name in tabs:
+                symbol, title = TAB_ICONS.get(name, ("grid", BUILT_IN_TITLES.get(name) or island_plugins.PLUGIN_TITLES.get(name, name)))
+                button = Gtk.Button()
+                button.add(settings_look.icon(symbol, 13, "white"))
+                button.set_tooltip_text(title)
+                if name == chosen:
+                    button.get_style_context().add_class("chosen")
+                button.connect("clicked", lambda _button, name=name: self._choose(name))
+                capsule.pack_start(button, False, False, 0)
+            band.pack_start(capsule, False, False, 0)
+        band.pack_start(Gtk.Box(), True, True, 0)
         speaking = self.hooks.speak_answers()
-        voice = self._round_button("audio-volume-high-symbolic" if speaking else "audio-volume-muted-symbolic",
-                                   "Answers are spoken: click to mute" if speaking else "Answers are silent: click to hear them", on=speaking)
+        voice = self._icon_button("speaker" if speaking else "speaker-off",
+                                  "Answers are spoken: click to mute" if speaking else "Answers are silent: click to hear them")
         voice.connect("clicked", lambda _button: (self.hooks.set_speak_answers(not self.hooks.speak_answers()), self._show(force=True)))
         docked = self.hooks.docked()
-        dock = self._round_button("view-pin-symbolic", "The pointer is docked here: click to let it follow you" if docked
-                                  else "Dock the pointer here until an answer needs it", on=docked)
+        dock = self._icon_button("pin", "The pointer is docked here: click to let it follow you" if docked
+                                 else "Dock the pointer here until an answer needs it", on=docked)
         dock.connect("clicked", lambda _button: (self.hooks.set_docked(not self.hooks.docked()), self._show(force=True)))
-        settings = self._round_button("emblem-system-symbolic", "Settings")
+        buttons = [voice, dock]
+        if island_plugins.SHELF in available:
+            shelf = self._icon_button("tray", "Shelf", on=chosen == island_plugins.SHELF)
+            shelf.connect("clicked", lambda _button: self._choose(island_plugins.SHELF))
+            buttons.append(shelf)
+        settings = self._icon_button("gear", "Settings")
         settings.connect("clicked", lambda _button: self.hooks.open_settings())
-        quit_button = self._round_button("system-shutdown-symbolic", "Quit OpenClicky")
+        quit_button = self._icon_button("power", "Quit OpenClicky")
         quit_button.connect("clicked", lambda _button: self.hooks.quit())
-        for widget in (voice, dock, settings, quit_button):
+        for widget in (*buttons, settings, quit_button):
             band.pack_start(widget, False, False, 0)
         self.body.pack_start(band, False, False, 0)
         busy = busy_text(moment)
         if busy:
             self.body.pack_start(self._busy_strip(moment), False, False, 0)
-        available = components()
-        chosen = component_for(moment, available, self.chosen_component, time.time())
-        if len(available) > 1:
-            capsule = Gtk.Box(spacing=2)
-            capsule.set_halign(Gtk.Align.START)
-            capsule.get_style_context().add_class("capsule")
-            for name in available:
-                button = Gtk.Button(label=BUILT_IN_TITLES.get(name) or island_plugins.PLUGIN_TITLES[name])
-                if name == chosen:
-                    button.get_style_context().add_class("chosen")
-                button.connect("clicked", lambda _button, name=name: self._choose(name))
-                capsule.pack_start(button, False, False, 0)
-            self.body.pack_start(capsule, False, False, 0)
         component = self._component(chosen, moment)
         component.set_margin_top(2)
         self.body.pack_start(component, False, False, 0)
@@ -485,20 +612,23 @@ class Island:
         return grid
 
     def _transcript(self, moment: Moment) -> Gtk.Widget:
+        outer = Gtk.Box(spacing=14)
+        outer.pack_start(self._label("this computer", dim=True), False, False, 0)
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        outer.pack_start(box, True, True, 0)
         if moment.dictating:
             box.pack_start(self._label("listening…", dim=True), False, False, 0)
         if moment.last_take:
             box.pack_start(self._label(moment.last_take[:400], wrap=True), False, False, 0)
             copy = Gtk.Button(label="copy")
-            copy.set_image(style.icon("edit-copy-symbolic", 12))
+            copy.set_image(settings_look.icon("copy", 12, "white"))
             copy.set_always_show_image(True)
             copy.set_halign(Gtk.Align.START)
             copy.connect("clicked", lambda _button: self.hooks.copy_text(moment.last_take))
             box.pack_start(copy, False, False, 0)
         elif not moment.dictating:
             box.pack_start(self._label("your last take shows here.", dim=True), False, False, 0)
-        return box
+        return outer
 
     def _agent(self, moment: Moment) -> Gtk.Widget:
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
@@ -511,15 +641,21 @@ class Island:
         return box
 
     def _system(self, _moment: Moment) -> Gtk.Widget:
-        row = Gtk.Box(spacing=18)
+        row = Gtk.Box(spacing=34)
+        row.set_halign(Gtk.Align.CENTER)
         for name, fraction, figure in island_plugins.system_figures(self.system.sample()):
-            tile = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+            tile = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
             ring = Gtk.DrawingArea()
-            ring.set_size_request(34, 34)
+            ring.set_size_request(36, 36)
+            ring.set_halign(Gtk.Align.CENTER)
             ring.connect("draw", _draw_ring, fraction, island_plugins.is_warning(name, fraction))
-            tile.pack_start(ring, False, False, 0)
-            tile.pack_start(self._label(name), False, False, 0)
-            tile.pack_start(self._label(figure, dim=True), False, False, 0)
+            tile.pack_start(ring, False, False, 2)
+            title = self._label(name, small=True, strong=True)
+            title.set_xalign(0.5)
+            tile.pack_start(title, False, False, 0)
+            long_figure = self._label(f"{figure} busy" if name == "cpu" else figure, dim=True, small=True)
+            long_figure.set_xalign(0.5)
+            tile.pack_start(long_figure, False, False, 0)
             row.pack_start(tile, False, False, 0)
         return row
 
@@ -527,17 +663,42 @@ class Island:
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         track = self._track
         if track is None:
-            box.pack_start(self._label("nothing playing", dim=True), False, False, 0)
+            card = Gtk.Box(spacing=14)
+            artwork = Gtk.Box()
+            artwork.set_size_request(64, 64)
+            style.add_class(artwork, "artwork", "empty")
+            artwork.set_center_widget(settings_look.icon("music", 26, "white"))
+            card.pack_start(artwork, False, False, 0)
+            words = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
+            words.set_valign(Gtk.Align.CENTER)
+            words.pack_start(self._label("Nothing playing", strong=True), False, False, 0)
+            words.pack_start(self._label("Play something in your music player and it shows up here.", dim=True, small=True, wrap=True),
+                             False, False, 0)
+            card.pack_start(words, True, True, 0)
+            box.pack_start(card, False, False, 0)
             return box
-        box.pack_start(self._label(track.title), False, False, 0)
+        card = Gtk.Box(spacing=14)
+        artwork = Gtk.Box()
+        artwork.set_size_request(64, 64)
+        style.add_class(artwork, "artwork")
+        artwork.set_center_widget(settings_look.icon("music", 26, "white"))
+        card.pack_start(artwork, False, False, 0)
+        words = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        words.set_valign(Gtk.Align.CENTER)
+        words.pack_start(self._label(track.title, strong=True), False, False, 0)
         if track.artist:
-            box.pack_start(self._label(track.artist, dim=True), False, False, 0)
+            words.pack_start(self._label(track.artist, dim=True, small=True), False, False, 0)
+        card.pack_start(words, True, True, 0)
         controls = Gtk.Box(spacing=6)
-        for label, method in (("⏮", "Previous"), ("⏸" if track.playing else "▶", "PlayPause"), ("⏭", "Next")):
-            button = Gtk.Button(label=label)
+        controls.set_valign(Gtk.Align.CENTER)
+        for symbol, method in (("previous", "Previous"), ("pause" if track.playing else "play", "PlayPause"), ("next", "Next")):
+            button = Gtk.Button()
+            button.add(settings_look.icon(symbol, 12, "white"))
+            style.add_class(button, "round-control")
             button.connect("clicked", lambda _button, method=method: self._media_command(track.player, method))
             controls.pack_start(button, False, False, 0)
-        box.pack_start(controls, False, False, 0)
+        card.pack_end(controls, False, False, 0)
+        box.pack_start(card, False, False, 0)
         return box
 
     def _media_command(self, player: str, method: str) -> None:
@@ -558,8 +719,16 @@ class Island:
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         sessions = self._agent_sessions(now)
         for session in sessions[:3]:
-            live = "●" if session.is_live(now) else "○"
-            box.pack_start(self._label(f"{live} {session.agent} · {session.project} · {session.activity.line}"), False, False, 0)
+            line = Gtk.Label(xalign=0)
+            line.set_ellipsize(Pango.EllipsizeMode.END)
+            live = session.is_live(now)
+            line.set_markup(f"<b>{GLib.markup_escape_text(session.agent)}</b>  <span alpha='60%'>{GLib.markup_escape_text(session.project)}</span>"
+                            f"  <span alpha='{'100' if live else '60'}%'>{GLib.markup_escape_text(session.activity.line)}</span>")
+            box.pack_start(line, False, False, 0)
+            if live:
+                bar = Gtk.Box()
+                style.add_class(bar, "live-bar")
+                box.pack_start(bar, False, False, 0)
         if len(sessions) > 3:
             box.pack_start(self._label(f"+{len(sessions) - 3} more", dim=True), False, False, 0)
         if not sessions:
@@ -580,7 +749,19 @@ class Island:
         row.set_max_children_per_line(5)
         row.set_selection_mode(Gtk.SelectionMode.NONE)
         for item in items[:10]:
-            tile = Gtk.Button(label=item.label)
+            tile = Gtk.Button()
+            face = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+            face.pack_start(settings_look.icon({"file": "doc", "link": "link"}.get(item.kind, "text"), 22, "white"), False, False, 0)
+            shown = item.label
+            if item.kind == "link":
+                from urllib.parse import urlparse
+
+                shown = urlparse(item.value).hostname or shown
+            name = self._label(shown if len(shown) <= 14 else shown[:5] + "…" + shown[-6:], dim=True, small=True)
+            name.set_xalign(0.5)
+            face.pack_start(name, False, False, 0)
+            tile.add(face)
+            style.add_class(tile, "shelf-item")
             tile.set_tooltip_text(item.value)
             tile.drag_source_set(Gdk.ModifierType.BUTTON1_MASK, [], Gdk.DragAction.COPY)
             tile.drag_source_add_uri_targets() if item.kind == "file" else tile.drag_source_add_text_targets()
@@ -619,6 +800,55 @@ class Island:
             self._usage = island_plugins.fetch_usage(token) if token else None
 
 
+def island_path(context, width: float, height: float, radius: float, ear: float = EAR) -> None:
+    """The top island's outline: flaring out at the top corners where it meets the screen's edge (the
+    Mac's notch shape), round at the bottom. The tour's card hangs from the top in the same shape."""
+    import math
+
+    context.move_to(0, 0)
+    context.line_to(width, 0)
+    context.arc_negative(width, ear, ear, -math.pi / 2, math.pi)
+    context.line_to(width - ear, height - radius)
+    context.arc(width - ear - radius, height - radius, radius, 0, math.pi / 2)
+    context.line_to(ear + radius, height)
+    context.arc(ear + radius, height - radius, radius, math.pi / 2, math.pi)
+    context.line_to(ear, ear)
+    context.arc_negative(0, ear, ear, 0, -math.pi / 2)
+    context.close_path()
+
+
+def show_caption(text: str) -> Gtk.Window:
+    """A line hanging from the top of the screen in the island's shape, with the mark (the Mac's goodbye
+    caption). The caller closes it, or the app's exit does."""
+    style.install()
+    window = style.floating_window()
+    drawn = style.is_composited()
+
+    def paint(widget, context) -> bool:
+        if drawn:
+            island_path(context, widget.get_allocated_width(), widget.get_allocated_height(), 22)
+            context.set_source_rgba(0, 0, 0, 1)
+            context.fill()
+        return False
+    window.connect("draw", paint)
+    row = Gtk.Box(spacing=14)
+    style.add_class(row, "oc-dark", "oc-goodbye", *(() if drawn else ("flat",)))
+    row.pack_start(style.mark(16), False, False, 0)
+    words = Gtk.Label(label=text, xalign=0)
+    words.set_line_wrap(True)
+    words.set_width_chars(min(len(text), 50))
+    words.set_max_width_chars(50)
+    row.pack_start(words, True, True, 0)
+    window.add(row)
+    window.show_all()
+    window.resize(1, 1)
+    display = Gdk.Display.get_default()
+    area = (display.get_primary_monitor() or display.get_monitor(0)).get_geometry()
+    width = window.get_preferred_size()[1].width
+    window.move(area.x + (area.width - width) // 2, area.y + TOP_GAP)
+    return window
+
+
 def _buttons_in(container: Gtk.Widget) -> list[Gtk.Widget]:
     found = []
     for child in container.get_children() if isinstance(container, Gtk.Container) else []:
@@ -646,9 +876,19 @@ def _draw_ring(area, context, fraction: float, warning: bool) -> bool:
     context.set_source_rgba(1, 1, 1, 0.18)
     context.arc(centre, centre, radius, 0, 2 * math.pi)
     context.stroke()
-    context.set_source_rgba(1.0, 0.72, 0.2, 1) if warning else context.set_source_rgba(0.94, 0.27, 0.17, 1)
-    context.arc(centre, centre, radius, -math.pi / 2, -math.pi / 2 + 2 * math.pi * max(0.0, min(1.0, fraction)))
-    context.stroke()
+    context.set_source_rgba(0.95, 0.72, 0.2, 1) if warning else context.set_source_rgba(1, 1, 1, 0.95)
+    context.set_line_cap(1)  # round
+    if fraction > 0.005:
+        context.arc(centre, centre, radius, -math.pi / 2, -math.pi / 2 + 2 * math.pi * max(0.0, min(1.0, fraction)))
+        context.stroke()
+    # The figure inside the ring, as the Mac's.
+    text = f"{round(fraction * 100)}%"
+    context.set_source_rgba(1, 1, 1, 1)
+    context.select_font_face("sans-serif", 0, 1)
+    context.set_font_size(9)
+    extents = context.text_extents(text)
+    context.move_to(centre - extents.width / 2 - extents.x_bearing, centre - extents.height / 2 - extents.y_bearing)
+    context.show_text(text)
     return False
 
 

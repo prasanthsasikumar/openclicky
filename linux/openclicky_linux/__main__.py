@@ -625,6 +625,8 @@ def wire_up(dictation_key: str, start_recording: Callable[[], Any], transcribe: 
     settings_window.stack.connect("notify::visible-child-name", lambda stack, _property: words.refresh()
                                   if stack.get_visible_child_name() in ("words", "writing") else None)
     words_holder["window"] = words
+    if words.mac_pages is not None:
+        words.mac_pages.open_page = settings_window.show_page
 
     if take_store is not None:
         # Kept alive by its clipboard signal; it records nothing unless Settings says so.
@@ -647,7 +649,14 @@ def wire_up(dictation_key: str, start_recording: Callable[[], Any], transcribe: 
 
         if load_settings().sounds:
             earcons.play("goodbye")
-        orb.show("done", farewell())
+        line = farewell()
+        try:
+            from .island import show_caption
+
+            # On the Mac it hangs from the top in the island's shape; the orb says it if that fails.
+            show_caption(line)
+        except Exception:  # noqa: BLE001 - leaving never fails over a caption
+            orb.show("done", line)
         GLib.timeout_add(int(SHOWN_FOR_SECONDS * 1000), lambda: (on_quit(), False)[1])
 
     from .controller import TakeState
