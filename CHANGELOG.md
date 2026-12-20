@@ -20,6 +20,7 @@ downloads table. Under a platform heading, don't start bullets with "Windows:" a
 ### Mac
 
 - **Simple requests happen on your Mac, at once, on every Mac.** Holding ⌃⌥ and saying "minimise everything", "bring the windows back", "search for rotary engines", "open my Downloads folder", "pause the music" or "check my email" is now understood on your Mac in a few milliseconds and done straight away: no pause, no screenshot sent, no answer credits used. It works on Intel Macs and on Macs without Apple Intelligence too. Anything else (a question, two requests in one, something on screen) goes to the cloud as before. Settings → Clicky → "Simple requests stay on this Mac" turns it off.
+- **With your own OpenAI key, simple spoken commands are done on your Mac too.** On fast voice the same requests are heard by your Mac as you speak and done when you let go: OpenAI isn't asked and nothing is sent. Window and playback commands answer with a soft sound instead of a voice. The first time, macOS asks to allow Speech Recognition.
 
 ### All platforms
 

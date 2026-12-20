@@ -9,6 +9,8 @@
 #                                               # local:cloud (every reason the rung handed over, collapsed)
 #   scripts/measure-actions.sh lane:minimize_all # the local fast lane's matcher: lane:<verb>, lane:chit-chat,
 #                                               # lane:screen, lane:miss (every miss reason, collapsed)
+#   scripts/measure-actions.sh voice:final      # fast voice: how long Apple's final words took after key-up
+#                                               # (voice:late counts turns with none within the budget)
 #
 # Reads $HOME/Library/Logs/OpenClicky/app.log by default; set LOG=/path/to/file to point it at a
 # different file (a synthetic fixture, an older rotated log, ...).
@@ -46,7 +48,15 @@ lane_samples="$(grep -E "local lane: matcher .* in [0-9]+ ms" "$LOG" || true)"
 lane_samples="$(sed -E 's/.*local lane: matcher (miss|chit-chat|screen|[a-z_]+).* in ([0-9]+) ms.*/lane:\1 \2/' <<< "$lane_samples")"
 lane_samples="$(awk 'NF == 2 { printf "%s %.3f\n", $1, $2 / 1000 }' <<< "$lane_samples")"
 
-samples="$(printf '%s\n%s\n%s\n%s' "$mac_samples" "$local_samples" "$lane_samples" "$agent_samples" | sed '/^$/d')"
+# Fast voice's on-device words: "local voice: final words in 90 ms (budget 150)" and
+# "local voice: no final words within 150 ms" (voice:late, timed at the budget, so its count is
+# the number of turns that went to the cloud for want of words in time).
+voice_samples="$(grep -E "local voice: (final words in|no final words within) [0-9]+ ms" "$LOG" || true)"
+voice_samples="$(sed -E -e 's/.*local voice: final words in ([0-9]+) ms.*/voice:final \1/' \
+                        -e 's/.*local voice: no final words within ([0-9]+) ms.*/voice:late \1/' <<< "$voice_samples")"
+voice_samples="$(awk 'NF == 2 { printf "%s %.3f\n", $1, $2 / 1000 }' <<< "$voice_samples")"
+
+samples="$(printf '%s\n%s\n%s\n%s\n%s' "$mac_samples" "$local_samples" "$lane_samples" "$voice_samples" "$agent_samples" | sed '/^$/d')"
 [[ -n "$VERB" ]] && samples="$(grep "^$VERB " <<< "$samples" || true)"
 
 if [[ -z "$samples" ]]; then
