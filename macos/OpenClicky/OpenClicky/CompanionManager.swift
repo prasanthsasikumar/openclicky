@@ -124,6 +124,8 @@ final class CompanionManager: ObservableObject {
     /// of nowhere the next day. (The old persisted key is cleared so nothing reads it again.)
     /// Taps of the talk keys, told apart from holds: two quick taps switch hands-free on.
     private var talkKeyTaps = TalkKeyTaps()
+    /// A press that might be a second tap, waiting to become a question (see handleShortcutTransition).
+    private var heldBackTalkPress: Task<Void, Never>?
 
     @Published var isAlwaysListening: Bool = {
         UserDefaults.standard.removeObject(forKey: "isOpenClickyAlwaysListening")
@@ -1750,16 +1752,38 @@ final class CompanionManager: ObservableObject {
         // off (TalkKeyTaps). A hold is a question, as always.
         switch transition {
         case .pressed:
-            talkKeyTaps.pressed(at: Date())
+            let now = Date()
+            let mightBeSecondTap = talkKeyTaps.mightBeSecondTap(at: now)
+            talkKeyTaps.pressed(at: now)
+            if mightBeSecondTap {
+                // Held back from the microphone: the first tap's recording may still be closing,
+                // and a second tap must not start one. Still down after a tap's length, it is a question.
+                heldBackTalkPress = Task { @MainActor [weak self] in
+                    try? await Task.sleep(for: .seconds(TalkKeyTaps.longestTap))
+                    guard let self, !Task.isCancelled else { return }
+                    self.heldBackTalkPress = nil
+                    self.handleTalkTransitionInLane(.pressed)
+                }
+                return
+            }
         case .released:
+            let pressWasHeldBack = heldBackTalkPress != nil
+            heldBackTalkPress?.cancel()
+            heldBackTalkPress = nil
             if talkKeyTaps.handsFreeChange(releasedAt: Date(), handsFreeIsOn: isAlwaysListening) != .none {
                 // The tap's own press asked nothing: drop it quietly, as a shortcut would be.
-                handleTalkTransitionInLane(.cancelled)
+                if !pressWasHeldBack { handleTalkTransitionInLane(.cancelled) }
                 toggleHandsFree(how: "talk keys tapped")
                 return
             }
+            if pressWasHeldBack { return }
         case .cancelled:
             talkKeyTaps.cancelled()
+            if heldBackTalkPress != nil {
+                heldBackTalkPress?.cancel()
+                heldBackTalkPress = nil
+                return
+            }
         case .none:
             break
         }

@@ -104,4 +104,16 @@ struct TalkKeyTapsTests {
         taps.pressed(at: at(0.2))
         #expect(taps.handsFreeChange(releasedAt: at(0.3), handsFreeIsOn: false) == .turnOn)
     }
+
+    @Test func aPressSoonAfterATapMightBeTheSecondTap() {
+        // Seen live 2026-12-20: the second tap's press reached the microphone while the first
+        // tap's recording was still closing, and was refused; such a press is held back instead.
+        var taps = TalkKeyTaps()
+        #expect(!taps.mightBeSecondTap(at: at(0)))
+        taps.pressed(at: at(0)); _ = taps.released(at: at(0.1))
+        #expect(taps.mightBeSecondTap(at: at(0.3)))
+        #expect(!taps.mightBeSecondTap(at: at(0.1 + TalkKeyTaps.longestGap + 0.05)))
+        taps.pressed(at: at(1)); _ = taps.released(at: at(3))
+        #expect(!taps.mightBeSecondTap(at: at(3.1)))
+    }
 }

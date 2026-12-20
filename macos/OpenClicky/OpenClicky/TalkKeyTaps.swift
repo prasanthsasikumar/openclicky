@@ -32,6 +32,13 @@ nonisolated struct TalkKeyTaps {
     /// When the last unpaired tap ended; nil once it paired, or after a hold or a shortcut.
     private var lastTapEndedAt: Date?
 
+    /// A press now could be the second of two taps: the caller holds it back from the microphone
+    /// until it is either let go (a double tap) or held past `longestTap` (a question after all).
+    func mightBeSecondTap(at time: Date) -> Bool {
+        guard let lastTapEndedAt else { return false }
+        return time.timeIntervalSince(lastTapEndedAt) <= Self.longestGap
+    }
+
     mutating func pressed(at time: Date) {
         pressedAt = time
     }
