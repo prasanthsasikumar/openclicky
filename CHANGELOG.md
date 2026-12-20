@@ -15,6 +15,12 @@ release page shows each platform under its own heading once that platform's file
 (`scripts/update-release-page.sh`, run by the Windows and Linux release workflows), followed by a
 downloads table. Under a platform heading, don't start bullets with "Windows:" again.
 
+## Unreleased
+
+### Mac
+
+- **Long dictations with Parakeet are no longer lost.** A take of a quarter of an hour came back as a few words: the offline engine read the whole recording at once on release, which it cannot do past a few minutes. It now reads the take in half-minute pieces while you talk, cut where you pause, so release only reads the last bit, live words keep coming the whole way through, and a piece that fails is tried again.
+
 ## 0.16.0
 
 ### All platforms
