@@ -21,6 +21,7 @@ downloads table. Under a platform heading, don't start bullets with "Windows:" a
 
 - **Long dictations with Parakeet are no longer lost.** A take of a quarter of an hour came back as a few words: the offline engine read the whole recording at once on release, which it cannot do past a few minutes. It now reads the take in half-minute pieces while you talk, cut where you pause, so release only reads the last bit, live words keep coming the whole way through, and a piece that fails is tried again.
 - **A dictation that fails is kept to retry, whichever engine heard it.** Before, only a take heard over the network was kept; one that failed on this Mac (Parakeet, Apple's recogniser) was gone, and Parakeet could paste its last live words as if they were the whole take. Now the take is marked failed and its recording (up to an hour, was ten minutes) waits in Your words for a retry.
+- **Hands-free ignores talk that wasn't meant for it.** A conversation in another language in the room, a single stray word, or Clicky's own words coming back through the speakers no longer become requests: they are dropped before any answer, and nothing they asked for is done.
 
 ## 0.16.0
 
