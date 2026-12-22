@@ -689,10 +689,9 @@ final class DictationTakeController: ObservableObject {
             }
             historyVersion += 1
             // The words are still in the audio: keep it so the take can be heard again once the key,
-            // the credits or the network are back. Only a network engine's take is kept (the rule in
-            // `TakeAudioStore`'s header): an engine on this Mac has none of those to wait for, and a
-            // retry would hear the same audio the same way.
-            if settings.retainFailedTakeAudio, !settings.engine.isOnDevice, pcm.count > 16_000 {
+            // the credits or the network are back, or the engine on this Mac is running again (a
+            // 15-minute Parakeet take was lost when its helper aborted, 2026-12-20).
+            if settings.retainFailedTakeAudio, pcm.count > 16_000 {
                 do {
                     try audioStore.retain(takeID: failedTakeID, pcm16: pcm)
                     retryableTakeID = failedTakeID

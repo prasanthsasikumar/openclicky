@@ -90,6 +90,11 @@ final class ParakeetTranscriptionSession: BuddyStreamingTranscriptionSession, @u
         return 20 + 6 * unreadPieces.rounded(.up)
     }
 
+    /// A failed final read fails the take (its audio is kept for a retry) instead of pasting the
+    /// last live words, which can be seconds or minutes behind: a 15-minute take pasted 10
+    /// characters that way (2026-12-20).
+    let liveWordsStandInForAFailedFinal = false
+
     /// How often the piece being spoken is read again for the live words.
     private static let partialIntervalNanoseconds: UInt64 = 1_000_000_000
     /// New audio needed before another live read is worth it: half a second.

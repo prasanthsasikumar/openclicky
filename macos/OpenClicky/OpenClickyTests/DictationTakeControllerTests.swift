@@ -1093,9 +1093,10 @@ struct DictationTakeControllerTests {
         #expect(h.pasted.polisherBuilds == 1)
     }
 
-    /// A failed take's audio is kept for a retry only when a network engine heard it (the rule in
-    /// TakeAudioStore's header): an engine on this Mac has no key, credits or network to wait for.
-    @Test @MainActor func onlyANetworkEnginesFailedTakeKeepsItsAudio() async throws {
+    /// A failed take's audio is kept for a retry whichever engine heard it: a network engine waits
+    /// for the key, the credits or the network, and an engine on this Mac can fail too (Parakeet's
+    /// helper aborted under a 15-minute take and the take was lost, 2026-12-20).
+    @Test @MainActor func everyEnginesFailedTakeKeepsItsAudio() async throws {
         for engine in [DictationEngineChoice.offline, .parakeet, .sarvam] {
             let h = try Harness()
             h.settings.engine = engine
@@ -1103,9 +1104,9 @@ struct DictationTakeControllerTests {
             h.controller.handle(.dictationPressed)
             await h.waitUntil { h.controller.state == .listening }
             h.capture.audioRetentionSink?(try Self.oneSecondOfSound())
-            h.capture.errors.send("the network went away")
+            h.capture.errors.send("the helper failed: it stopped.")
             await h.waitUntil { h.controller.state == .idle }
-            #expect((h.controller.retryableTakeID != nil) == !engine.isOnDevice, "engine \(engine.rawValue)")
+            #expect(h.controller.retryableTakeID != nil, "engine \(engine.rawValue)")
         }
     }
 
