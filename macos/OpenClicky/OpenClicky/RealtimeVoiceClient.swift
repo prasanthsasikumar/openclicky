@@ -131,6 +131,11 @@ final class RealtimeVoiceClient: NSObject, ObservableObject {
     /// The conversation item holding this turn's audio, so an earlier turn's late transcript is
     /// not taken for this one's.
     private var userTurnItemId: String?
+    /// The hands-free turn whose words were judged not said to Clicky (`HandsFreeTurnFilter`): its
+    /// reply was cancelled and an action it asked for is not run.
+    private var droppedUserTurn: Int?
+    /// What Clicky said lately, so its own words coming back through the room are recognised.
+    private var recentClickyLines: [HandsFreeTurnFilter.ClickyLine] = []
     /// Actions taken for this turn's request (`TaskActions.maximumActionsPerRequest`).
     private var actionsThisRequest = 0
     /// The risky click or key press that was refused and asked about (`TaskConfirmation`).
@@ -204,6 +209,24 @@ final class RealtimeVoiceClient: NSObject, ObservableObject {
                 self.scheduleIdlePauseIfNeeded()
             }
         }
+    }
+
+    /// A hands-free turn whose words were not said to Clicky: its reply is cancelled before it is
+    /// heard, the utterance leaves the conversation, and nothing downstream sees the words.
+    private func dropStrayTurn(reason: String, itemId: String?) {
+        log("hands-free: not said to Clicky (\(reason)), turn dropped")
+        droppedUserTurn = userTurn
+        if hasReplyToCancel { cancelActiveResponse() } else { turnGeneration += 1 }
+        flushPlayback()
+        if let itemId { try? send(["type": "conversation.item.delete", "item_id": itemId]) }
+    }
+
+    /// Waits up to 1.5 s for the turn's transcript; false once that turn was dropped.
+    private func turnWasSaidToClicky(_ turn: Int) async -> Bool {
+        for _ in 0..<6 where wordsOfThisUserTurn == nil && droppedUserTurn != turn && userTurn == turn {
+            try? await Task.sleep(nanoseconds: 250_000_000)
+        }
+        return droppedUserTurn != turn
     }
 
     private func beginUserTurn(words: String? = nil) {
@@ -1431,10 +1454,17 @@ final class RealtimeVoiceClient: NSObject, ObservableObject {
             if let transcript = event["transcript"] as? String {
                 let trimmed = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !trimmed.isEmpty {
-                    lastUserTranscript = trimmed
                     // This turn's words, unless the transcript is a late one from an earlier turn.
                     let itemId = event["item_id"] as? String
-                    if itemId == nil || userTurnItemId == nil || itemId == userTurnItemId { wordsOfThisUserTurn = trimmed }
+                    let isThisTurnsWords = itemId == nil || userTurnItemId == nil || itemId == userTurnItemId
+                    if isThisTurnsWords, currentMode == .alwaysOn, !dialect.respondsWithoutRequest,
+                       case .notForClicky(let reason) = HandsFreeTurnFilter.verdict(
+                        transcript: trimmed, replyLanguageCode: ReplyLanguage.currentCode, recentClickyLines: recentClickyLines) {
+                        dropStrayTurn(reason: reason, itemId: itemId ?? userTurnItemId)
+                        break
+                    }
+                    lastUserTranscript = trimmed
+                    if isThisTurnsWords { wordsOfThisUserTurn = trimmed }
                     // A vendor that replies on its own (Gemini Live) hands the words over one event
                     // ahead of the reply to them. That reply counts as on its way while the words
                     // are handled, so a listener that cuts it (the drawing gate, issue #124) cancels
@@ -1477,7 +1507,11 @@ final class RealtimeVoiceClient: NSObject, ObservableObject {
         case "response.output_audio_transcript.done", "response.audio_transcript.done":
             let transcript = (event["transcript"] as? String ?? assistantTranscriptBuffer).trimmingCharacters(in: .whitespacesAndNewlines)
             assistantTranscriptBuffer = ""
-            if !transcript.isEmpty { onTranscript?(.assistant, transcript) }
+            if !transcript.isEmpty {
+                recentClickyLines.append(HandsFreeTurnFilter.ClickyLine(text: transcript, saidAt: Date()))
+                if recentClickyLines.count > 5 { recentClickyLines.removeFirst(recentClickyLines.count - 5) }
+                onTranscript?(.assistant, transcript)
+            }
         case "response.function_call_arguments.done":
             await handleToolCall(event)
         case "response.done":
@@ -1548,11 +1582,20 @@ final class RealtimeVoiceClient: NSObject, ObservableObject {
             let previousAction = actionChain
             let frontAppBefore = frontAppProvider?()
             let generation = turnGeneration
+            let turnOfThisCall = userTurn
             pendingActionCount += 1
             actionChain = Task { @MainActor [weak self] in
                 defer { self?.pendingActionCount -= 1 }
                 await previousAction?.value
                 guard !Task.isCancelled, let self else { return }
+                // In hands-free the transcript can trail the tool call: an action waits to know its
+                // turn was said to Clicky (a stray line in the room must not open or send anything).
+                if self.currentMode == .alwaysOn, !self.dialect.respondsWithoutRequest,
+                   await !self.turnWasSaidToClicky(turnOfThisCall) {
+                    self.log("mac action: \(name) not run: its turn was not said to Clicky")
+                    try? self.send(["type": "conversation.item.create", "item": ["type": "function_call_output", "call_id": callId, "output": "Not done: that was not said to you."]])
+                    return
+                }
                 let startedAt = Date()
                 var action = parsedAction
                 // Return where it could send: pressed only when they said yes to it on this turn.

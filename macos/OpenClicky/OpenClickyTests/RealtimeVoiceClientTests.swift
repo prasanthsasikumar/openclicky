@@ -264,6 +264,52 @@ struct RealtimeSessionHandshakeOrderTests {
         client.disconnect(reason: nil)
     }
 
+    /// Hands-free heard a line in another language from someone in the room (2026-12-20): its
+    /// reply is cancelled, the utterance leaves the conversation and nobody downstream sees it.
+    @Test func aStrayHandsFreeLineIsDroppedBeforeItIsAnswered() async throws {
+        let (client, socket) = try await Self.connectedClient(mode: .alwaysOn)
+        var heardFromThePerson: [String] = []
+        client.onTranscript = { role, text in if role == .user { heardFromThePerson.append(text) } }
+        await Self.deliver(#"{"type":"input_audio_buffer.committed","item_id":"u1"}"#, on: socket)
+        await Self.waitUntil { socket.sentTexts.contains { $0.contains("response.create") } }
+        await Self.deliver(#"{"type":"response.created","response":{"id":"r1"}}"#, on: socket)
+        await Self.deliver(#"{"type":"conversation.item.input_audio_transcription.completed","item_id":"u1","transcript":"സ്ക്രീൻ എടുക്കുന്നതൊന്നും ഒന്നില്ല"}"#, on: socket)
+        await Self.waitUntil { socket.sentTexts.contains { $0.contains("conversation.item.delete") } }
+        #expect(socket.sentTexts.contains { $0.contains("response.cancel") })
+        #expect(socket.sentTexts.contains { $0.contains("conversation.item.delete") && $0.contains("u1") })
+        #expect(heardFromThePerson.isEmpty)
+        client.disconnect(reason: nil)
+    }
+
+    /// A request said to Clicky goes through as before.
+    @Test func aHandsFreeRequestIsNotDropped() async throws {
+        let (client, socket) = try await Self.connectedClient(mode: .alwaysOn)
+        var heardFromThePerson: [String] = []
+        client.onTranscript = { role, text in if role == .user { heardFromThePerson.append(text) } }
+        await Self.deliver(#"{"type":"input_audio_buffer.committed","item_id":"u1"}"#, on: socket)
+        await Self.deliver(#"{"type":"conversation.item.input_audio_transcription.completed","item_id":"u1","transcript":"and then open my Slack."}"#, on: socket)
+        await Self.waitUntil { !heardFromThePerson.isEmpty }
+        #expect(heardFromThePerson == ["and then open my Slack."])
+        #expect(!socket.sentTexts.contains { $0.contains("conversation.item.delete") })
+        client.disconnect(reason: nil)
+    }
+
+    /// The tool call can come before the transcript: an action waits for its turn's verdict and is
+    /// not run when the turn was a stray word.
+    @Test func anActionFromAStrayTurnIsNotRun() async throws {
+        let (client, socket) = try await Self.connectedClient(mode: .alwaysOn)
+        var actionsRun = 0
+        client.onMacAction = { _ in actionsRun += 1; return .openedURL("https://example.com") }
+        await Self.deliver(#"{"type":"input_audio_buffer.committed","item_id":"u1"}"#, on: socket)
+        await Self.deliver(#"{"type":"response.created","response":{"id":"r1"}}"#, on: socket)
+        await Self.deliver(#"{"type":"response.function_call_arguments.done","name":"open_url","call_id":"c1","response_id":"r1","arguments":"{\"url\":\"https://example.com\"}"}"#, on: socket)
+        await Self.deliver(#"{"type":"conversation.item.input_audio_transcription.completed","item_id":"u1","transcript":"Olívia"}"#, on: socket)
+        await Self.waitUntil { socket.sentTexts.contains { $0.contains("function_call_output") } }
+        #expect(actionsRun == 0)
+        #expect(socket.sentTexts.contains { $0.contains("not said to you") })
+        client.disconnect(reason: nil)
+    }
+
     /// With `interrupt_response` on, OpenAI cancels the reply itself the moment the person speaks.
     /// A second cancel from here was answered "Cancellation failed: no active response found",
     /// 51 times in one tester's log (2026-11-21).
