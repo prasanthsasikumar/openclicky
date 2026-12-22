@@ -143,6 +143,15 @@ struct ParakeetDictationTests {
         #expect(ParakeetTakePieces.pieceEndByte(in: Data(count: ParakeetTakePieces.longestPieceBytes)) == nil)
     }
 
+    /// A failed final read fails the take, so its audio is kept for a retry, instead of pasting
+    /// live words that can be minutes behind.
+    @Test func aFailedFinalIsNotStoodInForByTheLiveWords() {
+        let session = ParakeetTranscriptionSession(onTranscriptUpdate: { _ in }, onFinalTranscriptReady: { _ in }, onError: { _ in },
+                                                   transcribe: { _ in "words" })
+        #expect(session.liveWordsStandInForAFailedFinal == false)
+        session.cancel()
+    }
+
     /// The live-words loop holds the session only weakly: a session nobody keeps goes away.
     @Test func theLiveWordsLoopDoesNotKeepTheSessionAlive() {
         weak var releasedSession: ParakeetTranscriptionSession?

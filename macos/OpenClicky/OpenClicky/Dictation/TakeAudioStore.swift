@@ -2,9 +2,9 @@
 //  TakeAudioStore.swift
 //  OpenClicky
 //
-//  "retry failed dictations": the audio of a take that a network engine could not finish is kept
-//  on this Mac as a WAV, so the take can be heard again once the key, the credits or the network
-//  are back. Bounded (100 takes, 1 GB); nothing is kept once a take succeeds or is cancelled, and
+//  "retry failed dictations": the audio of a take that an engine could not finish is kept on this
+//  Mac as a WAV, so the take can be heard again once the key, the credits or the network are back,
+//  or the engine on this Mac is running again. Bounded (100 takes, 1 GB); nothing is kept once a take succeeds or is cancelled, and
 //  nothing is kept at all when the setting is off.
 //
 
@@ -17,8 +17,9 @@ final class TakeAudioStore: @unchecked Sendable {
         .appendingPathComponent("Library/Application Support/OpenClicky/TakeAudio")
     static let maxRetainedTakes = 100
     static let maxRetainedBytes: UInt64 = 1_000_000_000
-    /// A take longer than this is cut off in memory (ten minutes of 16 kHz PCM16 is 19 MB).
-    static let maxCaptureBytes = 16_000 * 2 * 600
+    /// A take longer than this is cut off in memory (an hour of 16 kHz PCM16 is 115 MB). Ten
+    /// minutes was too short: the take lost on 2026-12-20 was fifteen.
+    static let maxCaptureBytes = 16_000 * 2 * 3600
 
     let directoryURL: URL
     private let converter = BuddyPCM16AudioConverter(targetSampleRate: Double(SarvamSpeechClient.sampleRate))

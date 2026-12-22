@@ -393,7 +393,8 @@ final class BuddyDictationManager: NSObject, ObservableObject {
             return
         }
 
-        if isFinalizingTranscript && !latestRecognizedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        let liveWordsStandIn = activeTranscriptionSession?.liveWordsStandInForAFailedFinal ?? true
+        if isFinalizingTranscript && liveWordsStandIn && !latestRecognizedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             finishCurrentDictationSessionIfNeeded(
                 shouldSubmitFinalDraft: shouldAutomaticallySubmitFinalDraft
             )

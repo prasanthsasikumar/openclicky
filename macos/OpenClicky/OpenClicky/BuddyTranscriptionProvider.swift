@@ -13,6 +13,14 @@ protocol BuddyStreamingTranscriptionSession: AnyObject {
     func appendAudioBuffer(_ audioBuffer: AVAudioPCMBuffer)
     func requestFinalTranscript()
     func cancel()
+    /// Whether the live words can be used when the final read fails. For a streaming engine they
+    /// are the final words but for the last moment; Parakeet's live words are a re-read of the
+    /// audio, and a failed final there means a failed take, whose audio is kept for a retry.
+    var liveWordsStandInForAFailedFinal: Bool { get }
+}
+
+extension BuddyStreamingTranscriptionSession {
+    var liveWordsStandInForAFailedFinal: Bool { true }
 }
 
 protocol BuddyTranscriptionProvider {
