@@ -40,18 +40,18 @@ class AccountForm:
         self.box.pack_start(self.signed_in_label, False, False, 0)
         self.email_entry = Gtk.Entry()
         self.email_entry.set_placeholder_text("your email")
-        self.email_button = Gtk.Button(label="start")
+        self.email_button = Gtk.Button(label="Sign In")
         self.email_button.connect("clicked", lambda _button: self.start())
         self.email_entry.connect("activate", lambda _entry: self.start())
         self.email_row = self._row(self.email_entry, self.email_button)
         self.code_entry = Gtk.Entry()
         self.code_entry.set_placeholder_text("6-digit code")
         self.code_entry.set_max_length(8)
-        self.code_button = Gtk.Button(label="confirm")
+        self.code_button = Gtk.Button(label="Confirm")
         self.code_button.connect("clicked", lambda _button: self.submit_code())
         self.code_entry.connect("activate", lambda _entry: self.submit_code())
         self.code_row = self._row(self.code_entry, self.code_button)
-        self.sign_out_button = Gtk.Button(label="sign out")
+        self.sign_out_button = Gtk.Button(label="Sign Out…")
         self.sign_out_button.set_halign(Gtk.Align.START)
         self.sign_out_button.connect("clicked", lambda _button: self.sign_out())
         self.box.pack_start(self.sign_out_button, False, False, 0)
@@ -82,12 +82,16 @@ class AccountForm:
         and whether its email still needs confirming."""
         settings = load_settings()
         signed_in = bool(settings.account_token)
+        # A guest with no email yet (made by the setup so asking works at once): the email field stays,
+        # since adding one is what keeps the credits.
+        guest = signed_in and not settings.account_email
         if signed_in:
-            who = settings.account_email or "a guest, with no email yet"
-            self.signed_in_label.set_text(f"signed in: {who}")
+            self.signed_in_label.set_text("you're on openclicky's free credits" if guest else f"signed in: {settings.account_email}")
+        self.email_entry.set_placeholder_text("your email, to keep them (no password)" if guest else "your email")
+        self.email_button.set_label("Add Email" if guest else "Sign In")
         self._show(self.signed_in_label, signed_in)
-        self._show(self.sign_out_button, signed_in and bool(settings.refresh_token or settings.account_email))
-        self._show(self.email_row, not signed_in)
+        self._show(self.sign_out_button, signed_in and not guest)
+        self._show(self.email_row, not signed_in or guest)
         self._show(self.code_row, self.waiting_for_code_from is not None or (signed_in and bool(settings.account_email)
                                                                            and self._unconfirmed))
         if signed_in and self._unconfirmed:
@@ -177,6 +181,10 @@ class AccountForm:
 
     def sign_out(self) -> None:
         accounts.sign_out()
+        # Their choice: the next start does not sign this computer's guest in by itself.
+        from . import preferences
+
+        preferences.set_values(**{accounts.NO_AUTOMATIC_GUEST: True})
         self.waiting_for_code_from = None
         self._unconfirmed = False
         self.refresh()

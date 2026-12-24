@@ -60,6 +60,8 @@ struct FirstRunTourCard: Equatable {
 
 @MainActor
 final class FirstRunTourController: ObservableObject {
+    /// What a realtime key adds, said instead of a "fast voice" mode.
+    static let ownKeyNote = "with an openai or gemini key i answer much faster, in about 2 seconds."
     @Published private(set) var card: FirstRunTourCard?
     /// What is typed in the account step's field.
     @Published var fieldText = ""
@@ -655,7 +657,7 @@ final class FirstRunTourController: ObservableObject {
         case .account:
             return FirstRunTourCard(
                 step: .account, title: "you’re on a free account",
-                detail: "it has a limited number of free credits. if you already pay for openai, claude or another ai, add that key in settings and use it right here.",
+                detail: "it has a limited number of free credits. if you already pay for openai, claude or another ai, add that key in settings and use it right here. " + Self.ownKeyNote,
                 symbol: "sparkles", primaryTitle: "add my key", secondaryTitle: "continue")
         case .talk where isShowingDemo:
             return FirstRunTourCard(

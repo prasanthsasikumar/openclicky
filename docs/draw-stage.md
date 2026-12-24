@@ -210,6 +210,16 @@ shape is worked out in the worker:
 | `{smiles: 'CC(=O)Oc1ccccc1C(=O)O'}` | any other, as SMILES: atoms (lowercase in an aromatic ring, `[Na+]` `[NH4+]` `[nH]` in brackets), bonds `- = # :`, branches, ring closures (`1`, `%12`) |
 | `{atoms: ['C', 'C', 'O'], bonds: [[0, 1], [1, 2]]}` | or as lists, `[a, b, 2]` for a double bond |
 
+`style: 'flat'` draws the structural formula instead, in pen on the card, the way a chemistry book writes it (issue
+#119: models asked for a structure built one from circles, lines and words, and got it wrong). A corner or a line's
+end with no letter is a carbon; an end carbon is written (CH₃), and so is every other element with its hydrogens
+(OH, NH₂, Cl); a double bond is two lines (the second inside a ring), a triple bond three; an aromatic ring has a
+circle in it. The places are the 3D shape seen from its flat side and then pulled flat: every bond one length, 120°
+at a corner, straight through a triple bond, a ring a regular polygon, what hangs off a ring pointing out of it.
+`m.label(atom, words)` writes beside the atom with a thin line to it and `m.atom('O')` gives `{x, y}`. The prompt
+tells the model to use it for a structure, isomers, a functional group or a reaction's equation, to keep the 3D model
+for shape in space, and never to place atoms and bonds by hand.
+
 Hydrogens left out are added up to each atom's usual valence. Options: `style: 'space'` (space-filling), `labels`
 (`false`, or `'all'` on a small molecule; by default each element's name is tagged once, on its outermost atom),
 `spin`, `tilt`, `turn`. It hands back `m.label(atom, words)`, `m.atom(atom)` and `m.view({...})`; an atom is a number

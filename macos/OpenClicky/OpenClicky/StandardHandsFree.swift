@@ -51,6 +51,10 @@ nonisolated struct UtteranceDetector {
     private(set) var noiseFloor: Float = minimumLevel / levelOverNoise
     private var recentLevels: [Float] = []
     private(set) var isInTurn = false
+    /// Frames of quiet heard after `resumeListening` before a turn may start.
+    static let quietFramesToJoin = 5
+    private var waitsForQuiet = false
+    private var quietRun = 0
     private var recentFrames: [[Float]] = []
     private var recentWasSpeech: [Bool] = []
     private var turn: [Float] = []
@@ -85,6 +89,15 @@ nonisolated struct UtteranceDetector {
         endTurn()
     }
 
+    /// Listening again after Clicky answered: the room is still known (a reset would spend a
+    /// second relearning it, deaf to the first words), but a voice already going is someone who
+    /// began during the answer, so no turn starts until a moment of quiet: never half a sentence.
+    mutating func resumeListening() {
+        endTurn()
+        waitsForQuiet = true
+        quietRun = 0
+    }
+
     private mutating func endTurn() {
         isInTurn = false
         recentFrames.removeAll()
@@ -100,6 +113,11 @@ nonisolated struct UtteranceDetector {
         let level = Self.level(frame)
         noteLevel(level)
         let speech = isSpeech(level: level)
+        if waitsForQuiet {
+            quietRun = speech ? 0 : quietRun + 1
+            guard quietRun >= Self.quietFramesToJoin else { return nil }
+            waitsForQuiet = false
+        }
         guard isInTurn else {
             recentFrames.append(frame)
             recentWasSpeech.append(speech)
@@ -176,6 +194,9 @@ nonisolated enum HandsFreeSignOff {
 nonisolated final class StandardHandsFreeListener: @unchecked Sendable {
     private let queue = DispatchQueue(label: "org.openclicky.handsfree.audio")
     private var engine = AVAudioEngine()
+    /// A chosen microphone that is not the Mac's default, recorded without an engine (see
+    /// `InputOnlyMicrophone`); nil when `engine` records.
+    private var separateMicrophone: InputOnlyMicrophone?
     private var detector = UtteranceDetector()
     private var pending: [Float] = []
     private var isRunning = false
@@ -206,7 +227,7 @@ nonisolated final class StandardHandsFreeListener: @unchecked Sendable {
         }
         guard changed else { return }
         queue.async {
-            self.detector.reset()
+            self.detector.resumeListening()
             self.pending.removeAll()
         }
     }
@@ -222,28 +243,47 @@ nonisolated final class StandardHandsFreeListener: @unchecked Sendable {
 
     private func startOnQueue(preferredMicrophoneUID: String?) throws {
         guard !isRunning else { return }
-        MicrophoneDevices.apply(preferredUID: preferredMicrophoneUID, to: engine)
-        let inputNode = engine.inputNode
-        let hardwareFormat = MicrophoneDevices.tapFormat(of: inputNode)
+        var chosenDeviceID: AudioDeviceID?
+        if MicrophoneDevices.choiceDiffersFromDefault(preferredUID: preferredMicrophoneUID) {
+            chosenDeviceID = MicrophoneDevices.deviceIDToSelect(preferredUID: preferredMicrophoneUID)
+        }
+        if chosenDeviceID == nil {
+            MicrophoneDevices.apply(preferredUID: preferredMicrophoneUID, to: engine)
+        }
+        // The chosen device's own format when it records on its own; the engine's otherwise. The
+        // engine's input is only touched when it records: touching it opens the Mac's default input.
+        let hardwareFormat = chosenDeviceID.flatMap(InputOnlyMicrophone.expectedFormat(deviceID:)) ?? MicrophoneDevices.tapFormat(of: engine.inputNode)
         guard hardwareFormat.sampleRate > 0, hardwareFormat.channelCount > 0,
               let monoFormat = AVAudioFormat(standardFormatWithSampleRate: hardwareFormat.sampleRate, channels: 1),
               let targetFormat = AVAudioFormat(standardFormatWithSampleRate: Double(UtteranceDetector.sampleRate), channels: 1),
               let converter = AVAudioConverter(from: monoFormat, to: targetFormat) else {
             throw RealtimeVoiceError.audio("no microphone input available")
         }
-        inputNode.installTap(onBus: 0, bufferSize: 4096, format: hardwareFormat) { [weak self] buffer, _ in
+        let handleBuffer: @Sendable (AVAudioPCMBuffer) -> Void = { [weak self] buffer in
             guard let self, self.accepting.withLock({ $0 }) else { return }
             guard let samples = Self.resample(buffer, monoFormat: monoFormat, converter: converter, targetFormat: targetFormat) else { return }
             self.queue.async { self.consume(samples) }
         }
-        engine.prepare()
-        try engine.start()
+        if let chosenDeviceID {
+            let microphone = try InputOnlyMicrophone(deviceID: chosenDeviceID, onBuffer: handleBuffer)
+            guard microphone.format.sampleRate == hardwareFormat.sampleRate else {
+                throw RealtimeVoiceError.audio("the microphone runs at \(Int(microphone.format.sampleRate)) Hz, not \(Int(hardwareFormat.sampleRate)) Hz")
+            }
+            try microphone.start()
+            separateMicrophone = microphone
+        } else {
+            engine.inputNode.installTap(onBus: 0, bufferSize: 4096, format: hardwareFormat) { buffer, _ in handleBuffer(buffer) }
+            engine.prepare()
+            try engine.start()
+        }
         isRunning = true
         AppLog.append("hands-free (standard): microphone open, \(Int(hardwareFormat.sampleRate)) Hz × \(hardwareFormat.channelCount) ch")
     }
 
     private func stopOnQueue() {
         guard isRunning else { return }
+        separateMicrophone?.stop()
+        separateMicrophone = nil
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
         engine = AVAudioEngine()

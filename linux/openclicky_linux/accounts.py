@@ -227,7 +227,11 @@ def _refresh(force: bool, now: float | None) -> str:
         return "refreshed"
     if 400 <= reply.status < 500 and reply.status != 429:
         applog.append(f"sign-in: refresh refused ({reply.status}); signing out")
+        was_guest = not settings.account_email
         sign_out()
+        # A guest has nothing to type to get back in: this computer's guest is simply signed in again.
+        if was_guest and start_guest(settings.backend_url).kind == "signed_in":
+            return "refreshed"
         return "signed out"
     applog.append(f"sign-in: refresh failed ({reply.status}), session kept")
     return "failed"
@@ -249,3 +253,18 @@ def billing(settings=None) -> dict | None:
             return _json(response.read())
     except (urllib.error.URLError, OSError, TimeoutError):
         return None
+
+
+NO_AUTOMATIC_GUEST = "noAutomaticGuest"
+
+
+def sign_in_a_guest_if_nothing_answers() -> None:
+    """At start: with no account and no key, nothing could answer a question, and the person would
+    have to find Settings to fix it. This computer's guest (the free credits) is signed in instead,
+    unless they signed out themselves."""
+    from . import preferences
+    from .onboarding import answers_source_sentence
+
+    if preferences.get(NO_AUTOMATIC_GUEST) or answers_source_sentence() is not None:
+        return
+    start_guest()

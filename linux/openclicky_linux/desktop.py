@@ -9,7 +9,8 @@ On Wayland the selections are owned through `x_selection.SelectionOwner`, and th
 until the compositor has taken the words up: sent any earlier, a Wayland app pasted the clipboard
 from before. If it never does, nothing is typed and the words stay on the clipboard.
 
-The orb is a small pill at the bottom of the screen showing the take's phase. It is a popup
+The orb is a small pill at the bottom of the screen showing the take's phase, as the Mac's: two
+dashes at rest, bars and "listening…" while it listens, a spinner, a tick or a warning with a line. It is a popup
 (override-redirect) window: it never takes the focus, so the paste still goes to the app in front.
 """
 
@@ -175,27 +176,29 @@ class ClipboardPaster:
 
 _ORB_CSS = b"""
 .openclicky-orb-window { background-color: transparent; }
-.openclicky-orb { background-color: rgba(28, 26, 24, 0.92); border-radius: 18px; padding: 8px 16px; }
-.openclicky-orb label { color: #f4f1ec; font-size: 13px; }
-.openclicky-orb.listening { box-shadow: inset 0 0 0 2px #f0452b; }
-.openclicky-orb.failed label { color: #ffb4a6; }
-.openclicky-orb.small label { font-size: 11px; }
-.openclicky-orb.large label { font-size: 16px; }
-.openclicky-orb.small { padding: 5px 12px; border-radius: 14px; }
-.openclicky-orb.large { padding: 11px 20px; border-radius: 22px; }
-.openclicky-orb.light { background-color: rgba(246, 243, 238, 0.95); }
-.openclicky-orb.light label { color: #1c1a18; }
-.openclicky-orb.light.failed label { color: #b3261e; }
-.openclicky-orb.resting { opacity: 0.75; }
+.openclicky-orb { background-color: #292929; border-radius: 999px; padding: 0 14px; margin: 10px; min-height: 30px;
+  border: 1px solid rgba(255,255,255,0.08); box-shadow: 0 3px 8px rgba(0,0,0,0.22); }
+.openclicky-orb.expanded { min-width: 192px; }
+.openclicky-orb.resting { min-width: 48px; padding: 0 14px; }
+.openclicky-orb label { color: rgba(255,255,255,0.92); font-size: 9pt; font-weight: 500; }
+.openclicky-orb .orb-mark { color: rgba(255,255,255,0.92); font-size: 9pt; font-weight: 800; }
+.openclicky-orb.small { min-height: 20px; padding: 0 10px; }
+.openclicky-orb.small.resting { min-width: 18px; }
+.openclicky-orb.large { min-height: 36px; padding: 0 18px; }
+.openclicky-orb.large label { font-size: 10.5pt; }
+.openclicky-orb.coral { background-color: #E35436; }
+.openclicky-orb.light { background-color: #EDEDED; border-color: rgba(255,255,255,0.9); }
+.openclicky-orb.light label, .openclicky-orb.light .orb-mark { color: #333333; }
+.oc-flat .openclicky-orb { margin: 0; box-shadow: none; border-radius: 0; }
 """
 
-_PHASE_LABELS = {"listening": "● listening", "working": "…", "done": "✓", "failed": "✕"}
+_PHASE_MARKS = {"done": "✓", "failed": "!"}
 
 
 class OrbWindow:
     """The orb, as Settings → The Orb has it: when it shows, where, its size and theme. Resting
-    ("always"), it is a small pill that says how to dictate."""
-    BOTTOM_MARGIN = 72
+    ("always"), it is a small pill with two dashes; the dictation key shows when the pointer is over it."""
+    BOTTOM_MARGIN = 18
     TOP_MARGIN = 36
     SIDE_MARGIN = 24
 
@@ -203,27 +206,32 @@ class OrbWindow:
         provider = Gtk.CssProvider()
         provider.load_from_data(_ORB_CSS)
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
-        self.window = Gtk.Window(type=Gtk.WindowType.POPUP)
-        self.window.set_accept_focus(False)
-        self.window.set_keep_above(True)
-        # Round corners need a see-through window, which only a compositor can draw; without one
-        # the pill is drawn square, so no white corners show behind it.
-        screen = self.window.get_screen()
-        if screen.is_composited() and screen.get_rgba_visual() is not None:
-            self.window.set_visual(screen.get_rgba_visual())
-            self.window.set_app_paintable(True)
-            self.window.get_style_context().add_class("openclicky-orb-window")
-        else:
-            provider_square = Gtk.CssProvider()
-            provider_square.load_from_data(b".openclicky-orb { border-radius: 0; }")
-            Gtk.StyleContext.add_provider_for_screen(screen, provider_square, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1)
-        self._box = Gtk.Box()
+        # Round corners and the shadow need a see-through window, which only a compositor can draw;
+        # without one the pill is drawn square (`.oc-flat`), so no white corners show behind it.
+        from . import style
+
+        self.window = style.floating_window()
+        self._margin = 10 if style.is_composited() else 0
+        self._box = Gtk.Box(spacing=8)
         self._box.get_style_context().add_class("openclicky-orb")
+        # What leads the line: the resting dashes, the listening bars, the working spinner (all drawn), or a mark.
+        self._drawing = Gtk.DrawingArea()
+        self._drawing.set_valign(Gtk.Align.CENTER)
+        self._drawing.connect("draw", self._draw)
+        self._mark = Gtk.Label()
+        self._mark.get_style_context().add_class("orb-mark")
         self.label = Gtk.Label()
-        self._box.add(self.label)
+        self.label.set_ellipsize(3)  # end
+        self.label.set_max_width_chars(34)
+        self.label.set_xalign(0)
+        self._box.pack_start(self._drawing, False, False, 0)
+        self._box.pack_start(self._mark, False, False, 0)
+        self._box.pack_start(self.label, True, True, 0)
         self.window.add(self._box)
         self.orb = orb
         self.resting_hint = resting_hint
+        self._phase = 0.0
+        self._ticking: int | None = None
         self.shows, self.position, self.size, self.theme = "whileDictating", "bottom", "normal", "dark"
         if settings is not None:
             self.apply(settings)
@@ -233,37 +241,96 @@ class OrbWindow:
         """Settings → The Orb, at once."""
         self.shows, self.position, self.size, self.theme = settings.orb_shows, settings.orb_position, settings.orb_size, settings.orb_theme
         style = self._box.get_style_context()
-        for name in ("small", "large", "light"):
+        for name in ("small", "large", "light", "coral"):
             style.remove_class(name)
         if self.size != "normal":
             style.add_class(self.size)
-        if self.theme == "light":
-            style.add_class("light")
+        if self.theme in ("light", "coral"):
+            style.add_class(self.theme)
         self.update(self.orb)
+
+    def _ink(self) -> tuple[float, float, float, float]:
+        return (0.2, 0.2, 0.2, 1) if self.theme == "light" else (1, 1, 1, 0.92)
+
+    def _draw(self, area, context) -> bool:
+        import math
+
+        width, height = area.get_allocated_width(), area.get_allocated_height()
+        context.set_source_rgba(*self._ink())
+        phase = self.orb.phase
+        if phase == "idle":
+            dash = 6 if self.size == "small" else 9
+            for index in range(2):
+                x = (width - (2 * dash + 6)) / 2 + index * (dash + 6)
+                context.rectangle(x, height / 2 - 1.25, dash, 2.5)
+            context.fill()
+        elif phase == "listening":
+            for index in range(5):
+                wobble = (math.sin(self._phase * 9 + index * 1.3) + 1) / 2
+                bar = max(3.0, 3 + 9 * (0.5 + 0.5 * wobble))
+                context.rectangle(index * 6, (height - bar) / 2, 3, bar)
+            context.fill()
+        elif phase == "working":
+            context.set_line_width(2)
+            context.set_line_cap(1)
+            red, green, blue, _alpha = self._ink()
+            for index in range(8):
+                angle = self._phase * 8 + index * math.pi / 4
+                context.set_source_rgba(red, green, blue, 0.15 + 0.85 * index / 7)
+                context.move_to(width / 2 + 3 * math.cos(angle), height / 2 + 3 * math.sin(angle))
+                context.line_to(width / 2 + 6 * math.cos(angle), height / 2 + 6 * math.sin(angle))
+                context.stroke()
+        return False
+
+    def _tick(self) -> bool:
+        if self.orb.phase not in ("listening", "working") or not self.window.get_visible():
+            self._ticking = None
+            return False
+        self._phase += 1 / 30
+        self._drawing.queue_draw()
+        return True
 
     def update(self, orb: OrbModel) -> None:
         style = self._box.get_style_context()
-        for phase in ("listening", "working", "done", "failed"):
+        for phase in ("listening", "working", "done", "failed", "expanded", "resting"):
             style.remove_class(phase)
-        style.remove_class("resting")
+        self._mark.set_no_show_all(True)
+        self._mark.hide()
+        self._drawing.set_no_show_all(False)
         if orb.phase == "idle":
             if self.shows != "always":
                 self.window.hide()
                 return
             style.add_class("resting")
-            self.label.set_text(f"● {self.resting_hint}" if self.resting_hint else "●")
-            self.window.resize(1, 1)
-            self.window.show_all()
-            self._place()
+            self._drawing.set_size_request(2 * (6 if self.size == "small" else 9) + 6, 12)
+            self.label.set_text("")
+            self.label.set_no_show_all(True)
+            self.label.hide()
+            self._box.set_tooltip_text(self.resting_hint or None)
+            self._show_window()
             return
         style.add_class(orb.phase)
-        prefix = _PHASE_LABELS.get(orb.phase, "")
-        # "● listening · release to transcribe", but "✓ moved to text box": the dot only follows a word.
-        separator = " · " if prefix[-1:].isalpha() else " "
-        self.label.set_text(f"{prefix}{separator}{orb.message}" if orb.message else prefix)
+        style.add_class("expanded")
+        self._box.set_tooltip_text(None)
+        self.label.set_no_show_all(False)
+        if orb.phase in ("listening", "working"):
+            self._drawing.set_size_request(28 if orb.phase == "listening" else 16, 16)
+            self.label.set_text(orb.message or ("listening…" if orb.phase == "listening" else "…"))
+            if self._ticking is None:
+                self._ticking = GLib.timeout_add(33, self._tick)
+        else:
+            self._drawing.set_no_show_all(True)
+            self._drawing.hide()
+            self._mark.set_no_show_all(False)
+            self._mark.set_text(_PHASE_MARKS.get(orb.phase, ""))
+            self.label.set_text(orb.message or "")
+        self._show_window()
+
+    def _show_window(self) -> None:
         # Shrinks to the new line: a window keeps its largest size unless asked for less.
         self.window.resize(1, 1)
         self.window.show_all()
+        self._drawing.queue_draw()
         self._place()
 
     def _place(self) -> None:
@@ -274,4 +341,7 @@ class OrbWindow:
         x = {"bottomLeft": area.x + self.SIDE_MARGIN,
              "bottomRight": area.x + area.width - width - self.SIDE_MARGIN}.get(self.position, area.x + (area.width - width) // 2)
         y = area.y + self.TOP_MARGIN if self.position == "top" else area.y + area.height - height - self.BOTTOM_MARGIN
-        self.window.move(x, y)
+        # The pill, not the see-through room for its shadow, sits at the margins.
+        margin = self._margin
+        x += {"bottomLeft": -margin, "bottomRight": margin}.get(self.position, 0)
+        self.window.move(x, y + (-margin if self.position == "top" else margin))

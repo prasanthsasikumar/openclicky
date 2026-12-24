@@ -142,7 +142,18 @@ nonisolated enum PlanCLIs {
 
     /// Claude Code, the newest copy on this Mac: an old install left in /usr/local/bin next to a
     /// current one in ~/.local/bin refused options the provider passes ("unknown option").
-    static func claudeCodePath(processRunner: PlanCLIProcessRunning = PlanCLIProcessRunner()) async -> String? {
+    ///
+    /// Remembered between questions (`PlanCLIPathCache`): the search starts a login shell and each
+    /// copy's `--version`, about half a second that used to come before every answer. Settings
+    /// passes `refreshing` so a copy installed a moment ago is seen at once.
+    static func claudeCodePath(refreshing: Bool = false) async -> String? {
+        await pathCache.path(named: "claude", refreshing: refreshing) { await findClaudeCodePath() }
+    }
+
+    static let pathCache = PlanCLIPathCache()
+
+    /// The search itself, every time it is called.
+    static func findClaudeCodePath(processRunner: PlanCLIProcessRunning = PlanCLIProcessRunner()) async -> String? {
         var candidates = commonInstallDirectories(homeDirectory: realHomeDirectory)
             .map { "\($0)/claude" }
             .filter { FileManager.default.isExecutableFile(atPath: $0) }
@@ -183,7 +194,9 @@ nonisolated enum PlanCLIs {
             return false
         }?.path
     }
-    static func codexPath() async -> String? { await locateExecutable(named: "codex") }
+    static func codexPath(refreshing: Bool = false) async -> String? {
+        await pathCache.path(named: "codex", refreshing: refreshing) { await locateExecutable(named: "codex") }
+    }
 
     // MARK: signed in or not
 
@@ -244,12 +257,12 @@ nonisolated enum PlanCLIs {
 
     /// Locates Claude Code and checks it, off the main actor.
     static func claudeCodeStatus() async -> PlanCLIStatus {
-        await claudeCodeStatus(executablePath: await claudeCodePath())
+        await claudeCodeStatus(executablePath: await claudeCodePath(refreshing: true))
     }
 
     /// Locates Codex and checks it, off the main actor.
     static func codexStatus() async -> PlanCLIStatus {
-        await codexStatus(executablePath: await codexPath())
+        await codexStatus(executablePath: await codexPath(refreshing: true))
     }
 
     // MARK: the environment a plan CLI runs in
@@ -443,5 +456,43 @@ nonisolated private final class PlanCLIProcessRunState: @unchecked Sendable {
     func output(exitStatus: Int32) -> PlanCLIProcessOutput {
         lock.lock(); defer { lock.unlock() }
         return PlanCLIProcessOutput(exitStatus: exitStatus, standardOutput: standardOutput, standardError: standardError, timedOut: timedOut)
+    }
+}
+
+/// Where a plan's command-line tool was found, remembered for a while so a question does not wait
+/// for the search again. A remembered path is used only while its file is still there and it is
+/// younger than `lifetimeSeconds` (a newer copy installed elsewhere is picked up by then); "not
+/// found" is never remembered, so a tool installed a moment ago answers the next question; and two
+/// questions at once share one search.
+actor PlanCLIPathCache {
+    private struct RememberedPath {
+        let path: String
+        let foundAt: Date
+    }
+
+    private let lifetimeSeconds: TimeInterval
+    private let isExecutableFile: @Sendable (String) -> Bool
+    private var rememberedPaths: [String: RememberedPath] = [:]
+    private var searchesUnderWay: [String: Task<String?, Never>] = [:]
+
+    init(lifetimeSeconds: TimeInterval = 600,
+         isExecutableFile: @escaping @Sendable (String) -> Bool = { FileManager.default.isExecutableFile(atPath: $0) }) {
+        self.lifetimeSeconds = lifetimeSeconds
+        self.isExecutableFile = isExecutableFile
+    }
+
+    func path(named executableName: String, refreshing: Bool = false, now: Date = Date(),
+              locate: @escaping @Sendable () async -> String?) async -> String? {
+        if !refreshing, let remembered = rememberedPaths[executableName],
+           now.timeIntervalSince(remembered.foundAt) < lifetimeSeconds, isExecutableFile(remembered.path) {
+            return remembered.path
+        }
+        if let searchUnderWay = searchesUnderWay[executableName] { return await searchUnderWay.value }
+        let search = Task { await locate() }
+        searchesUnderWay[executableName] = search
+        let foundPath = await search.value
+        searchesUnderWay[executableName] = nil
+        rememberedPaths[executableName] = foundPath.map { RememberedPath(path: $0, foundAt: now) }
+        return foundPath
     }
 }

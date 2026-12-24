@@ -18,6 +18,10 @@ enum LocalAskDecision: Equatable {
     case rewrite(newText: String)
     /// Asked to fix or polish text that came back word for word: nothing to paste, say so.
     case textAlreadyReadsWell
+    /// Thanks or goodbye, answered on the Mac (the local lane's matcher; the rung never makes it).
+    case chitChat(reply: String)
+    /// Found on screen on this Mac (local pointing): point at it, and click it when asked to and safe.
+    case point(ScreenCaption, intent: ScreenRequest.Intent, via: String)
     /// The ordinary path, with its pause and screenshot; `reason` is for the log.
     case cloud(reason: String)
 }
@@ -77,6 +81,8 @@ struct LocalAskRung {
         case .quickAction(let toolName, _): log("local rung: \(toolName) in \(seconds) s")
         case .rewrite(let newText): log("local rung: rewrite \(writingTarget?.text.count ?? 0)→\(newText.count) chars in \(seconds) s")
         case .textAlreadyReadsWell: log("local rung: rewrite unchanged, already reads well in \(seconds) s")
+        case .chitChat: log("local rung: chit-chat in \(seconds) s")
+        case .point: log("local rung: point in \(seconds) s")
         case .cloud(let reason): log("local rung: cloud (\(reason)) in \(seconds) s")
         }
         return decision

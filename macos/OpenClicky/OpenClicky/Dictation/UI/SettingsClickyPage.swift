@@ -86,26 +86,29 @@ extension SettingsCatalog {
                            "mac voice", "premium voice", "siri", "credits", "allowance", "left"],
                 view: AnyView(SpeechVoiceRows(openKeysPage: { [companionManager] in companionManager.showSettings(.account) }))),
         ]
-        // Fast voice runs on OpenAI Realtime or Gemini Live, which need an own OpenAI or Gemini key;
-        // without one its switch would do nothing, so the row shows the way to a key instead.
+        // No "fast voice" mode (2026-12-20): an OpenAI or Gemini key just makes replies faster, and
+        // this row says so. With a key, its switch is the way out for someone who wants their
+        // other answer source (a Claude plan) to reply instead.
         if usesRealtime {
+            let credentials = ProviderCredentials(settings: OpenClickyConfiguration.settings)
+            let keyName: String? = credentials.openAIKey != nil ? "OpenAI" : (credentials.geminiKey != nil ? "Gemini" : nil)
+            let detail = FastReplies.fastRepliesOn(keyName: keyName)
             items += [
                 SettingsItem(
-                    id: "clicky.fastVoice",
-                    title: "Fast voice", detail: "Talks back instantly, over OpenAI Realtime or Gemini Live.",
-                    keywords: ["realtime", "voice", "fast", "openai", "gemini", "live"],
+                    id: "clicky.fastReplies",
+                    title: FastReplies.title, detail: detail,
+                    keywords: ["realtime", "voice", "fast", "fast voice", "faster", "openai", "gemini", "live", "speed"],
                     view: AnyView(CompanionSwitchRow(
-                        title: "Fast voice", detail: "Talks back instantly, over OpenAI Realtime or Gemini Live.",
+                        title: FastReplies.title, detail: detail,
                         publisher: companionManager.$isRealtimeVoiceEnabled.eraseToAnyPublisher(),
                         initialValue: companionManager.isRealtimeVoiceEnabled,
                         set: { [companionManager] in companionManager.setRealtimeVoiceEnabled($0) }))),
             ]
             // Only worth a choice when both can run here.
-            let credentials = ProviderCredentials(settings: OpenClickyConfiguration.settings)
             if credentials.geminiKey != nil, credentials.openAIKey != nil || credentials.accountToken != nil {
                 items.append(SettingsItem(
                     id: "clicky.realtimeProvider",
-                    title: "Fast voice with", detail: "Who talks back in fast voice and hands-free.",
+                    title: "Fast replies with", detail: "Who talks back when replies are fast, hands-free too.",
                     keywords: ["realtime", "gemini", "openai", "live", "provider", "fast voice", "hands-free"],
                     view: AnyView(RealtimeProviderRow(changed: { [companionManager] in companionManager.realtimeProviderChanged() }))))
             }
@@ -113,9 +116,8 @@ extension SettingsCatalog {
         // Hands-free works on every lane that can answer: instantly with fast voice, otherwise
         // the standard lane hears each turn on this Mac once the person stops talking.
         if usesRealtime || OpenClickyConfiguration.isConfigured {
-            let detail = usesRealtime
-                ? "Hands-free: just talk, no keys. Instant with fast voice on."
-                : "Hands-free: just talk, no keys. Clicky answers once you stop talking."
+            let tapLabel = companionManager.activeTalkShortcut.keycapLabel
+            let detail = "Hands-free: just talk, no keys. Tap \(tapLabel) twice to start, once to stop."
             items.append(SettingsItem(
                 id: "clicky.alwaysListening",
                 title: "Always listening", detail: detail,
@@ -128,10 +130,10 @@ extension SettingsCatalog {
         }
         if !usesRealtime {
             items.append(SettingsItem(
-                id: "clicky.fastVoiceNeedsKey",
-                title: "Fast voice", detail: "Instant replies need your own OpenAI or Gemini key. Without one, Clicky answers in the standard voice.",
-                keywords: ["realtime", "voice", "fast", "hands-free", "always listening", "openai", "gemini", "key"],
-                view: AnyView(SettingsRow(title: "Fast voice", detail: "Instant replies need your own OpenAI or Gemini key. Without one, Clicky answers in the standard voice.") {
+                id: "clicky.fastRepliesNeedKey",
+                title: FastReplies.title, detail: FastReplies.fastRepliesNeedAKey,
+                keywords: ["realtime", "voice", "fast", "fast voice", "faster", "speed", "openai", "gemini", "key"],
+                view: AnyView(SettingsRow(title: FastReplies.title, detail: FastReplies.fastRepliesNeedAKey) {
                     Button("Add Key…") { companionManager.showSettings(.account) }
                         .pointerCursor()
                 })))
@@ -150,6 +152,18 @@ extension SettingsCatalog {
                 view: AnyView(Text(EmailAppRow.footerText).font(SettingsLook.caption).foregroundStyle(.secondary))),
         ]
         return items
+    }
+}
+
+/// The words for fast replies: what a realtime key gives, said plainly instead of a mode.
+enum FastReplies {
+    static let title = "Fast replies"
+    /// The 2 s and 7 s are the median times to an answer measured on 2026-12-03 (fast voice 1.8 s,
+    /// the ask lane 6.8 s).
+    static let fastRepliesNeedAKey = "Add an OpenAI or Gemini key for faster replies: about 2 seconds instead of 7."
+    static func fastRepliesOn(keyName: String?) -> String {
+        let who = keyName.map { "your \($0) key" } ?? "Clicky"
+        return "On: \(who) answers out loud in about 2 seconds. Switch off to have your other answer source reply instead."
     }
 }
 
@@ -204,7 +218,7 @@ struct RealtimeProviderRow: View {
 
     var body: some View {
         let _ = shellSettingsRevision.revision
-        SettingsRow(title: "Fast voice with", detail: "Who talks back in fast voice and hands-free. Automatic is OpenAI, whose pointing is tuned best.") {
+        SettingsRow(title: "Fast replies with", detail: "Who talks back when replies are fast, hands-free too. Automatic is OpenAI, whose pointing is tuned best.") {
             Picker("", selection: Binding(
                 get: { Self.tag(forSetting: OpenClickyConfiguration.settings.realtimeProvider) },
                 set: { tag in
@@ -382,21 +396,24 @@ struct OnThisMacRow: View {
     @ObservedObject var settings: DictationSettings
 
     static let title = "Simple requests stay on this Mac"
-    static let detail = "Opening apps and websites, folders, volume, playback and rewrites are understood by Apple Intelligence on this Mac: no screenshot is sent and no answer credits are used."
-    static let realtimeNote = "Not used while your OpenAI key answers out loud."
+    static let detail = "Opening apps, websites and folders, searches, volume, playback, window tidying and rewrites are understood on this Mac: no screenshot is sent and no answer credits are used."
+    static func detailWithoutAppleModel(_ unavailableReason: String) -> String {
+        "Opening apps, websites and folders, searches, volume, playback and window tidying are understood on this Mac. Rewrites need Apple Intelligence (\(unavailableReason))."
+    }
+    /// Fast voice runs the plain matcher only, so rewrites are not promised there.
+    static let realtimeDetail = "Opening apps, websites and folders, searches, volume, playback and window tidying are understood on this Mac: OpenAI is not asked and no screenshot is sent."
 
     var body: some View {
         let unavailableReason = LocalAskModelAvailability.unavailableReason()
         let goesToRealtime = OpenClickyConfiguration.isConfigured && AccountCapabilities.current().usesRealtime
         SettingsRow(title: Self.title, detail: Self.detailShown(unavailableReason: unavailableReason, goesToRealtime: goesToRealtime)) {
             SettingsToggle(settings: settings, keyPath: \.answerSimpleRequestsOnThisMac)
-                .disabled(unavailableReason != nil)
         }
     }
 
     static func detailShown(unavailableReason: String?, goesToRealtime: Bool) -> String {
-        if let unavailableReason { return "Not available: \(unavailableReason)." }
-        return goesToRealtime ? detail + " " + realtimeNote : detail
+        if goesToRealtime { return realtimeDetail }
+        return unavailableReason.map(detailWithoutAppleModel) ?? detail
     }
 }
 

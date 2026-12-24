@@ -25,6 +25,8 @@ from .evdev import check_access
 
 RULE_PATH = Path("/etc/udev/rules.d/70-openclicky-input.rules")
 MODULES_PATH = Path("/etc/modules-load.d/openclicky-uinput.conf")
+# The .deb ships the same rule itself, so a packaged install never asks for the password.
+PACKAGED_RULE_PATH = Path("/usr/lib/udev/rules.d/70-openclicky-input.rules")
 # 70-: before systemd's 73-seat-late.rules, which turns the uaccess tag into the session's access.
 RULE = """\
 # OpenClicky (Wayland): lets the person at this computer read keyboards, mice and touchpads, and add
@@ -94,7 +96,7 @@ def is_granted() -> bool:
 
 
 def is_rule_installed() -> bool:
-    return RULE_PATH.exists()
+    return RULE_PATH.exists() or PACKAGED_RULE_PATH.exists()
 
 
 class SetupFailed(Exception):

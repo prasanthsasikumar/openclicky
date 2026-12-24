@@ -25,9 +25,13 @@ final class AppleSpeechTranscriptionProvider: BuddyTranscriptionProvider {
     let unavailableExplanation: String? = nil
     /// Dictation's pinned language (Settings → engine), when one is chosen; else the reply language.
     let preferredLocale: Locale?
+    /// Words that become a command (fast voice's local lane): on this Mac only, and only the
+    /// recogniser's own final words, never dictation's best guess after a failure.
+    let commandsOnly: Bool
 
-    init(preferredLocale: Locale? = nil) {
+    init(preferredLocale: Locale? = nil, commandsOnly: Bool = false) {
         self.preferredLocale = preferredLocale
+        self.commandsOnly = commandsOnly
     }
 
     func startStreamingSession(
@@ -43,6 +47,7 @@ final class AppleSpeechTranscriptionProvider: BuddyTranscriptionProvider {
             do {
                 return try await SpeechAnalyzerDictationSession.start(
                     preferredLocale: preferredLocale,
+                    strict: commandsOnly,
                     onTranscriptUpdate: onTranscriptUpdate,
                     onFinalTranscriptReady: onFinalTranscriptReady,
                     onError: onError)
@@ -54,9 +59,13 @@ final class AppleSpeechTranscriptionProvider: BuddyTranscriptionProvider {
         guard let speechRecognizer = Self.makeBestAvailableSpeechRecognizer(preferredLocale: preferredLocale) else {
             throw AppleSpeechTranscriptionProviderError(message: "dictation is not available on this mac.")
         }
+        guard LocalCommandRecognition.mayUseRecognizer(strict: commandsOnly, supportsOnDevice: speechRecognizer.supportsOnDeviceRecognition) else {
+            throw AppleSpeechTranscriptionProviderError(message: "this mac cannot recognise speech on device.")
+        }
 
         return try AppleSpeechTranscriptionSession(
             speechRecognizer: speechRecognizer,
+            strict: commandsOnly,
             onTranscriptUpdate: onTranscriptUpdate,
             onFinalTranscriptReady: onFinalTranscriptReady,
             onError: onError
@@ -107,14 +116,17 @@ private final class AppleSpeechTranscriptionSession: NSObject, BuddyStreamingTra
     private var finishedStretchesText = ""
     private var hasRequestedFinalTranscript = false
     private var hasDeliveredFinalTranscript = false
+    private let strict: Bool
 
     init(
         speechRecognizer: SFSpeechRecognizer,
+        strict: Bool = false,
         onTranscriptUpdate: @escaping (String) -> Void,
         onFinalTranscriptReady: @escaping (String) -> Void,
         onError: @escaping (Error) -> Void
     ) throws {
         self.recognitionRequest = SFSpeechAudioBufferRecognitionRequest()
+        self.strict = strict
         self.onTranscriptUpdate = onTranscriptUpdate
         self.onFinalTranscriptReady = onFinalTranscriptReady
         self.onError = onError
@@ -173,7 +185,8 @@ private final class AppleSpeechTranscriptionSession: NSObject, BuddyStreamingTra
 
         guard let error else { return }
 
-        if hasRequestedFinalTranscript && !latestRecognizedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        if LocalCommandRecognition.deliversGuessOnError(strict: strict),
+           hasRequestedFinalTranscript && !latestRecognizedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             deliverFinalTranscriptIfNeeded(latestRecognizedText)
         } else {
             onError(error)
@@ -204,6 +217,7 @@ private final class SpeechAnalyzerDictationSession: BuddyStreamingTranscriptionS
         var finalizedText = ""
         var volatileText = ""
         var hasRequestedFinalTranscript = false
+        var resultsFailed = false
     }
     private let state = OSAllocatedUnfairLock(initialState: State())
     private let analyzer: SpeechAnalyzer
@@ -213,9 +227,11 @@ private final class SpeechAnalyzerDictationSession: BuddyStreamingTranscriptionS
     private let onTranscriptUpdate: (String) -> Void
     private let onFinalTranscriptReady: (String) -> Void
     private let onError: (Error) -> Void
+    private var strict = false
 
     static func start(
         preferredLocale: Locale?,
+        strict: Bool = false,
         onTranscriptUpdate: @escaping (String) -> Void,
         onFinalTranscriptReady: @escaping (String) -> Void,
         onError: @escaping (Error) -> Void
@@ -241,12 +257,14 @@ private final class SpeechAnalyzerDictationSession: BuddyStreamingTranscriptionS
         let session = SpeechAnalyzerDictationSession(
             analyzer: analyzer, analyzerFormat: analyzerFormat, audioInput: audioInput,
             onTranscriptUpdate: onTranscriptUpdate, onFinalTranscriptReady: onFinalTranscriptReady, onError: onError)
+        session.strict = strict
         session.resultsTask = Task { [weak session] in
             do {
                 for try await result in transcriber.results {
                     session?.receive(text: String(result.text.characters), isFinal: result.isFinal)
                 }
             } catch {
+                session?.state.withLock { $0.resultsFailed = true }
                 session?.onError(error)
             }
         }
@@ -329,11 +347,22 @@ private final class SpeechAnalyzerDictationSession: BuddyStreamingTranscriptionS
         audioInput.finish()
         let analyzer = self.analyzer
         Task { [weak self] in
-            try? await analyzer.finalizeAndFinishThroughEndOfInput()
+            var finishFailed = false
+            do {
+                try await analyzer.finalizeAndFinishThroughEndOfInput()
+            } catch {
+                finishFailed = true
+            }
             await self?.resultsTask?.value
             guard let self else { return }
-            let finalTranscript = self.state.withLock { $0.finalizedText + $0.volatileText }
-            self.onFinalTranscriptReady(finalTranscript.trimmingCharacters(in: .whitespacesAndNewlines))
+            let (finalized, volatile, resultsFailed) = self.state.withLock { ($0.finalizedText, $0.volatileText, $0.resultsFailed) }
+            if let finalTranscript = LocalCommandRecognition.analyzerFinal(
+                strict: self.strict, finalized: finalized, volatile: volatile, failed: finishFailed || resultsFailed) {
+                self.onFinalTranscriptReady(finalTranscript.trimmingCharacters(in: .whitespacesAndNewlines))
+            } else if !resultsFailed {
+                // The results stream already reported its own error.
+                self.onError(AppleSpeechTranscriptionProviderError(message: "no final words"))
+            }
         }
     }
 
@@ -342,6 +371,28 @@ private final class SpeechAnalyzerDictationSession: BuddyStreamingTranscriptionS
         resultsTask?.cancel()
         let analyzer = self.analyzer
         Task { await analyzer.cancelAndFinishNow() }
+    }
+}
+
+/// The rules for words that become a command (`commandsOnly`), apart from the recognisers so they
+/// can be tested. Dictation (strict false) keeps its best guess; a command never acts on one.
+nonisolated enum LocalCommandRecognition {
+    /// Commands need on-device recognition: "nothing is sent" must hold on every Mac.
+    static func mayUseRecognizer(strict: Bool, supportsOnDevice: Bool) -> Bool {
+        !strict || supportsOnDevice
+    }
+
+    /// After an error, dictation pastes what it heard so far; a command does nothing.
+    static func deliversGuessOnError(strict: Bool) -> Bool {
+        !strict
+    }
+
+    /// SpeechAnalyzer's final: for a command, only finished words with no failure and no guess left.
+    static func analyzerFinal(strict: Bool, finalized: String, volatile: String, failed: Bool) -> String? {
+        guard strict else { return finalized + volatile }
+        guard !failed, volatile.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        let words = finalized.trimmingCharacters(in: .whitespacesAndNewlines)
+        return words.isEmpty ? nil : words
     }
 }
 

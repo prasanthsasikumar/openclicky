@@ -1,0 +1,526 @@
+{
+  "version": 1,
+  "fillers": [
+    "hey",
+    "hi",
+    "ok",
+    "okay",
+    "oh",
+    "so",
+    "now",
+    "um",
+    "uh",
+    "please",
+    "clicky",
+    "can you",
+    "could you",
+    "would you",
+    "will you",
+    "i want you to",
+    "just",
+    "for me",
+    "thanks",
+    "thank you"
+  ],
+  "trailingFillers": [
+    "please",
+    "for me",
+    "thanks",
+    "thank you",
+    "clicky"
+  ],
+  "neverLocal": [
+    "and",
+    "then",
+    "also",
+    "after that",
+    "it",
+    "that",
+    "this",
+    "them",
+    "or",
+    "but",
+    "plus",
+    "before",
+    "while"
+  ],
+  "questionOpeners": [
+    "how do i",
+    "how do you",
+    "how can i",
+    "how to",
+    "how would i",
+    "how should i",
+    "how's",
+    "hows",
+    "how about",
+    "what",
+    "what's",
+    "whats",
+    "why",
+    "where is",
+    "where are",
+    "where do",
+    "where's",
+    "wheres",
+    "which",
+    "who",
+    "who's",
+    "whos",
+    "when",
+    "can you show me how",
+    "could you show me how",
+    "show me how",
+    "teach me",
+    "explain",
+    "tell me about",
+    "tell me how",
+    "how",
+    "is there",
+    "do you",
+    "does"
+  ],
+  "chitChat": {
+    "thanks": [
+      "thanks",
+      "thank you",
+      "that's all",
+      "that's all i need",
+      "thanks that's all",
+      "that's all thanks",
+      "that's all i need thank you"
+    ],
+    "goodbye": [
+      "bye",
+      "goodbye",
+      "see you",
+      "see you later",
+      "bye for now"
+    ]
+  },
+  "screen": {
+    "controlWords": [
+      "button",
+      "link",
+      "tab",
+      "menu",
+      "icon",
+      "switch",
+      "toggle",
+      "checkbox",
+      "field"
+    ],
+    "ordinals": {
+      "first": 1,
+      "second": 2,
+      "third": 3,
+      "fourth": 4,
+      "fifth": 5,
+      "top": 1,
+      "last": -1
+    },
+    "ordinalKinds": [
+      "video",
+      "link",
+      "result",
+      "one",
+      "song",
+      "episode",
+      "clip",
+      "track",
+      "item"
+    ],
+    "patterns": [
+      {
+        "intent": "click",
+        "pattern": "(click|tap|press|select|double click)( on)? (the )?{target}"
+      },
+      {
+        "intent": "click",
+        "pattern": "send (this|the) (e-?mail|message|reply)",
+        "target": "send"
+      },
+      {
+        "intent": "click",
+        "pattern": "(play|open|pause|stop) the {target}",
+        "ordinalOnly": true
+      },
+      {
+        "intent": "show",
+        "pattern": "(where's|wheres|where is|show me) (the |my )?{target}",
+        "needsControlWord": true
+      }
+    ]
+  },
+  "sites": {
+    "youtube": "youtube",
+    "wikipedia": "wikipedia",
+    "maps": "maps",
+    "google maps": "maps",
+    "amazon": "amazon",
+    "google flights": "flights"
+  },
+  "actions": [
+    {
+      "tool": "minimize_all",
+      "platforms": [
+        "mac"
+      ],
+      "slots": {},
+      "arguments": {},
+      "patterns": [
+        "(minimi[sz]e|hide) (all|everything)( (the |my )?windows)?",
+        "(minimi[sz]e|hide) (all )?(the |my )?windows",
+        "clear (my |the )?(screen|desktop)"
+      ]
+    },
+    {
+      "tool": "restore_windows",
+      "platforms": [
+        "mac"
+      ],
+      "slots": {},
+      "arguments": {},
+      "patterns": [
+        "(bring|put) (back )?(all )?(the |my )?windows? back( up)?",
+        "(bring|put) back (all )?(the |my )?(windows?|everything)",
+        "bring (them |everything )?(all )?back",
+        "restore (all )?(the |my )?(windows?|everything)",
+        "un-?minimi[sz]e (all |everything|my |the )?(the |my )?(windows?)?",
+        "show (me )?(all )?(the |my )?windows( again| back)"
+      ]
+    },
+    {
+      "tool": "open_folder",
+      "platforms": [
+        "mac"
+      ],
+      "slots": {
+        "folder": "location"
+      },
+      "arguments": {},
+      "patterns": [
+        "(open|show)( me)? (my |the )?{folder}( folder)?",
+        "go to (my |the )?{folder}( folder)?"
+      ]
+    },
+    {
+      "tool": "open_url",
+      "platforms": [
+        "mac"
+      ],
+      "slots": {
+        "url": "url"
+      },
+      "arguments": {},
+      "patterns": [
+        "(open|go to) {url}"
+      ]
+    },
+    {
+      "tool": "check_email",
+      "platforms": [
+        "mac"
+      ],
+      "slots": {},
+      "arguments": {},
+      "patterns": [
+        "(check|read)( my)? (e-?mails?|mail|inbox)",
+        "any new (e-?mails?|mail)"
+      ]
+    },
+    {
+      "tool": "web_search",
+      "platforms": [
+        "mac"
+      ],
+      "slots": {
+        "query": "query"
+      },
+      "arguments": {
+        "site": "flights"
+      },
+      "patterns": [
+        "(search( for)?|find( me)?|look (up|for)|show me|check) (cheap |direct )?flights {query}"
+      ],
+      "avoid": [
+        "^(on|in|for)\\b"
+      ]
+    },
+    {
+      "tool": "web_search",
+      "platforms": [
+        "mac"
+      ],
+      "slots": {
+        "query": "query",
+        "site": "site"
+      },
+      "arguments": {},
+      "patterns": [
+        "(search|google|look up)( for)? {query} on {site}",
+        "(search|look up) {site} for {query}"
+      ],
+      "avoid": [
+        "\\bin (my|the)\\b"
+      ]
+    },
+    {
+      "tool": "web_search",
+      "platforms": [
+        "mac"
+      ],
+      "slots": {
+        "query": "query"
+      },
+      "arguments": {},
+      "patterns": [
+        "(search|look up)( for)? {query}"
+      ],
+      "avoid": [
+        "^(my|the|this|on|in) ",
+        "\\bin (my|the)\\b",
+        "\\bfor\\b"
+      ]
+    },
+    {
+      "tool": "web_search",
+      "platforms": [
+        "mac"
+      ],
+      "slots": {
+        "query": "query"
+      },
+      "arguments": {},
+      "patterns": [
+        "google( for)? {query}"
+      ],
+      "avoid": [
+        "^\\S+$",
+        "^(my|the|this|on|in) ",
+        "\\bin (my|the)\\b"
+      ]
+    },
+    {
+      "tool": "set_volume",
+      "platforms": [
+        "mac"
+      ],
+      "slots": {
+        "level": "level"
+      },
+      "arguments": {},
+      "patterns": [
+        "(set|change)( the)? volume( to)? {level}( percent)?",
+        "turn( the)? volume to {level}( percent)?",
+        "turn( the)? volume (up|down) to {level}( percent)?",
+        "volume( to)? {level}( percent)?",
+        "(the )?volume (up|down) to {level}( percent)?"
+      ]
+    },
+    {
+      "tool": "set_volume",
+      "platforms": [
+        "mac"
+      ],
+      "slots": {},
+      "arguments": {
+        "level": "0"
+      },
+      "patterns": [
+        "mute( the)?( sound| volume| audio)?"
+      ]
+    },
+    {
+      "tool": "set_volume",
+      "platforms": [
+        "mac"
+      ],
+      "slots": {},
+      "arguments": {
+        "change": "up"
+      },
+      "patterns": [
+        "(turn )?(the )?(volume|sound) up",
+        "turn (the volume|the sound) up",
+        "turn up (the )?(volume|sound)",
+        "(raise|increase) (the )?(volume|sound)",
+        "(make it |a bit )?louder"
+      ]
+    },
+    {
+      "tool": "set_volume",
+      "platforms": [
+        "mac"
+      ],
+      "slots": {},
+      "arguments": {
+        "change": "down"
+      },
+      "patterns": [
+        "(turn )?(the )?(volume|sound) down",
+        "turn (the volume|the sound) down",
+        "turn down (the )?(volume|sound)",
+        "(lower|decrease|reduce) (the )?(volume|sound)",
+        "(make it |a bit )?quieter"
+      ]
+    },
+    {
+      "tool": "media_control",
+      "platforms": [
+        "mac"
+      ],
+      "slots": {},
+      "arguments": {
+        "action": "pause"
+      },
+      "patterns": [
+        "(pause|stop)( the)? (music|song|track|playback)",
+        "pause"
+      ]
+    },
+    {
+      "tool": "media_control",
+      "platforms": [
+        "mac"
+      ],
+      "slots": {},
+      "arguments": {
+        "action": "play"
+      },
+      "patterns": [
+        "(resume|continue) the (music|song|track|playback)",
+        "resume( the)?( music| song| track| playback)?",
+        "play"
+      ]
+    },
+    {
+      "tool": "media_control",
+      "platforms": [
+        "mac"
+      ],
+      "slots": {},
+      "arguments": {
+        "action": "next"
+      },
+      "patterns": [
+        "(next|skip)( the)?( song| track| one)?",
+        "play the next (one|song|track)",
+        "skip (this|the) (song|track)"
+      ]
+    },
+    {
+      "tool": "media_control",
+      "platforms": [
+        "mac"
+      ],
+      "slots": {},
+      "arguments": {
+        "action": "previous"
+      },
+      "patterns": [
+        "(previous|last)( song| track| one)",
+        "play the (previous|last) (one|song|track)",
+        "go back a (song|track)"
+      ]
+    },
+    {
+      "tool": "play_music",
+      "platforms": [
+        "mac"
+      ],
+      "slots": {
+        "query": "query"
+      },
+      "arguments": {},
+      "patterns": [
+        "play {query}"
+      ],
+      "avoid": [
+        "\\b(video|videos|episode|episodes|movie|movies|film|clip|clips|game|games|recording|recordings|memo|memos|next|previous|again|back|last|first|second|third)\\b"
+      ]
+    },
+    {
+      "tool": "scroll",
+      "platforms": [
+        "mac"
+      ],
+      "slots": {
+        "direction": "direction"
+      },
+      "arguments": {},
+      "patterns": [
+        "scroll( a (little|bit))? {direction}( a (little|bit))?",
+        "page {direction}"
+      ]
+    },
+    {
+      "tool": "create_folder",
+      "platforms": [
+        "mac"
+      ],
+      "slots": {
+        "name": "name",
+        "folder": "location"
+      },
+      "arguments": {},
+      "patterns": [
+        "(create|make)( a)?( new)? folder (on|in) (my |the )?{folder} (called|named) {name}",
+        "(create|make)( a)?( new)? folder (called|named) {name} (on|in) (my |the )?{folder}"
+      ]
+    },
+    {
+      "tool": "open_app",
+      "platforms": [
+        "mac"
+      ],
+      "slots": {
+        "app": "name"
+      },
+      "arguments": {},
+      "patterns": [
+        "(open|launch|start|switch to)( up)? (my )?{app}( app| application)?"
+      ]
+    },
+    {
+      "tool": "browser_tab",
+      "platforms": [
+        "mac"
+      ],
+      "slots": {},
+      "arguments": {
+        "action": "close"
+      },
+      "patterns": [
+        "close (this|the|my)( current)? tab"
+      ]
+    },
+    {
+      "tool": "browser_tab",
+      "platforms": [
+        "mac"
+      ],
+      "slots": {},
+      "arguments": {
+        "action": "new"
+      },
+      "patterns": [
+        "(open )?(a )?new tab"
+      ]
+    },
+    {
+      "tool": "browser_tab",
+      "platforms": [
+        "mac"
+      ],
+      "slots": {},
+      "arguments": {
+        "action": "reopen"
+      },
+      "patterns": [
+        "reopen (the |my )?(last |closed |last closed )?tab",
+        "(bring back|undo close|restore) (the |my )?(last |closed )?tab"
+      ]
+    }
+  ]
+}

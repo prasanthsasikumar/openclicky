@@ -12,6 +12,7 @@ import Combine
 import Foundation
 import PostHog
 import ScreenCaptureKit
+import Speech
 import SwiftUI
 
 /// Snapshot of a finished agent turn, shown in the notch HUD's result card.
@@ -114,13 +115,24 @@ final class CompanionManager: ObservableObject {
 
     /// Speech-to-speech over OpenAI Realtime instead of transcribe → Claude → TTS. On by default
     /// when a backend token exists; falls back to the classic lane if the session cannot open.
-    @Published var isRealtimeVoiceEnabled: Bool = UserDefaults.standard.object(forKey: "isOpenClickyRealtimeVoiceEnabled") == nil
-        ? true
-        : UserDefaults.standard.bool(forKey: "isOpenClickyRealtimeVoiceEnabled")
+    @Published var isRealtimeVoiceEnabled: Bool = CompanionManager.fastRepliesAreOn(in: .standard)
+
+    /// Fast replies (OpenAI Realtime or Gemini Live, with a key) are on unless switched off on the
+    /// Clicky page. A new name: the old fast voice switch was often left off by accident, and every
+    /// request then went the slow way without anything saying so (2026-12-20).
+    nonisolated static let fastRepliesDefaultsKey = "openclicky.fastReplies"
+    nonisolated static func fastRepliesAreOn(in defaults: UserDefaults) -> Bool {
+        defaults.object(forKey: fastRepliesDefaultsKey) as? Bool ?? true
+    }
 
     /// Always-on listening (server VAD, barge-in) instead of push-to-talk. Session-only: a launch
     /// always starts in push-to-talk, so a forgotten hands-free toggle never greets the user out
     /// of nowhere the next day. (The old persisted key is cleared so nothing reads it again.)
+    /// Taps of the talk keys, told apart from holds: two quick taps switch hands-free on.
+    private var talkKeyTaps = TalkKeyTaps()
+    /// A press that might be a second tap, waiting to become a question (see handleShortcutTransition).
+    private var heldBackTalkPress: Task<Void, Never>?
+
     @Published var isAlwaysListening: Bool = {
         UserDefaults.standard.removeObject(forKey: "isOpenClickyAlwaysListening")
         return false
@@ -211,7 +223,7 @@ final class CompanionManager: ObservableObject {
 
     func setRealtimeVoiceEnabled(_ enabled: Bool) {
         isRealtimeVoiceEnabled = enabled
-        UserDefaults.standard.set(enabled, forKey: "isOpenClickyRealtimeVoiceEnabled")
+        UserDefaults.standard.set(enabled, forKey: Self.fastRepliesDefaultsKey)
         if enabled { warmUpRealtimeVoice() } else { realtimeVoiceClient.disconnect(reason: "realtime voice turned off") }
         // Hands-free carries on, on whichever lane is now the one.
         if isAlwaysListening { setAlwaysListening(true) }
@@ -287,10 +299,30 @@ final class CompanionManager: ObservableObject {
             guard let self, DrawStageSession.shared.state == .playing else { return }
             self.escapeStopsTheDrawing()
         }
+        realtimeVoiceClient.onPushToTalkAudio = { [weak self] pcm16 in
+            self?.localVoiceTurn?.append(pcm16: pcm16)
+        }
+        realtimeVoiceClient.decidePushToTalkTurnLocally = { [weak self] in
+            await self?.decideFastVoiceTurnLocally() ?? false
+        }
         realtimeVoiceClient.onResponseFinished = { [weak self] in
             guard let self, self.usesRealtimeVoice, self.voiceState != .listening, !self.aDrawingHasTheVoice else { return }
             self.voiceState = .idle
             self.scheduleTransientHideIfNeeded()
+        }
+        realtimeVoiceClient.onAnswerListening = { [weak self] change in
+            guard let self, self.usesRealtimeVoice else { return }
+            switch change {
+            case .started:
+                self.transientHideTask?.cancel()
+                self.transientHideTask = nil
+                self.voiceState = .listening
+            case .sent:
+                if self.voiceState == .listening { self.voiceState = .processing }
+            case .heardNothing:
+                if self.voiceState == .listening { self.voiceState = .idle }
+                self.scheduleTransientHideIfNeeded()
+            }
         }
         realtimeVoiceClient.onEvent = { line in print("🎙️ \(line)") }
         realtimeVoiceClient.onStopListeningRequested = { [weak self] in
@@ -410,6 +442,66 @@ final class CompanionManager: ObservableObject {
             AppLog.append("local rung: ready (\(model.displayName))")
         }
         return builtLocalAskRung
+    }
+    /// The local fast lane's matcher (`LocalCommandMatcher`), built once from the bundled vocabulary
+    /// with the installed apps read on the main actor, like the rung above. nil only when the
+    /// vocabulary is missing or does not parse.
+    private var builtLocalCommandMatcher: LocalCommandMatcher?
+    /// Fast voice: the on-device words of the push-to-talk turn under way (LocalLane/LocalVoiceTurn).
+    private var localVoiceTurn: LocalVoiceTurn?
+    /// Fast voice: the command done on this Mac, speaking or quiet.
+    private var localVoiceTask: Task<Void, Never>?
+    private var didAskSpeechPermissionForFastVoice = false
+    private var didLogNoSpeechPermissionForFastVoice = false
+    /// The local fast lane: the matcher on every Mac, Apple's model behind it where the Mac has one
+    /// (design: docs/superpowers/specs/2026-12-20-local-fast-lane-design.md).
+    private var localLane: LocalLane? {
+        if builtLocalCommandMatcher == nil, let vocabulary = FastLaneVocabulary.bundled() {
+            let installedAppNames = InstalledAppResolver.installedAppNamesOnThisMac()
+            let defaultBrowserName = InstalledAppResolver.defaultBrowserNameOnThisMac()
+            builtLocalCommandMatcher = LocalCommandMatcher(vocabulary: vocabulary, resolveApp: LocalCommandMatcher.strictAppResolver(
+                installedAppNames: installedAppNames, defaultBrowserName: defaultBrowserName))
+            AppLog.append("local lane: ready (vocabulary v\(vocabulary.version), \(vocabulary.actions.count) actions)")
+        }
+        guard let builtLocalCommandMatcher else { return nil }
+        return LocalLane(matcher: builtLocalCommandMatcher, rung: localAskRung,
+                         pointer: LocalPointer(source: LiveScreenCaptionSource(), ordinals: localOrdinalFinder))
+    }
+    /// Apple's model for "the first link", where the Mac can show it a picture (macOS 27); checked once.
+    private lazy var localOrdinalFinder: OrdinalFinder? = AppleScreenModelAvailability.makeOrdinalFinder()
+
+    /// What the ⌃⌥ lane does with something found on screen. It never presses a control that could
+    /// send, buy or delete (commit 8e0e066): it points and leaves that to them.
+    enum LocalPointPlan: Equatable {
+        case click
+        case pointOnly(say: String)
+        /// Not pointed at either: a macOS permission prompt is always theirs.
+        case refuse(say: String)
+    }
+
+    /// Spoken captions are on-screen text: a long one is cut, never read out whole.
+    nonisolated static let longestSpokenCaption = 40
+
+    nonisolated static func localPointPlan(intent: ScreenRequest.Intent, caption: ScreenCaption, via: String,
+                                           frontAppOwnsPoint: Bool, onSystemPrompt: Bool) -> LocalPointPlan {
+        if onSystemPrompt { return .refuse(say: "That's a macOS permission prompt. That one's yours to answer.") }
+        switch intent {
+        case .show:
+            return .pointOnly(say: "Here it is.")
+        case .click:
+            if ScreenNavigation.clickIsRisky(label: caption.text, text: caption.text) {
+                let shown = caption.text.count > longestSpokenCaption ? String(caption.text.prefix(longestSpokenCaption)) + "…" : caption.text
+                return .pointOnly(say: "Here's \(shown). I'll leave that one to you.")
+            }
+            if !frontAppOwnsPoint { return .pointOnly(say: "Here it is. It's not in the window in front, so I left it.") }
+            // Only the on-device model placed it ("the first link"): pointed at until measured.
+            if via == "apple model" { return .pointOnly(say: "Here it is.") }
+            return .click
+        }
+    }
+    /// Whether the ⌃⌥ lane tries the local fast lane for this turn.
+    nonisolated static func localLaneRuns(switchOn: Bool, isGuidedStepContinuation: Bool, laneExists: Bool) -> Bool {
+        switchOn && !isGuidedStepContinuation && laneExists
     }
     static let localAnswerSourceName = "this Mac"
     static let textAlreadyReadsWellSentence = "that already reads well, so i left it as it is."
@@ -536,6 +628,13 @@ final class CompanionManager: ObservableObject {
             speakWithSystemVoice(AccountLimitError.notOnPlan.message)
             return
         }
+        // No agent tool on this Mac (the downloaded app doesn't carry it): say so before starting,
+        // as the voice lane does by not routing there, instead of blaming the backend afterwards.
+        guard OpenClickyAgentClient.isToolInstalled else {
+            AppLog.append("agent: not started, the openclicky command-line tool isn't on this mac")
+            speakWithSystemVoice(OpenClickyAgentError.toolMissingMessage)
+            return
+        }
         interruptCurrentAnswer(includingAgentWork: true)
         if let threadId { lastAgentThreadId = threadId } else if startsNewThread { lastAgentThreadId = nil }
         lastTranscript = trimmedText
@@ -547,8 +646,17 @@ final class CompanionManager: ObservableObject {
             } catch is CancellationError {
             } catch {
                 print("⚠️ Agent follow-up error: \(error)")
+                AppLog.append("agent: failed (\(error.localizedDescription))")
                 agentActivityText = nil
-                speakCreditsErrorFallback()
+                // A failure of the agent tool is not the backend's: its stderr goes to the log, and
+                // the spoken sentence says where to look. Only another failure gets the backend one.
+                if let agentError = error as? OpenClickyAgentError {
+                    speakWithSystemVoice(agentError.message == OpenClickyAgentError.toolMissingMessage
+                        ? agentError.message
+                        : "the agent stopped with an error. the details are in openclicky's log.")
+                } else {
+                    speakCreditsErrorFallback()
+                }
             }
             await waitForSystemVoiceNoticeToEnd()
             if !Task.isCancelled {
@@ -703,6 +811,7 @@ final class CompanionManager: ObservableObject {
         stopActiveAnswer()
         islandReply.withdraw()
         currentResponseTask?.cancel()
+        localVoiceTask?.cancel()
         isAskInFlight = false
         askIslandStatus = nil
         if includingAgentWork { openClickyAgentClient.cancel() }
@@ -1563,7 +1672,8 @@ final class CompanionManager: ObservableObject {
             switch AskLaneEscape.target(dictationTakeInProgress: dictationTakeController.isTakeInProgress, askLaneCanBeStopped: askLaneCanBeStopped,
                                         realtimeIsBusy: usesRealtimeVoice && realtimeVoiceClient.isBusy,
                                         drawingIsPlaying: DrawStageSession.shared.state == .playing,
-                                        drawingIsOpen: DrawStageSession.shared.state == .open || DrawStageSession.shared.state == .bubble) {
+                                        drawingIsOpen: DrawStageSession.shared.state == .open || DrawStageSession.shared.state == .bubble,
+                                        handsFreeIsOn: isAlwaysListening) {
             case .dictationTake: dictationTakeController.handle(shortcutEvent)
             case .drawing:
                 escapeStopsTheDrawing()
@@ -1577,6 +1687,10 @@ final class CompanionManager: ObservableObject {
                 realtimeVoiceClient.stopSpeaking()
                 voiceState = .idle
                 showAskCaption("stopped", holdSeconds: 1.5)
+                TeacherPlugin.clearBoard(reason: "esc")
+            case .handsFree:
+                setAlwaysListening(false)
+                announceHandsFreeChange(how: "esc")
                 TeacherPlugin.clearBoard(reason: "esc")
             case .nothing:
                 // Nothing else to stop: esc takes a lesson off the screen.
@@ -1623,6 +1737,8 @@ final class CompanionManager: ObservableObject {
         Task { [weak self] in
             guard let self else { return }
             do {
+                // The warm-up may not have run yet (signed in or switched on after launch); without this the turn has no way to act.
+                self.configureRealtimeCallbacksIfNeeded()
                 try await self.realtimeVoiceClient.connectIfNeeded(mode: self.isAlwaysListening ? .alwaysOn : .pushToTalk)
                 await self.realtimeVoiceClient.sendTextTurn(trimmedText)
                 // A typed question is drawn like a spoken one: the draw gate first (the turn above
@@ -1639,14 +1755,14 @@ final class CompanionManager: ObservableObject {
 
     /// fn tapped twice with control held: always-on listening on or off. Fast voice when it is on;
     /// otherwise the standard lane listens on this Mac and asks as ⌃⌥ would.
-    func toggleHandsFree() {
+    func toggleHandsFree(how: String? = nil) {
         guard usesRealtimeVoice || OpenClickyConfiguration.isConfigured else {
             // Nothing could answer: no key, no plan and no account.
             streamCursorCaption(ProviderRouter.needsAnthropicKeySentence, holdSeconds: 6)
             return
         }
         setAlwaysListening(!isAlwaysListening)
-        announceHandsFreeChange(how: nil)
+        announceHandsFreeChange(how: how)
     }
 
     /// "that's all, thanks" while hands-free is on: the Realtime model called `stop_listening` and
@@ -1661,7 +1777,7 @@ final class CompanionManager: ObservableObject {
     /// the shortcut.
     private func announceHandsFreeChange(how: String?) {
         let feedback = isAlwaysListening
-            ? "hands-free is on. just talk, i'm listening. hold control and tap fn twice to stop."
+            ? "hands-free is on. just talk, i'm listening. tap \(activeTalkShortcut.keycapLabel) or press esc to stop."
             : "hands-free is off. hold \(activeTalkShortcut.spokenName) to talk."
         streamCursorCaption(feedback, holdSeconds: 6)
         let state = isAlwaysListening ? "on" : "off"
@@ -1671,6 +1787,55 @@ final class CompanionManager: ObservableObject {
     }
 
     private func handleShortcutTransition(_ transition: BuddyPushToTalkShortcut.ShortcutTransition) {
+        // Two quick taps of the talk keys switch hands-free on; one tap while it is on switches it
+        // off (TalkKeyTaps). A hold is a question, as always.
+        switch transition {
+        case .pressed:
+            let now = Date()
+            let mightBeSecondTap = talkKeyTaps.mightBeSecondTap(at: now)
+            talkKeyTaps.pressed(at: now)
+            if mightBeSecondTap {
+                // Held back from the microphone: the first tap's recording may still be closing,
+                // and a second tap must not start one. Still down after a tap's length, it is a question.
+                heldBackTalkPress = Task { @MainActor [weak self] in
+                    try? await Task.sleep(for: .seconds(TalkKeyTaps.longestTap))
+                    guard let self, !Task.isCancelled else { return }
+                    self.heldBackTalkPress = nil
+                    self.handleTalkTransitionInLane(.pressed)
+                }
+                return
+            }
+        case .released:
+            let pressWasHeldBack = heldBackTalkPress != nil
+            heldBackTalkPress?.cancel()
+            heldBackTalkPress = nil
+            switch talkKeyTaps.release(at: Date(), handsFreeIsOn: isAlwaysListening) {
+            case .toggleHandsFree:
+                // The tap's own press asked nothing: drop it quietly, as a shortcut would be.
+                if !pressWasHeldBack { handleTalkTransitionInLane(.cancelled) }
+                toggleHandsFree(how: "talk keys tapped")
+                return
+            case .dropQuietly:
+                // Too short to hold words (often the first of two taps): no "didn't catch that".
+                if !pressWasHeldBack { handleTalkTransitionInLane(.cancelled) }
+                return
+            case .question:
+                if pressWasHeldBack { return }
+            }
+        case .cancelled:
+            talkKeyTaps.cancelled()
+            if heldBackTalkPress != nil {
+                heldBackTalkPress?.cancel()
+                heldBackTalkPress = nil
+                return
+            }
+        case .none:
+            break
+        }
+        handleTalkTransitionInLane(transition)
+    }
+
+    private func handleTalkTransitionInLane(_ transition: BuddyPushToTalkShortcut.ShortcutTransition) {
         if usesRealtimeVoice {
             handleRealtimeShortcutTransition(transition)
             return
@@ -1855,6 +2020,9 @@ final class CompanionManager: ObservableObject {
             TeacherPlugin.clearBoard(reason: "a new question")
         }
         guidedStepPointedLocation = nil
+        // Every request's words, local or cloud, so a miss can be traced ("restore my windows"
+        // went to the cloud on 2026-12-20 and the log could not say what was heard).
+        if !isGuidedStepContinuation { AppLog.append("talk: you said: \(transcript.prefix(300))") }
 
         isAskInFlight = true
         // A guide's own "what's next?" never pauses: the person already let the task go ahead, and
@@ -1878,8 +2046,31 @@ final class CompanionManager: ObservableObject {
                 // Captured once: a second look costs up to 2.5 s with a Chromium app in front.
                 var writingTargetWasCaptured = false
                 var pauseAlreadyWaitedOut = false
-                if !isGuidedStepContinuation, dictationSettings.answerSimpleRequestsOnThisMac, let localAskRung {
-                    switch LocalAskRung.gate(transcript: transcript, replyLanguageCode: ReplyLanguage.currentCode) {
+                let localLane = self.localLane
+                if Self.localLaneRuns(switchOn: dictationSettings.answerSimpleRequestsOnThisMac, isGuidedStepContinuation: isGuidedStepContinuation, laneExists: localLane != nil),
+                   let localLane {
+                    let gate = LocalAskRung.gate(transcript: transcript, replyLanguageCode: ReplyLanguage.currentCode)
+                    var screenWasLookedFor = false
+                    if ReplyLanguage.currentCode == "en", localLane.matchesInstantly(transcript) {
+                        // The matcher settled it in milliseconds (or the pointer within its budget):
+                        // no pause, no caption, no screenshot.
+                        let decision = await localLane.decide(transcript: transcript, replyLanguageCode: ReplyLanguage.currentCode, writingTarget: nil, budgetSeconds: 0)
+                        guard !Task.isCancelled else { return }
+                        if case .cloud = decision {
+                            if case .screen = localLane.matcher.match(transcript) { screenWasLookedFor = true }
+                        } else {
+                            await performLocalDecision(decision, transcript: transcript, writingTarget: nil)
+                            await finishAskTurn()
+                            return
+                        }
+                    }
+                    if screenWasLookedFor {
+                        // Not found on screen here: straight to the cloud, never a second search.
+                        localRungOutcome = "screen_not_found"
+                    } else if localLane.rung == nil {
+                        // No on-device model: the matcher already had its say above.
+                        localRungOutcome = "no_on_device_model"
+                    } else { switch gate {
                     case .skip(let reason):
                         AppLog.append("local rung: gate skipped (\(reason))")
                         localRungOutcome = "gate_skipped"
@@ -1900,7 +2091,7 @@ final class CompanionManager: ObservableObject {
                             askIslandStatus = AskSendPause.caption
                             showAskCaptionAtOnce(AskSendPause.caption, holdSeconds: pauseSeconds + 1)
                             async let pauseRanOut = AskSendPause.waitOut(seconds: pauseSeconds)
-                            decision = await localAskRung.decide(transcript: transcript, writingTarget: earlyWritingTarget, budgetSeconds: budgetSeconds)
+                            decision = await localLane.decide(transcript: transcript, replyLanguageCode: ReplyLanguage.currentCode, writingTarget: earlyWritingTarget, budgetSeconds: budgetSeconds)
                             if case .cloud = decision {
                                 guard await pauseRanOut else { return }
                                 askIslandStatus = nil
@@ -1908,7 +2099,7 @@ final class CompanionManager: ObservableObject {
                                 pauseAlreadyWaitedOut = true
                             }
                         } else {
-                            decision = await localAskRung.decide(transcript: transcript, writingTarget: earlyWritingTarget, budgetSeconds: budgetSeconds)
+                            decision = await localLane.decide(transcript: transcript, replyLanguageCode: ReplyLanguage.currentCode, writingTarget: earlyWritingTarget, budgetSeconds: budgetSeconds)
                         }
                         if case .cloud(let reason) = decision {
                             localRungOutcome = "cloud_" + reason.lowercased().replacingOccurrences(of: ":", with: "").split(separator: " ").joined(separator: "_")
@@ -1918,7 +2109,7 @@ final class CompanionManager: ObservableObject {
                             await finishAskTurn()
                             return
                         }
-                    }
+                    } }
                 }
 
                 if let pauseSeconds, !pauseAlreadyWaitedOut {
@@ -2079,6 +2270,12 @@ final class CompanionManager: ObservableObject {
                     throw error
                 }
                 AppLog.append("ask: answer \(fullResponseText.count) chars in \(String(format: "%.1f", Date().timeIntervalSince(askStartedAt))) s")
+                // A command that came back as talk only: what was said, so the miss can be read
+                // (2026-12-20: Claude Code acted every time outside the app, never in it).
+                if !askTools.isEmpty, toolCalls.isEmpty,
+                   case .tryModel = LocalAskRung.gate(transcript: transcript, replyLanguageCode: ReplyLanguage.currentCode) {
+                    AppLog.append("ask: a command got no action; the reply began: \(fullResponseText.prefix(200))")
+                }
                 // Stopped (esc, the island, a new question) while the answer was coming in: nothing
                 // it asked for may run. Each call is checked too, since a rewrite or an action awaits.
                 guard !Task.isCancelled else {
@@ -2269,12 +2466,93 @@ final class CompanionManager: ObservableObject {
     /// A request the local ask rung handled on this Mac: do it, say what happened in the usual
     /// voice, remember the exchange so a cloud follow-up knows, and count it. Nothing was captured
     /// and nothing was sent; the island says "speaking · this Mac" for the turn.
-    private func performLocalDecision(_ decision: LocalAskDecision, transcript: String, writingTarget: WritingTarget?) async {
+    /// Fast voice, at the press: an on-device session for this turn's words, when the local lane
+    /// runs here. Speech Recognition is asked once, the first time; that turn goes to the cloud.
+    private func startLocalVoiceTurnIfNeeded() {
+        localVoiceTurn?.cancel()
+        localVoiceTurn = nil
+        let switchOn = dictationSettings.answerSimpleRequestsOnThisMac
+        var status = SFSpeechRecognizer.authorizationStatus()
+        if switchOn, status == .notDetermined, !didAskSpeechPermissionForFastVoice {
+            didAskSpeechPermissionForFastVoice = true
+            AppLog.append("local voice: asking for speech recognition")
+            SFSpeechRecognizer.requestAuthorization { _ in }
+            status = .notDetermined
+        }
+        let runs = FastVoiceLocalLane.runs(
+            switchOn: switchOn,
+            isPushToTalk: !isAlwaysListening,
+            speaksOpenAIDialect: realtimeVoiceClient.speaksOpenAIDialect,
+            speechAuthorized: status == .authorized,
+            laneExists: localLane != nil,
+            isEnglish: ReplyLanguage.currentCode == "en",
+            awaitsAnAnswer: realtimeVoiceClient.awaitsAnAnswer)
+        guard runs else {
+            if switchOn, status != .authorized, !didLogNoSpeechPermissionForFastVoice {
+                didLogNoSpeechPermissionForFastVoice = true
+                AppLog.append("local voice: no speech permission")
+            }
+            return
+        }
+        let turn = LocalVoiceTurn(startSession: { onFinal, onError in
+            try await AppleSpeechTranscriptionProvider(commandsOnly: true).startStreamingSession(
+                keyterms: [], onTranscriptUpdate: { _ in }, onFinalTranscriptReady: onFinal, onError: onError)
+        })
+        localVoiceTurn = turn
+        Task { await turn.start() }
+    }
+
+    /// Fast voice, at the end of the key-up tail: true when the turn was done on this Mac, so the
+    /// client clears the audio instead of committing it. Matcher only; anything else is the cloud.
+    private func decideFastVoiceTurnLocally() async -> Bool {
+        // The turn stays in `localVoiceTurn` while its words are awaited, so a new press cancels it.
+        guard let turn = localVoiceTurn else { return false }
+        let heard = await turn.finish()
+        let turnIsStillCurrent = localVoiceTurn === turn
+        if turnIsStillCurrent { localVoiceTurn = nil }
+        guard let transcript = heard, let lane = localLane, !realtimeVoiceClient.awaitsAnAnswer else { return false }
+        let decision = await LocalLane(matcher: lane.matcher, rung: nil).decide(
+            transcript: transcript, replyLanguageCode: ReplyLanguage.currentCode, writingTarget: nil, budgetSeconds: 0)
+        guard FastVoiceLocalLane.mayAct(turnIsStillCurrent: turnIsStillCurrent && localVoiceTurn == nil,
+                                        wasCancelled: Task.isCancelled,
+                                        isListeningAgain: voiceState == .listening) else {
+            AppLog.append("local voice: words arrived after a new turn began, not acted on")
+            return false
+        }
+        let note: (String) -> String
+        switch decision {
+        case .quickAction(let toolName, _):
+            note = { FastVoiceLocalLane.conversationNote(toolName: toolName, spokenSentence: $0) }
+        case .chitChat:
+            note = { "(\($0))" }
+        default:
+            return false
+        }
+        AppLog.append("talk: you said: \(transcript.prefix(300))")
+        localVoiceTask?.cancel()
+        localVoiceTask = Task { [weak self] in
+            guard let self else { return }
+            let sentence = await self.performLocalDecision(decision, transcript: transcript, writingTarget: nil,
+                                                           silentTools: FastVoiceLocalLane.silentTools)
+            if let sentence { self.realtimeVoiceClient.addAssistantNote(note(sentence)) }
+            guard !Task.isCancelled, self.voiceState != .listening else { return }
+            self.voiceState = .idle
+            self.scheduleTransientHideIfNeeded()
+        }
+        return true
+    }
+
+    /// Returns the outcome sentence, or nil when nothing was done. Tools in `silentTools` that did
+    /// something get a sound and the caption instead of a voice (fast voice, part 2).
+    @discardableResult
+    private func performLocalDecision(_ decision: LocalAskDecision, transcript: String, writingTarget: WritingTarget?,
+                                      silentTools: Set<String> = []) async -> String? {
         askIslandStatus = nil
         answeringSourceName = Self.localAnswerSourceName
         showAskCaption("“\(transcript)” · on this mac", holdSeconds: 10)
         let sentence: String
         let outcomeForAnalytics: String
+        var staysQuiet = false
         switch decision {
         case .quickAction(let toolName, let arguments):
             outcomeForAnalytics = "local_action"
@@ -2282,6 +2560,7 @@ final class CompanionManager: ObservableObject {
                 let outcome = await macActionRunner.perform(action)
                 if outcome.didSomething { lastSuccessfulQuickActionAt = Date() }
                 sentence = outcome.spokenSentence
+                staysQuiet = outcome.didSomething && silentTools.contains(toolName)
             } else {
                 // The mapper already ran the parser; this is belt and braces.
                 AppLog.append("local rung: \(toolName) did not parse after all")
@@ -2299,10 +2578,52 @@ final class CompanionManager: ObservableObject {
         case .textAlreadyReadsWell:
             outcomeForAnalytics = "local_rewrite_unchanged"
             sentence = Self.textAlreadyReadsWellSentence
+        case .chitChat(let reply):
+            outcomeForAnalytics = "local_chit_chat"
+            sentence = reply
+        case .point(let caption, let intent, let via):
+            outcomeForAnalytics = "local_point"
+            let displayFrame = NSScreen.screens.first { $0.frame.contains(caption.center) }?.frame ?? NSScreen.main?.frame ?? .zero
+            let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
+            let quartzPoint = CGPoint(x: caption.center.x, y: primaryHeight - caption.center.y)
+            // Checked again at the moment of the click: the screen may have changed since it was found.
+            let frontAppOwnsPoint = NSWorkspace.shared.frontmostApplication.map {
+                ScreenNavigation.ownerOfWindow(at: quartzPoint, in: OnScreenWindows.current()) == $0.processIdentifier
+            } ?? false
+            let plan = Self.localPointPlan(intent: intent, caption: caption, via: via, frontAppOwnsPoint: frontAppOwnsPoint,
+                                           onSystemPrompt: SystemPromptGuard.isOnSystemPrompt(appKitPoint: caption.center, mainDisplayHeight: primaryHeight))
+            let label = String(caption.text.prefix(Self.longestSpokenCaption))
+            if case .refuse = plan {} else { pointAt(screenLocation: caption.center, displayFrame: displayFrame, label: label) }
+            switch plan {
+            case .refuse(let say):
+                sentence = say
+            case .pointOnly(let say):
+                sentence = say
+            case .click:
+                switch ScreenNavigation.click(atAppKitPoint: caption.center) {
+                case .clicked, .followedLink:
+                    lastSuccessfulQuickActionAt = Date()
+                    sentence = "Clicked \(label)."
+                    staysQuiet = true
+                case .underScreenEdge:
+                    sentence = "It's at the edge of the screen, under the Dock or the menu bar. I've pointed at it."
+                case .ownWindow:
+                    sentence = "That spot is on my own window, so I left it."
+                case .notAllowed:
+                    sentence = MacActionOutcome.needsAccessibility.spokenSentence
+                }
+            }
         case .cloud:
-            return
+            return nil
         }
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled else { return nil }
+        if staysQuiet {
+            AppLog.append("local rung: done quietly")
+            NSSound(named: "Tink")?.play()
+            rememberExchange(userTranscript: transcript, assistantResponse: sentence)
+            ClickyAnalytics.trackAIResponseReceived(characterCount: 0, localRung: outcomeForAnalytics)
+            return sentence
+        }
         // The outcome sentence is product copy (never the person's words), so it may be logged.
         AppLog.append("local rung: said \"\(sentence)\"")
 
@@ -2327,6 +2648,7 @@ final class CompanionManager: ObservableObject {
         } catch {
             AppLog.append("local rung: voice failed: \((error as NSError).domain) \((error as NSError).code)")
         }
+        return sentence
     }
 
     // MARK: - Guided steps
@@ -2524,6 +2846,14 @@ final class CompanionManager: ObservableObject {
 
     // MARK: - Realtime push-to-talk
 
+    /// "Not connected" while connecting means the socket was closed under the handshake (a mode
+    /// switch), not that the voice is down: worth one more try before saying it is unavailable.
+    nonisolated static func shouldRetryRealtimeConnect(after error: Error, attempt: Int) -> Bool {
+        guard attempt == 0, let realtimeError = error as? RealtimeVoiceError else { return false }
+        if case .notConnected = realtimeError { return true }
+        return false
+    }
+
     private func handleRealtimeShortcutTransition(_ transition: BuddyPushToTalkShortcut.ShortcutTransition) {
         switch transition {
         case .pressed:
@@ -2544,8 +2874,17 @@ final class CompanionManager: ObservableObject {
             Task { [weak self] in
                 guard let self else { return }
                 do {
-                    try await self.realtimeVoiceClient.connectIfNeeded(mode: self.isAlwaysListening ? .alwaysOn : .pushToTalk)
+                    // The warm-up may not have run yet (signed in or switched on after launch); without this the turn has no way to act.
+                    self.configureRealtimeCallbacksIfNeeded()
+                    do {
+                        try await self.realtimeVoiceClient.connectIfNeeded(mode: self.isAlwaysListening ? .alwaysOn : .pushToTalk)
+                    } catch where Self.shouldRetryRealtimeConnect(after: error, attempt: 0) {
+                        // Hands-free switched off and on again closes the old socket mid-handshake.
+                        AppLog.append("realtime: connection closed while connecting, trying once more")
+                        try await self.realtimeVoiceClient.connectIfNeeded(mode: self.isAlwaysListening ? .alwaysOn : .pushToTalk)
+                    }
                     guard self.voiceState == .listening else { return }
+                    self.startLocalVoiceTurnIfNeeded()
                     self.realtimeVoiceClient.beginPushToTalk()
                 } catch {
                     print("⚠️ Realtime unavailable (\(error.localizedDescription))")
@@ -2567,6 +2906,8 @@ final class CompanionManager: ObservableObject {
             guard voiceState == .listening else { return }
             AppLog.append("realtime: talk keys were part of a shortcut, nothing asked")
             voiceState = .idle
+            localVoiceTurn?.cancel()
+            localVoiceTurn = nil
             realtimeVoiceClient.cancelPushToTalk()
         case .none:
             break
@@ -2876,9 +3217,18 @@ final class CompanionManager: ObservableObject {
 
     /// Shared by the Realtime prompt and the ask lane's quick-actions line: a command is done, a
     /// question is taught, and nothing is ever sent.
-    static let commandOrQuestionInstruction = "When the user tells you to do something you have a tool for (\"open…\", \"play…\", \"minimize…\", \"search for…\", \"scroll down\", \"click…\", \"look for…\", \"check my email\", \"draft an email\"), do it with the tool and confirm in a few words. Do not explain how they could do it themselves and do not point. When they ask how to do something (\"how do I…\", \"where is…\", \"show me how\"), teach: explain and point, and do not do it for them. If you are not sure which they meant, ask in one short question. You never send email: a draft is left open for the user to read and send."
+    static let commandOrQuestionInstruction = "When the user tells you to do something you have a tool for (\"open…\", \"play…\", \"minimize…\", \"put X on the left\", \"exit full screen\", \"search for…\", \"scroll down\", \"click…\", \"look for…\", \"check my email\", \"draft an email\"), do it with the tool and confirm in a few words. Do not explain how they could do it themselves and do not point. When they ask how to do something (\"how do I…\", \"where is…\", \"show me how\"), teach: explain and point, and do not do it for them. If you are not sure which they meant, ask in one short question. " + cannotDoItInstruction
+    /// A command no tool can do is never answered with talk alone (2026-12-20, "close this tab").
+    static let cannotDoItInstruction = "When they tell you to do something none of your tools can do, do not just talk about it: say in a few words that you can't do that one yet, then show them how, pointing at what to click or naming the keys to press."
+    /// The voice has the agent: a command with no quick tool goes there, never to "I can't"
+    /// (2026-12-20, "I don't want to hear I can't do this for everything I ask").
+    static let agentInsteadOfCannotInstruction = "When they tell you to do something and no other tool does it (editing in an app, several files, anything on the Mac you have no tool for), do not say you can't: hand it to send_to_agent with a clear task. Say you can't only when send_to_agent answers that it could not do it."
+    /// The lanes that cannot ask and wait for a yes (everything but the fast voice) never send.
+    static let neverSendsInstruction = "You never send email: a draft is left open for the user to read and send."
+    /// The fast voice presses Send and the like, but only through `click`, which asks them first.
+    static let sendsAfterAYesInstruction = "You never send, buy, pay, delete or confirm anything on your own. When they tell you to (\"send this email\", \"press Delete\"), do not refuse and do not tell them to click it themselves: call click on that button. The app does not press it yet; it tells you to ask them, and presses it when they say yes and you call click again."
 
-    static let accountToolsInstruction = "When the user asks you to open an app or a website, search the web, make or show a folder, change the volume, control playback or play a song, minimize everything, check your email or draft an email, call the matching tool instead of describing the steps. For anything else you can only explain and point. " + commandOrQuestionInstruction
+    static let accountToolsInstruction = "When the user asks you to open an app or a website, search the web, make or show a folder, change the volume, control playback or play a song, minimize everything, arrange windows side by side, make a window full screen or bigger, show several videos or places side by side, play a video, close, open or reopen a browser tab, check your email or draft an email, call the matching tool instead of describing the steps. For anything else, explain and point. " + commandOrQuestionInstruction + " " + neverSendsInstruction
 
     /// What the companion says: the answer, then what each quick action did.
     static func spokenReply(text: String, toolOutcomes: [String]) -> String {

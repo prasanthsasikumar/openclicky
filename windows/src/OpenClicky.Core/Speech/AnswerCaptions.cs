@@ -68,6 +68,14 @@ public static class AnswerCaptions
     };
 
     /// <summary>
+    /// Whether Teacher writes a reply that brought no lesson out as a handwritten note, because they may not hear it.
+    /// The note is the reply in writing, so Captions decides it too: Off means no note (issue #78), Always writes it
+    /// in the same cases as the default (a note for every reply would cover the screen). Lessons are not affected.
+    /// </summary>
+    public static bool TeacherWritesTheReply(AnswerCaptionsChoice choice, bool questionWasTyped, TeacherListening.Output output) =>
+        choice != AnswerCaptionsChoice.Off && TeacherListening.AnswersShouldBeWritten(questionWasTyped, output);
+
+    /// <summary>
     /// A fast-voice transcript as a caption: whole when it is short, else its end from the first sentence that starts in
     /// the last <see cref="LongestLiveCaption"/> characters (after "…"), so the words being said now are always shown.
     /// </summary>

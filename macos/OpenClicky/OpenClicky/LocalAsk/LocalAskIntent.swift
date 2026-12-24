@@ -101,7 +101,13 @@ enum LocalAskIntentMapper {
             return .quickAction(toolName: intent.kind == .createFolder ? "create_folder" : "reveal_in_finder", arguments: arguments)
 
         case .setVolume:
-            guard let level = volumeLevel(in: intent) else { return .cloud(reason: "no volume level") }
+            // "Volume down" is a step: the model's level for it is a guess (0, seen live 2026-12-20).
+            if let change = volumeChange(in: transcript) {
+                return .quickAction(toolName: "set_volume", arguments: ["change": change])
+            }
+            guard let level = volumeLevel(in: intent), level > 0 || asksForSilence(transcript + " " + intent.name) else {
+                return .cloud(reason: "no volume level")
+            }
             return .quickAction(toolName: "set_volume", arguments: ["level": String(level)])
 
         case .playback:
@@ -131,6 +137,24 @@ enum LocalAskIntentMapper {
         let words = transcript.lowercased().split(whereSeparator: { !$0.isLetter && $0 != "'" }).map(String.init)
         guard words.count <= maximumPlaybackWords else { return false }
         return words.allSatisfy { !wordsBeyondPlayback.contains($0) }
+    }
+
+    /// "up" or "down" when the words ask for a step and name no level ("turn it down", "louder");
+    /// nil when a number was said ("turn it down to 20") or no direction was.
+    nonisolated static func volumeChange(in transcript: String) -> String? {
+        let digitized = SpokenNumbers.digitize(transcript.lowercased())
+        guard !digitized.contains(where: \.isNumber) else { return nil }
+        let words = Set(digitized.split(whereSeparator: { !$0.isLetter }).map(String.init))
+        if !words.isDisjoint(with: ["up", "louder", "raise", "increase", "higher"]) { return "up" }
+        if !words.isDisjoint(with: ["down", "quieter", "lower", "decrease", "reduce", "softer"]) { return "down" }
+        return nil
+    }
+
+    /// Silence only when it was asked for: mute, silence, zero.
+    nonisolated static func asksForSilence(_ words: String) -> Bool {
+        let lower = words.lowercased()
+        return ["mute", "silen", "zero"].contains { lower.contains($0) }
+            || SpokenNumbers.digitize(lower).split(whereSeparator: { !$0.isNumber }).contains("0")
     }
 
     /// The level the model filled in, or the one it left in words: it put "thirty" in `name` and -1

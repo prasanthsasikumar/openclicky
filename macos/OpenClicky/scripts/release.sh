@@ -42,13 +42,14 @@ NOTARY_PROFILE="${OPENCLICKY_NOTARY_PROFILE:-}"
 GITHUB_REPO="${OPENCLICKY_GITHUB_REPO:-prasanthsasikumar/openclicky}"
 
 PUBLISH=0
+DEV_BUILD=0
 VERSION="$(tr -d '[:space:]' < "$APP_DIR/VERSION")"
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --publish) PUBLISH=1 ;;
     --version) VERSION="$2"; shift ;;
     --no-install) INSTALL_DIR="" ;;
-    --dev) SIGN_IDENTITY="Apple Development"; NOTARY_PROFILE="" ;;
+    --dev) SIGN_IDENTITY="Apple Development"; NOTARY_PROFILE=""; DEV_BUILD=1 ;;
     # Notarization only matters for other Macs (Gatekeeper). Skipping it keeps the Developer ID
     # signature, so the installed app's Accessibility/Screen Recording grants stay valid — the whole
     # reason to prefer this over --dev when reinstalling over an existing copy.
@@ -57,6 +58,13 @@ while [[ $# -gt 0 ]]; do
   esac
   shift
 done
+# Without release.env (a fresh worktree) the identity fell back to Apple Development, and the copy
+# installed over /Applications lost its Accessibility, Screen Recording and Input Monitoring
+# grants: the talk keys did nothing (2026-12-20). Only --dev may sign that way.
+if [[ $DEV_BUILD -eq 0 && "$SIGN_IDENTITY" == "Apple Development" ]]; then
+  echo "refusing: no Developer ID identity (copy scripts/release.env here, or pass --dev for an Apple Development build that loses the installed app's permissions)" >&2
+  exit 1
+fi
 BUILD_NUMBER="$(git -C "$REPO_DIR" rev-list --count HEAD)"
 COMMIT="$(git -C "$REPO_DIR" rev-parse --short HEAD)"
 TAG="v$VERSION"

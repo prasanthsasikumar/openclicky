@@ -33,6 +33,7 @@ gi.require_version("Gdk", "3.0")
 gi.require_version("GdkX11", "3.0")
 from gi.repository import Gdk, GdkX11, GLib, Gtk  # noqa: E402,F401
 
+from . import style  # noqa: E402
 from .pointing import flight_position, flight_seconds  # noqa: E402
 from .presence import PointerPresenceTracker  # noqa: E402
 from .x11 import polygon_rows, shape_window  # noqa: E402
@@ -56,12 +57,11 @@ HOME_TOP_MARGIN = 52
 # Wayland: once an answer is typed out, this long before a mouse movement sends the pointer home.
 STEP_ASIDE_AFTER_SECONDS = 1.0
 
-CAPTION_COLOUR = "#f0452b"
-_CAPTION_CSS = b"""
-.openclicky-pointer { background-color: #f0452b; }
-.openclicky-caption { background-color: #f0452b; border-radius: 6px; padding: 5px 8px; }
-.openclicky-caption label { color: #ffffff; font-size: 11pt; font-weight: 500; }
-"""
+CAPTION_COLOUR = style.POINTER_COLOUR
+# With a compositor the pointer is a picture with a soft glow, on a see-through window this much
+# larger than the triangle on every side; the caption's bubble has the same room for its shadow.
+POINTER_MARGIN = 8
+CAPTION_MARGIN = 8
 
 
 # Tip at the top-left (0, 0), like an arrow cursor: the tip is the point it points at.
@@ -103,29 +103,26 @@ class PointerView:
         self._caption_timer: int | None = None
         self._caption_dismiss_timer: int | None = None
 
-        self.triangle = Gtk.Window(type=Gtk.WindowType.POPUP)
-        self.triangle.set_default_size(POINTER_WIDTH, POINTER_HEIGHT)
-        self.triangle.set_size_request(POINTER_WIDTH, POINTER_HEIGHT)
-        self.triangle.set_accept_focus(False)
-        self.triangle.set_keep_above(True)
-        self.triangle.get_style_context().add_class("openclicky-pointer")
+        style.install()
+        self.triangle = style.floating_window()
+        # Composited: the triangle is drawn (smooth edges, a glow) and only its input shape is cut
+        # away. Otherwise the window itself is cut to the triangle's outline.
+        self._drawn = style.is_composited()
+        self._margin = POINTER_MARGIN if self._drawn else 0
+        self._caption_margin = CAPTION_MARGIN if self._drawn else 0
+        width, height = POINTER_WIDTH + 2 * self._margin, POINTER_HEIGHT + 2 * self._margin
+        self.triangle.set_default_size(width, height)
+        self.triangle.set_size_request(width, height)
+        picture = Gtk.Box()
+        picture.get_style_context().add_class("oc-pointer")
+        self.triangle.add(picture)
+        outline = None if self._drawn else polygon_rows(POINTER_OUTLINE, POINTER_WIDTH, POINTER_HEIGHT)
         # Shaped again every time it is shown: some window managers reset a shape on map.
-        self.triangle.connect("map-event", lambda window, _event: _make_click_through(
-            window, outline_rows=polygon_rows(POINTER_OUTLINE, POINTER_WIDTH, POINTER_HEIGHT)))
+        self.triangle.connect("map-event", lambda window, _event: _make_click_through(window, outline_rows=outline))
 
-        provider = Gtk.CssProvider()
-        provider.load_from_data(_CAPTION_CSS)
-        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
-        if not Gdk.Screen.get_default().is_composited():
-            # Round corners need a compositor; without one they show the window's square corners.
-            square = Gtk.CssProvider()
-            square.load_from_data(b".openclicky-caption { border-radius: 0; }")
-            Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), square, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1)
-        self.caption = Gtk.Window(type=Gtk.WindowType.POPUP)
-        self.caption.set_accept_focus(False)
-        self.caption.set_keep_above(True)
+        self.caption = style.floating_window()
         box = Gtk.Box()
-        box.get_style_context().add_class("openclicky-caption")
+        box.get_style_context().add_class("oc-caption")
         self.caption_label = Gtk.Label()
         self.caption_label.set_line_wrap(True)
         self.caption_label.set_max_width_chars(42)
@@ -177,7 +174,7 @@ class PointerView:
         return float(mouse_x + FOLLOW_OFFSET[0]), float(mouse_y + FOLLOW_OFFSET[1])
 
     def _move_triangle(self) -> None:
-        self.triangle.move(round(self.position[0]), round(self.position[1]))
+        self.triangle.move(round(self.position[0]) - self._margin, round(self.position[1]) - self._margin)
         if self.caption.get_visible():
             self._place_caption()
 
@@ -370,13 +367,16 @@ class PointerView:
     def _place_caption(self, caption_width: int | None = None) -> None:
         if caption_width is None:
             caption_width, _caption_height = self.caption.get_size()
+        # The bubble itself, without the see-through room around it for its shadow.
+        margin = self._caption_margin
+        bubble_width = caption_width - 2 * margin
         pointer_x, pointer_y = self.position
         # The edge that matters is the pointer's own monitor's, not the far side of the desktop.
         monitor = Gdk.Display.get_default().get_monitor_at_point(round(pointer_x), round(pointer_y)).get_geometry()
         monitor_right_edge = monitor.x + monitor.width
         # To the right of the pointer, or to its left when it would run off the monitor.
-        if pointer_x + POINTER_WIDTH + 6 + caption_width <= monitor_right_edge - 12:
+        if pointer_x + POINTER_WIDTH + 6 + bubble_width <= monitor_right_edge - 12:
             caption_x = pointer_x + POINTER_WIDTH + 6
         else:
-            caption_x = pointer_x - 6 - caption_width
-        self.caption.move(round(caption_x), round(pointer_y + POINTER_HEIGHT * 0.5))
+            caption_x = pointer_x - 6 - bubble_width
+        self.caption.move(round(caption_x) - margin, round(pointer_y + POINTER_HEIGHT * 0.5) - margin)

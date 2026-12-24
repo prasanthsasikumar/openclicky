@@ -125,7 +125,16 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
                 client.onEvent = { print("smoke: ▸ \($0)") }
                 client.onTranscript = { role, text in print("smoke: \(role == .user ? "you" : "openclicky"): \(text)") }
                 client.onAgentTask = { task in "smoke agent would run: \(task)" }
-                client.onMacAction = { action in .failed("smoke run does not perform \(action)") }
+                // OPENCLICKY_SMOKE_PERFORM=1 performs what the model asks for, as the app would.
+                let performsActions = ProcessInfo.processInfo.environment["OPENCLICKY_SMOKE_PERFORM"] == "1"
+                let runner = MacActionRunner.live(workspaceDirectory: FileManager.default.temporaryDirectory.appendingPathComponent("openclicky-smoke"))
+                client.onMacAction = { action in
+                    print("smoke: action \(action)")
+                    guard performsActions else { return .failed("smoke run does not perform \(action)") }
+                    let outcome = await runner.perform(action)
+                    print("smoke: outcome \(outcome.spokenSentence)")
+                    return outcome
+                }
                 client.screenContextProvider = { await CompanionScreenCaptureUtility.captureCursorScreenContext() }
                 client.writingTargetProvider = { await WritingTarget.captureFromFrontApp() }
                 client.onPointAt = { screenshotPoint, label, capture in
@@ -157,6 +166,29 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
                             return await TeacherPlugin.perform(toolName: toolName, arguments: arguments, capture: capture)
                         }
                     }
+                    // OPENCLICKY_SMOKE_CUT_REPLY=1 cuts the reply as the person's words arrive, as a
+                    // drawing that takes the question over does (issue #124: Gemini Live's reply,
+                    // which nothing announces before the words, played on regardless). Passes when
+                    // no reply is heard.
+                    let cutsTheReply = ProcessInfo.processInfo.environment["OPENCLICKY_SMOKE_CUT_REPLY"] == "1"
+                    var heardWords = false
+                    var replyAfterTheCut = false
+                    if cutsTheReply {
+                        client.onTranscript = { role, text in
+                            print("smoke: \(role == .user ? "you" : "openclicky"): \(text)")
+                            if role == .user {
+                                heardWords = true
+                                client.stopSpeaking()
+                                print("smoke: cut the reply as the words arrived")
+                            } else {
+                                replyAfterTheCut = true
+                            }
+                        }
+                        client.onResponseStarted = {
+                            if heardWords { replyAfterTheCut = true }
+                            print("smoke: a reply started")
+                        }
+                    }
                     // Installed after connect (like a skill toggled / app switch mid-session) so the
                     // key-up tail refresh has a changed prompt to send: expect `instructions updated (N chars)`.
                     client.instructionsProvider = {
@@ -183,11 +215,19 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
                     while !finished && waited < 20 {
                         try? await Task.sleep(nanoseconds: 250_000_000)
                         waited += 0.25
+                        if cutsTheReply, client.isSpeaking { replyAfterTheCut = true }
                     }
                     print("smoke: \(await client.debugSummary())")
+                    if cutsTheReply {
+                        print("smoke: words heard: \(heardWords); a reply after the cut: \(replyAfterTheCut)")
+                        client.disconnect(reason: "smoke done")
+                        exit(heardWords && !replyAfterTheCut ? 0 : 1)
+                    }
                     // A `point_at` that fell back to Claude is still resolving when the reply ends.
                     await client.awaitPendingPointing()
-                    try? await Task.sleep(nanoseconds: 3_000_000_000)
+                    // OPENCLICKY_SMOKE_LINGER (seconds) waits for requests that take several tool calls.
+                    let linger = ProcessInfo.processInfo.environment["OPENCLICKY_SMOKE_LINGER"].flatMap(Double.init) ?? 3
+                    try? await Task.sleep(for: .seconds(linger))
                     // The drawing is written in the background and then drawn; give it time to show.
                     if offersTeacher { try? await Task.sleep(nanoseconds: 14_000_000_000) }
                     print("smoke: after idle → \(await client.debugSummary())")
@@ -422,6 +462,37 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
                 board.show(sketch: sketch, title: "smoke", capture: capture)
                 print("smoke: \(sketch.strokes.count) strokes, skipped \(result.skippedLines)")
                 try? await Task.sleep(nanoseconds: UInt64((TeacherSketchTimeline.totalSeconds(for: sketch) + 4) * 1_000_000_000))
+                exit(0)
+            }
+            return
+        }
+
+        if let localPointIndex = launchArguments.firstIndex(of: "--openclicky-local-point"), localPointIndex + 1 < launchArguments.count {
+            // Local pointing for one request on the real screen, timed: what the matcher made of it
+            // and what the pointer found. Nothing is pointed at or clicked. In Release builds too,
+            // since only they keep the Accessibility permission on a development Mac.
+            setvbuf(stdout, nil, _IONBF, 0)
+            let request = launchArguments[localPointIndex + 1]
+            Task { @MainActor in
+                guard let vocabulary = FastLaneVocabulary.bundled() else { print("local-point: no vocabulary"); exit(2) }
+                let match = LocalCommandMatcher(vocabulary: vocabulary, resolveApp: { _ in nil }).match(request)
+                print("local-point: matcher \(match)")
+                guard case .screen(let screenRequest) = match else { exit(0) }
+                let ordinals = AppleScreenModelAvailability.makeOrdinalFinder()
+                print("local-point: accessibility \(AXIsProcessTrusted() ? "granted" : "not granted"), ordinal model \(ordinals == nil ? "unavailable" : "available")")
+                let startedAt = Date()
+                var pointer = LocalPointer(source: LiveScreenCaptionSource(), ordinals: ordinals)
+                // OPENCLICKY_POINT_BUDGET lifts the budget to measure how long a finder really takes.
+                if let budget = ProcessInfo.processInfo.environment["OPENCLICKY_POINT_BUDGET"].flatMap(Double.init) { pointer.budgetSeconds = budget }
+                let result = await pointer.locate(screenRequest)
+                // How and where only: never the on-screen text itself, so the flag cannot read the screen out.
+                let elapsed = Int(Date().timeIntervalSince(startedAt) * 1000)
+                switch result {
+                case .found(let caption, let via):
+                    print("local-point: found via \(via), role \(caption.role ?? "screen text"), at (\(Int(caption.center.x)), \(Int(caption.center.y))) in \(elapsed) ms")
+                case .unsure(let reason):
+                    print("local-point: unsure (\(reason)) in \(elapsed) ms")
+                }
                 exit(0)
             }
             return

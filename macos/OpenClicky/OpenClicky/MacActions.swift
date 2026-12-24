@@ -102,14 +102,35 @@ enum MacActionOutcome: Equatable {
     case noFindBar
     case switchedTab(title: String)
     case noBrowserOpen
+    case browserTabDone(BrowserTabCommand)
     case noSuchTab
     case browserNotAllowed
+    /// `type_text` typed this many characters into the field in front. The text itself is not
+    /// kept: it may be private, and the outcome goes to the log.
+    case typedText(characters: Int)
+    case typingRefused(TaskTypingRefusal)
+    case invalidText
+    case pressedKey(String)
+    /// Return where it could send or confirm something: asked about, not pressed.
+    case keyNeedsConfirmation(String)
+    case invalidKey
+    case arrangedWindows(count: Int)
+    case windowDone(WindowCommand)
+    case noWindowToArrange
+    case openedSideBySide(count: Int, kind: SideBySideKind, query: String)
+    case noResults(query: String)
+    case playingVideo(query: String)
+    case openedFolderNamed(String)
+    case noFolderNamed(String)
+    case createdFolderIn(name: String, folder: String)
+    case noFinderFolder
     case failed(String)
 
     /// True when the action did what was asked (the tour counts it as a task handed over).
     var didSomething: Bool {
         switch self {
-        case .openedApp, .createdFolder, .folderAlreadyExists, .revealed, .openedURL, .volumeSet, .mediaControlled, .playerControlled, .searched, .minimizedWindows, .restoredWindows, .unreadMail, .openedGmailInbox, .draftedEmail, .playingTrack, .openedSpotifySearch, .scrolled, .stoppedScrolling, .openedFolder, .foundFiles, .searchedPage, .switchedTab: return true
+        case .openedApp, .createdFolder, .folderAlreadyExists, .revealed, .openedURL, .volumeSet, .mediaControlled, .playerControlled, .searched, .minimizedWindows, .restoredWindows, .unreadMail, .openedGmailInbox, .draftedEmail, .playingTrack, .openedSpotifySearch, .scrolled, .stoppedScrolling, .openedFolder, .foundFiles, .searchedPage, .switchedTab, .browserTabDone, .typedText, .pressedKey,
+             .arrangedWindows, .windowDone, .openedSideBySide, .playingVideo, .openedFolderNamed, .createdFolderIn: return true
         default: return false
         }
     }
@@ -130,7 +151,7 @@ enum MacActionOutcome: Equatable {
         case .mailUnavailable:
             return spokenSentence + " Mail is on screen in the latest screenshot; read the unread rows if you can see them."
         case .draftedEmail:
-            return spokenSentence + " If they ask you to send it, say you never send email and that it is open in front of them."
+            return spokenSentence + " It is a draft, open in front of them; you never send it on your own."
         case .windowAppNotRunning:
             return spokenSentence + " Call open_app if they want it opened."
         case .scrolled(_, .continuous):
@@ -150,6 +171,18 @@ enum MacActionOutcome: Equatable {
             return "Switched to the tab \(title). It is the latest screenshot; say in a few words what is on it."
         case .noSuchTab:
             return spokenSentence + " Name the open tabs you can see in the screenshot, briefly, so they can pick one."
+        case .typedText:
+            return "Typed it into the field in front; Return was not pressed. The latest screenshot shows the screen now. If the text is not in the field, say so instead of saying it was typed (the field may not have had the cursor: click it and type again). To submit a search or an address, call press_key with return."
+        case .typingRefused(.notATextField):
+            return spokenSentence + " Call click on the field first, then type_text again."
+        case .typingRefused:
+            return spokenSentence + " Do not try another way; tell them in a few words."
+        case .pressedKey(let key):
+            return "Pressed \(key). The latest screenshot shows the screen now. If it looks the same as before, say nothing happened instead of saying it worked."
+        case .keyNeedsConfirmation(let key):
+            return "Not pressed: \(key) here could send, post or confirm something. Ask them in a few words whether to go ahead (\"Shall I send it?\"). Only when they then say yes, call press_key with \(key) again; if they say anything else, leave it."
+        case .invalidKey:
+            return spokenSentence + " The keys are return, tab, escape, delete, up, down, left, right, pageup, pagedown, shift+tab, and cmd with l, t, n, f, a, c, v, z or r."
         default:
             return spokenSentence
         }
@@ -177,6 +210,17 @@ enum MacActionOutcome: Equatable {
             return "find_on_page: \(text.count)-character search typed"
         case .switchedTab:
             return "switch_tab: switched"
+        case .browserTabDone(let command):
+            return "browser_tab: \(command.rawValue)"
+        // Typed text can be private.
+        case .typedText(let characters):
+            return "type_text: \(characters) characters typed"
+        case .typingRefused(let refusal):
+            return "type_text: refused, \(refusal)"
+        case .pressedKey(let key):
+            return "press_key: \(key)"
+        case .keyNeedsConfirmation(let key):
+            return "press_key: \(key) waits for a yes"
         default:
             return spokenSentence
         }
@@ -187,15 +231,18 @@ enum MacActionOutcome: Equatable {
     /// Whether that look can come at once: a scroll changes the window in front within a frame
     /// or two, unlike a page that has to load.
     var looksWithoutWaitingForAPage: Bool {
-        if case .scrolled = self { return true }
-        return false
+        switch self {
+        // Typed text is in the field within a frame or two; a key press may load a page.
+        case .scrolled, .typedText: return true
+        default: return false
+        }
     }
 
     var thenLooksAtScreen: Bool {
         switch self {
         // A continuous scroll is still moving, so a screenshot would show nothing settled.
         case .scrolled(_, let amount): return amount != .continuous
-        case .openedURL, .searched, .openedGmailInbox, .mailUnavailable, .openedFolder, .foundFiles, .switchedTab: return true
+        case .openedURL, .searched, .openedGmailInbox, .mailUnavailable, .openedFolder, .foundFiles, .switchedTab, .typedText, .pressedKey, .arrangedWindows, .windowDone, .openedSideBySide, .playingVideo, .openedFolderNamed: return true
         case .draftedEmail(let app, _, _): return app == .gmail
         default: return false
         }
@@ -203,6 +250,34 @@ enum MacActionOutcome: Equatable {
 
     var spokenSentence: String {
         switch self {
+        case .arrangedWindows(let count):
+            return count == 1 ? "Done." : "Done, side by side."
+        case .windowDone(let command):
+            switch command {
+            case .maximize: return "Made it as big as the screen."
+            case .fullScreen: return "Full screen."
+            case .exitFullScreen: return "Out of full screen."
+            case .minimize: return "Minimized it."
+            case .center: return "Centred it."
+            }
+        case .noWindowToArrange:
+            return "I couldn't find a window to move."
+        case .openedSideBySide(let count, let kind, let query) where count == 1:
+            return "I found one \(String(kind.spokenNoun.dropLast())) for \(query)."
+        case .openedSideBySide(let count, let kind, let query):
+            return "Here are \(count) \(kind.spokenNoun) about \(query), side by side."
+        case .noResults(let query):
+            return "I couldn't find anything for \(query)."
+        case .playingVideo:
+            return "Playing it."
+        case .openedFolderNamed(let name):
+            return "Opened \(name)."
+        case .noFolderNamed(let name):
+            return "I couldn't find a folder called \(name)."
+        case .createdFolderIn(let name, let folder):
+            return "Created \(name) in \(folder)."
+        case .noFinderFolder:
+            return "I couldn't tell which folder is open in Finder. Say its name and I'll make it there."
         case .openedApp(let applicationName):
             return "Opened \(applicationName)."
         case .appNotFound(let applicationName):
@@ -320,12 +395,36 @@ enum MacActionOutcome: Equatable {
             return "This app didn't open a find bar, so I didn't type anything."
         case .switchedTab(let title):
             return "Here's \(title)."
+        case .browserTabDone(let command):
+            switch command {
+            case .close: return "Closed the tab."
+            case .new: return "Opened a new tab."
+            case .reopen: return "Reopened the tab."
+            }
         case .noBrowserOpen:
             return "There's no browser open for me to switch tabs in."
         case .noSuchTab:
             return "I couldn't find that tab."
         case .browserNotAllowed:
             return "macOS didn't let me control the browser. Allow OpenClicky under System Settings, Privacy & Security, Automation."
+        case .typedText:
+            return "Typed it."
+        case .typingRefused(let refusal):
+            switch refusal {
+            case .passwordField: return "That's a password field; I never type passwords. You type it."
+            case .terminal: return "I don't type into a terminal; it would run what I type."
+            case .notATextField: return "The cursor isn't in a text box, so I didn't type anything."
+            case .nothingInFront: return "There's no app in front for me to type into."
+            case .needsAccessibility: return "I need the Accessibility permission for that: System Settings, Privacy & Security, Accessibility."
+            }
+        case .invalidText:
+            return "I didn't catch what to type, or it was too long to type in one go."
+        case .pressedKey:
+            return "Done."
+        case .keyNeedsConfirmation:
+            return "That could send or confirm something. Shall I go ahead?"
+        case .invalidKey:
+            return "That isn't a key I press."
         case .failed(let reason):
             return "That didn't work: \(reason)."
         }
@@ -392,6 +491,10 @@ enum MacAction: Equatable {
     case createFolder(name: String, location: MacActionLocation)
     case revealInFinder(name: String, location: MacActionLocation)
     case setVolume(level: Int)
+    /// "Volume down", "louder": a step from where the volume is now, never a guessed level.
+    case changeVolume(by: Int)
+    /// Close, open or reopen a tab in the browser in front (⌘W, ⌘T, ⇧⌘T); never in another app.
+    case browserTab(BrowserTabCommand)
     case mediaControl(action: String)
     case webSearch(query: String, site: WebSearchSite)
     /// Every window to the Dock, except the named app's when there is one.
@@ -413,6 +516,22 @@ enum MacAction: Equatable {
     case findOnPage(text: String)
     /// Another tab of the browser in front.
     case switchTab(BrowserTabTarget)
+    /// Types into the field that has the keyboard in the app in front. Never presses Return.
+    case typeText(String)
+    /// Presses one key of the closed set. `confirmed` is false as parsed; only the voice lane
+    /// sets it, after the person said yes to this very press (`TaskConfirmation`).
+    case pressKey(TaskKeyPress, confirmed: Bool)
+    /// One window per app, left to right ("Premiere on the left, the terminal on the right"); with
+    /// `allWindowsOf`, every window of that app in a grid.
+    case arrangeWindows(apps: [String], allWindowsOf: String?, side: WindowSide?)
+    /// Full screen, maximize and the like on the named app's window, or the one in front.
+    case window(WindowCommand, app: String?)
+    /// Found results, each in its own browser window, tiled on screen.
+    case showSideBySide(query: String, kind: SideBySideKind, count: Int)
+    /// The first YouTube video for the words, opened to play (not its search page).
+    case playVideo(query: String)
+    /// A folder inside a folder found by name, or "front" for the one open in Finder.
+    case createFolderIn(name: String, folder: String)
 }
 
 /// Performs the fast-lane actions. The AppKit calls are injected so the whole runner can be tested
@@ -454,12 +573,26 @@ final class MacActionRunner {
         var stopScrolling: () -> Bool
         /// Opens a folder in Finder.
         var openFolder: (URL) -> Void
+        /// The Mac's output volume now (0–100), or nil when it cannot be read.
+        var readVolume: () -> Int?
         /// Spotlight's best matches for the words, best first.
         var findFiles: (String) async -> [URL]
         /// Selects a found file in Finder.
         var revealFiles: ([URL]) -> Void
         var findOnPage: (String) async -> FindOnPageResult
         var switchTab: (BrowserTabTarget) -> BrowserTabSwitchResult
+        /// Presses the tab shortcut in the browser in front; false when no browser is in front.
+        var browserTab: (BrowserTabCommand) -> Bool
+        var typeText: (String) -> TaskTypingResult
+        var pressKey: (TaskKeyPress, Bool) -> TaskKeyResult
+        var arrangeWindows: ([String], String?, WindowSide?) async -> ArrangeResult
+        var windowCommand: (WindowCommand, String?) async -> ArrangeResult
+        /// Folders whose names hold the words, anywhere in the home folder, best first.
+        var findFolders: (String) async -> [URL]
+        /// The folder the front Finder window shows.
+        var frontFinderFolder: () async -> URL?
+        var findResults: (String, SideBySideKind, Int) async -> [URL]
+        var openSideBySide: ([URL]) async -> ArrangeResult
 
         init(
             controlPlayer: @escaping (MediaCommand) async -> Bool = { _ in false },
@@ -478,10 +611,20 @@ final class MacActionRunner {
             scrollFrontWindow: @escaping (ScrollDirection, ScrollAmount) async -> ScrollResult = { _, _ in .noWindow },
             stopScrolling: @escaping () -> Bool = { false },
             openFolder: @escaping (URL) -> Void = { _ in },
+            readVolume: @escaping () -> Int? = { nil },
             findFiles: @escaping (String) async -> [URL] = { _ in [] },
             revealFiles: @escaping ([URL]) -> Void = { _ in },
             findOnPage: @escaping (String) async -> FindOnPageResult = { _ in .noApp },
-            switchTab: @escaping (BrowserTabTarget) -> BrowserTabSwitchResult = { _ in .noBrowser }
+            switchTab: @escaping (BrowserTabTarget) -> BrowserTabSwitchResult = { _ in .noBrowser },
+            browserTab: @escaping (BrowserTabCommand) -> Bool = { _ in false },
+            typeText: @escaping (String) -> TaskTypingResult = { _ in .refused(.nothingInFront) },
+            pressKey: @escaping (TaskKeyPress, Bool) -> TaskKeyResult = { _, _ in .nothingInFront },
+            arrangeWindows: @escaping ([String], String?, WindowSide?) async -> ArrangeResult = { _, _, _ in .noWindows },
+            windowCommand: @escaping (WindowCommand, String?) async -> ArrangeResult = { _, _ in .noWindows },
+            findFolders: @escaping (String) async -> [URL] = { _ in [] },
+            frontFinderFolder: @escaping () async -> URL? = { nil },
+            findResults: @escaping (String, SideBySideKind, Int) async -> [URL] = { _, _, _ in [] },
+            openSideBySide: @escaping ([URL]) async -> ArrangeResult = { _ in .noWindows }
         ) {
             self.controlPlayer = controlPlayer
             self.minimizeAllWindows = minimizeAllWindows
@@ -499,10 +642,20 @@ final class MacActionRunner {
             self.scrollFrontWindow = scrollFrontWindow
             self.stopScrolling = stopScrolling
             self.openFolder = openFolder
+            self.readVolume = readVolume
             self.findFiles = findFiles
             self.revealFiles = revealFiles
             self.findOnPage = findOnPage
             self.switchTab = switchTab
+            self.browserTab = browserTab
+            self.typeText = typeText
+            self.pressKey = pressKey
+            self.arrangeWindows = arrangeWindows
+            self.windowCommand = windowCommand
+            self.findFolders = findFolders
+            self.frontFinderFolder = frontFinderFolder
+            self.findResults = findResults
+            self.openSideBySide = openSideBySide
         }
 
         static let inert = Extras()
@@ -583,6 +736,15 @@ final class MacActionRunner {
 
         case .setVolume(let requestedLevel):
             let level = min(100, max(0, requestedLevel))
+            setVolume(level)
+            return .volumeSet(level)
+
+        case .browserTab(let command):
+            return extras.browserTab(command) ? .browserTabDone(command) : .noBrowserOpen
+
+        case .changeVolume(let step):
+            // Unreadable: step from the middle, so "down" can never mean silence.
+            let level = min(100, max(0, (extras.readVolume() ?? 50) + step))
             setVolume(level)
             return .volumeSet(level)
 
@@ -680,7 +842,10 @@ final class MacActionRunner {
             let target = directory.appendingPathComponent(name)
             var isDirectory: ObjCBool = false
             guard FileManager.default.fileExists(atPath: target.path, isDirectory: &isDirectory), isDirectory.boolValue else {
-                return .nothingToReveal(name: name, location: location)
+                // Not there: anywhere in the home folder ("open the ChatGPT Dots video folder").
+                guard let found = await extras.findFolders(name).first else { return .noFolderNamed(name) }
+                extras.openFolder(found)
+                return .openedFolderNamed(found.lastPathComponent)
             }
             extras.openFolder(target)
             return .openedFolder(name: name, location: location)
@@ -706,6 +871,64 @@ final class MacActionRunner {
             case .noSuchTab: return .noSuchTab
             case .notAllowed: return .browserNotAllowed
             }
+
+        case .typeText(let text):
+            switch extras.typeText(text) {
+            case .typed: return .typedText(characters: text.count)
+            case .refused(let refusal): return .typingRefused(refusal)
+            }
+
+        case .pressKey(let keyPress, let confirmed):
+            switch extras.pressKey(keyPress, confirmed) {
+            case .pressed: return .pressedKey(keyPress.name)
+            case .needsConfirmation: return .keyNeedsConfirmation(keyPress.name)
+            case .nothingInFront: return .nothingInFront
+            case .needsAccessibility: return .needsAccessibility
+            }
+
+        case .arrangeWindows(let apps, let allWindowsOf, let side):
+            return Self.outcome(await extras.arrangeWindows(apps, allWindowsOf, side)) { .arrangedWindows(count: $0) }
+
+        case .window(let command, let app):
+            return Self.outcome(await extras.windowCommand(command, app)) { _ in .windowDone(command) }
+
+        case .showSideBySide(let query, let kind, let count):
+            let found = await extras.findResults(query, kind, count)
+            guard !found.isEmpty else { return .noResults(query: query) }
+            return Self.outcome(await extras.openSideBySide(found)) { _ in .openedSideBySide(count: found.count, kind: kind, query: query) }
+
+        case .playVideo(let query):
+            guard let video = await extras.findResults(query, .videos, 1).first else { return .noResults(query: query) }
+            openURL(video)
+            return .playingVideo(query: query)
+
+        case .createFolderIn(let rawName, let folder):
+            guard let name = MacActionValidation.folderName(rawName) else { return .invalidName }
+            let parent: URL
+            if WindowArranger.frontWindowWords.contains(folder.lowercased()) || folder.lowercased() == "finder" {
+                guard let front = await extras.frontFinderFolder() else { return .noFinderFolder }
+                parent = front
+            } else {
+                guard let found = await extras.findFolders(folder).first else { return .noFolderNamed(folder) }
+                parent = found
+            }
+            let target = parent.appendingPathComponent(name)
+            if FileManager.default.fileExists(atPath: target.path) { return .createdFolderIn(name: name, folder: parent.lastPathComponent) }
+            do {
+                try FileManager.default.createDirectory(at: target, withIntermediateDirectories: false)
+                return .createdFolderIn(name: name, folder: parent.lastPathComponent)
+            } catch {
+                return .failed(error.localizedDescription)
+            }
+        }
+    }
+
+    private static func outcome(_ result: ArrangeResult, done: (Int) -> MacActionOutcome) -> MacActionOutcome {
+        switch result {
+        case .arranged(let count): return done(count)
+        case .appNotFound(let name): return .appNotFound(name)
+        case .noWindows: return .noWindowToArrange
+        case .notAllowed: return .needsAccessibility
         }
     }
 
@@ -797,10 +1020,30 @@ final class MacActionRunner {
                 scrollFrontWindow: { direction, amount in await ScreenNavigation.scrollFrontWindow(direction, amount) },
                 stopScrolling: { ScreenNavigation.stopContinuousScroll() },
                 openFolder: { folderURL in NSWorkspace.shared.open(folderURL) },
+                readVolume: {
+                    let process = Process()
+                    let output = Pipe()
+                    process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+                    process.arguments = ["-e", "output volume of (get volume settings)"]
+                    process.standardOutput = output
+                    guard (try? process.run()) != nil else { return nil }
+                    process.waitUntilExit()
+                    let text = String(data: output.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+                    return Int(text.trimmingCharacters(in: .whitespacesAndNewlines))
+                },
                 findFiles: { query in await ScreenNavigation.findFiles(named: query) },
                 revealFiles: { fileURLs in NSWorkspace.shared.activateFileViewerSelecting(fileURLs) },
                 findOnPage: { text in await ScreenNavigation.findOnPage(text) },
-                switchTab: { target in BrowserControl.switchTab(to: target) }
+                switchTab: { target in BrowserControl.switchTab(to: target) },
+                browserTab: { command in BrowserControl.press(command) },
+                typeText: { text in TaskActions.type(text) },
+                pressKey: { keyPress, confirmed in TaskActions.press(keyPress, confirmed: confirmed) },
+                arrangeWindows: { apps, allOf, side in await WindowArranger.arrange(apps: apps, allWindowsOf: allOf, side: side) },
+                windowCommand: { command, app in await WindowArranger.perform(command, app: app) },
+                findFolders: { name in await FolderFinder.find(named: name) },
+                frontFinderFolder: { FolderFinder.frontFinderFolder() },
+                findResults: { query, kind, count in await WebResults.find(query, kind: kind, count: count) },
+                openSideBySide: { urls in await BrowserWindows.openSideBySide(urls) }
             )
         )
     }
@@ -861,10 +1104,34 @@ enum MacActionParseResult: Equatable {
 
 extension MacAction {
 
+    /// How far one "volume up" or "volume down" moves the volume, in percent.
+    nonisolated static let volumeStep = 15
+
     /// The local actions OpenClicky performs itself. Typed arguments only: `location` is a closed
     /// set and there is no path or command anywhere in the schema, so a mishearing cannot widen
     /// what the fast lane is able to do. `parse` below reads the calls these produce.
     // nonisolated so the test target can build the definitions without a main-actor hop; it touches no state.
+    /// The two tools that let the voice model get through a task on screen: typing and keys.
+    /// Offered to the Realtime voice lane only, which looks at the screen again after each
+    /// action and can hear the person's yes; the other lanes run at most two quick actions
+    /// from one screenshot.
+    nonisolated static func taskToolDefinitions() -> [[String: Any]] {
+        [
+            [
+                "type": "function",
+                "name": "type_text",
+                "description": "Type text into the text box that has the cursor in the app in front, as part of doing a task on screen for them ('search for flights to Boston' after clicking the search box, filling in a form field). Click the box first if the cursor is not in it. It never presses Return and never types passwords. Not for rewriting text they wrote (write_in_place) and not for dictation.",
+                "parameters": ["type": "object", "properties": ["text": ["type": "string", "description": "Exactly what to type."]], "required": ["text"]],
+            ],
+            [
+                "type": "function",
+                "name": "press_key",
+                "description": "Press one key in the app in front, as part of doing a task on screen: return to submit a search or an address, tab to go to the next field, escape to close a pop-up, cmd+l for the browser's address bar, cmd+t for a new tab. Return in a message or an email may send it: the tool then answers that it needs their yes, and you ask them.",
+                "parameters": ["type": "object", "properties": ["key": ["type": "string", "enum": TaskKeyPress.offeredKeyNames, "description": "The key, or the shortcut written with a plus."]], "required": ["key"]],
+            ],
+        ]
+    }
+
     nonisolated static func realtimeToolDefinitions() -> [[String: Any]] {
         let locations = MacActionLocation.allCases.map(\.rawValue)
         let locationProperty: [String: Any] = [
@@ -892,8 +1159,9 @@ extension MacAction {
                 "parameters": [
                     "type": "object",
                     "properties": [
-                        "name": ["type": "string", "description": "The folder's name, without any slashes."],
+                        "name": ["type": "string", "description": "The folder's name as they said it, with its spaces and capitals ('Premiere Pro Files'), without slashes."],
                         "location": locationProperty,
+                        "in_folder": ["type": "string", "description": "To make it inside another folder: that folder's name as they said it; when they just opened or named a folder ('open my Holiday Videos folder and make two folders in it'), that folder's name. 'front' only for the folder already open in Finder when they named none ('make a folder in here'). Leave location out then."],
                     ],
                     "required": ["name"],
                 ],
@@ -914,8 +1182,11 @@ extension MacAction {
             [
                 "type": "function",
                 "name": "set_volume",
-                "description": "Set the Mac's output volume.",
-                "parameters": ["type": "object", "properties": ["level": ["type": "integer", "description": "0 to 100."]], "required": ["level"]],
+                "description": "Set the Mac's output volume. For louder, quieter, volume up or down, send change and no level. Level 0 only when they ask to mute.",
+                "parameters": ["type": "object", "properties": [
+                    "level": ["type": "integer", "description": "0 to 100, only when they said a number, mute or full."],
+                    "change": ["type": "string", "enum": ["up", "down"], "description": "A step up or down from the volume now."],
+                ]],
             ],
             [
                 "type": "function",
@@ -1005,14 +1276,13 @@ extension MacAction {
             [
                 "type": "function",
                 "name": "open_folder",
-                "description": "Open a folder in a Finder window: 'open downloads', 'show my desktop', 'open the Projects folder in Documents'.",
+                "description": "Open a folder in a Finder window: 'open downloads', 'show my desktop', 'open the Projects folder in Documents', 'open the folder called X' (a named folder is looked for everywhere when it is not in the location; use location home when they did not say where).",
                 "parameters": [
                     "type": "object",
                     "properties": [
                         "location": ["type": "string", "enum": locations, "description": "Which folder, or where the named folder is."],
                         "name": ["type": "string", "description": "Only for a folder inside the location: its name. Leave it out to open the location itself."],
                     ],
-                    "required": ["location"],
                 ],
             ],
             [
@@ -1029,6 +1299,12 @@ extension MacAction {
             ],
             [
                 "type": "function",
+                "name": "browser_tab",
+                "description": "Close the tab in front ('close this tab'), open a new tab, or reopen the tab just closed, in the browser in front. Not for closing windows or apps.",
+                "parameters": ["type": "object", "properties": ["action": ["type": "string", "enum": BrowserTabCommand.allCases.map(\.rawValue)]], "required": ["action"]],
+            ],
+            [
+                "type": "function",
                 "name": "switch_tab",
                 "description": "Go to another tab of the browser: 'go to that tab', 'show me the new tab', 'next tab', 'go back to the YouTube tab'. Use newest for the tab that just opened.",
                 "parameters": [
@@ -1039,6 +1315,57 @@ extension MacAction {
                     ],
                     "required": ["which"],
                 ],
+            ],
+        ] + windowAndResultToolDefinitions()
+    }
+
+    nonisolated static func windowAndResultToolDefinitions() -> [[String: Any]] {
+        [
+            [
+                "type": "function",
+                "name": "arrange_windows",
+                "description": "Place windows side by side or in a grid on the screen: 'Premiere on the left and the terminal on the right' (apps: Premiere Pro, Terminal), 'put this next to Chrome' (apps: front, Google Chrome), 'move the terminal to the right' (apps: Terminal, side: right), 'tile my Chrome windows' (all_windows_of: Google Chrome). Apps that are not open are opened. Do this, never explain how to drag windows.",
+                "parameters": [
+                    "type": "object",
+                    "properties": [
+                        "apps": ["type": "array", "items": ["type": "string"], "description": "App names in order, left to right then row by row; 'front' for the window in front. Name an app twice for two of its windows."],
+                        "all_windows_of": ["type": "string", "description": "Instead of apps: every window of this one app."],
+                        "side": ["type": "string", "enum": WindowSide.allCases.map(\.rawValue), "description": "When they named one app and a side ('move the terminal to the right', 'put Chrome on the left'): apps is just that app and side is where it goes; the window behind it takes the other half."],
+                    ],
+                ],
+            ],
+            [
+                "type": "function",
+                "name": "window",
+                "description": "Change one window: full screen, leave full screen ('exit full screen', 'get out of full screen'), maximize ('make it bigger', 'fill the screen'), minimize, or center it.",
+                "parameters": [
+                    "type": "object",
+                    "properties": [
+                        "action": ["type": "string", "enum": WindowCommand.allCases.map(\.rawValue)],
+                        "app": ["type": "string", "description": "The app whose window, when they named one. Leave it out for the window in front."],
+                    ],
+                    "required": ["action"],
+                ],
+            ],
+            [
+                "type": "function",
+                "name": "show_side_by_side",
+                "description": "Find several results and open each in its own browser window, tiled across the screen so all are visible at once: 'find six videos about iPhone cases and show them side by side' (kind videos, count 6; they start playing), 'show me six restaurants side by side' (kind places), 'open four articles about X next to each other' (kind web).",
+                "parameters": [
+                    "type": "object",
+                    "properties": [
+                        "query": ["type": "string", "description": "What to search for, e.g. 'iphone case review', 'restaurants', 'ramen near me'."],
+                        "kind": ["type": "string", "enum": SideBySideKind.allCases.map(\.rawValue)],
+                        "count": ["type": "integer", "description": "How many, 2 to 9. 4 when they did not say."],
+                    ],
+                    "required": ["query"],
+                ],
+            ],
+            [
+                "type": "function",
+                "name": "play_video",
+                "description": "Open and play one video by what it is: 'play the Avengers Doomsday trailer', 'open a video on how to tie a tie'. Opens the first YouTube video for it, not a page of results.",
+                "parameters": ["type": "object", "properties": ["query": ["type": "string", "description": "What the video is."]], "required": ["query"]],
             ],
         ]
     }
@@ -1077,6 +1404,9 @@ extension MacAction {
         case "open_url":
             return .action(.openURL(raw: string("url")))
 
+        case "create_folder" where !string("in_folder").isEmpty:
+            return .action(.createFolderIn(name: string("name"), folder: string("in_folder")))
+
         case "create_folder":
             guard let location = location() else { return .badArguments(.unknownLocation(string("location"))) }
             return .action(.createFolder(name: string("name"), location: location))
@@ -1090,6 +1420,11 @@ extension MacAction {
             if let number = raw as? NSNumber { return .action(.setVolume(level: number.intValue)) }
             if let text = raw as? String, let number = Int(text.trimmingCharacters(in: .whitespaces)) {
                 return .action(.setVolume(level: number))
+            }
+            // A direction, in `change` or (the model's slip) in `level`: a step, not a level.
+            for direction in [arguments["change"] as? String, raw as? String].compactMap({ $0?.lowercased().trimmingCharacters(in: .whitespaces) }) {
+                if direction == "up" { return .action(.changeVolume(by: volumeStep)) }
+                if direction == "down" { return .action(.changeVolume(by: -volumeStep)) }
             }
             return .badArguments(.failed("I need a volume between 0 and 100"))
 
@@ -1141,13 +1476,20 @@ extension MacAction {
             return .action(.stopScrolling)
 
         case "open_folder":
-            guard let location = MacActionLocation.named(string("location")) else { return .badArguments(.unknownLocation(string("location"))) }
+            let rawLocation = string("location")
+            guard let location = rawLocation.isEmpty ? .home : MacActionLocation.named(rawLocation) else { return .badArguments(.unknownLocation(rawLocation)) }
             let name = string("name")
             return .action(.openFolder(name: name.isEmpty ? nil : name, location: location))
 
         case "find_files":
             guard let query = MacActionValidation.searchQuery(string("query")) else { return .badArguments(.invalidQuery) }
             return .action(.findFiles(query: query))
+
+        case "browser_tab":
+            guard let command = BrowserTabCommand(rawValue: string("action").lowercased().trimmingCharacters(in: .whitespaces)) else {
+                return .badArguments(.failed("I can close, open or reopen a tab"))
+            }
+            return .action(.browserTab(command))
 
         case "switch_tab":
             switch string("which").lowercased() {
@@ -1165,6 +1507,39 @@ extension MacAction {
             // Typed into a find bar, so a shorter cap than a web search's.
             guard let text = MacActionValidation.searchQuery(string("text")), text.count <= 100 else { return .badArguments(.invalidQuery) }
             return .action(.findOnPage(text: text))
+
+        case "type_text":
+            // Not trimmed like the other arguments: a leading space can be part of what to type.
+            guard let text = TaskActions.typedText(arguments["text"] as? String ?? "") else { return .badArguments(.invalidText) }
+            return .action(.typeText(text))
+
+        case "press_key":
+            guard let keyPress = TaskKeyPress.parse(string("key")) else { return .badArguments(.invalidKey) }
+            return .action(.pressKey(keyPress, confirmed: false))
+
+        case "arrange_windows":
+            let apps = (arguments["apps"] as? [Any] ?? []).compactMap { ($0 as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }.prefix(12)
+            let allOf = string("all_windows_of")
+            guard !apps.isEmpty || !allOf.isEmpty else { return .badArguments(.failed("Which windows should I arrange?")) }
+            return .action(.arrangeWindows(apps: Array(apps), allWindowsOf: allOf.isEmpty ? nil : allOf, side: WindowSide(rawValue: string("side").lowercased())))
+
+        case "window":
+            guard let command = WindowCommand(rawValue: string("action").lowercased()) else {
+                return .badArguments(.failed("I can make a window full screen, bigger, smaller or centred"))
+            }
+            let app = string("app")
+            return .action(.window(command, app: app.isEmpty ? nil : app))
+
+        case "show_side_by_side":
+            guard let query = MacActionValidation.searchQuery(string("query")) else { return .badArguments(.invalidQuery) }
+            let kind = SideBySideKind(rawValue: string("kind").lowercased()) ?? .web
+            let rawCount = (arguments["count"] as? NSNumber)?.intValue ?? Int(string("count")) ?? 4
+            return .action(.showSideBySide(query: query, kind: kind, count: min(9, max(2, rawCount))))
+
+        case "play_video":
+            guard let query = MacActionValidation.searchQuery(string("query")) else { return .badArguments(.invalidQuery) }
+            return .action(.playVideo(query: query))
 
         default:
             return .notAFastAction

@@ -133,6 +133,8 @@ struct WritingTarget: Equatable {
         }
     }
 
+    @MainActor static var focusHoldMemory = FocusHoldMemory()
+
     /// Reads the target from the app in front. Right after the typed composer closes, OpenClicky
     /// is still in front for a moment while the previous app comes back, so this waits for it.
     @MainActor
@@ -148,15 +150,22 @@ struct WritingTarget: Equatable {
         // answers with the text box. A Chromium browser builds it only once told an assistive
         // client is here (ChromiumAccessibility), about two seconds later: the press told it, and
         // a short hold is given the rest of those seconds here.
+        //
+        // That long hold is given once: an app that came out of it with still nothing focused
+        // (Spotify with a playlist in front, a browser with the page itself focused) has its tree
+        // built and simply no text box, and asking again for 2.5 s before every "next song" only
+        // made the answer late. For the next two minutes such an app gets the short hold.
+        let frontApp = NSWorkspace.shared.frontmostApplication
         if snapshot.role == nil, snapshot.appBundleID != nil {
-            let frontAppIsChromium = NSWorkspace.shared.frontmostApplication.map(ChromiumAccessibility.isChromiumBased) ?? false
+            let frontAppIsChromium = frontApp.map(ChromiumAccessibility.isChromiumBased) ?? false
             if frontAppIsChromium { ChromiumAccessibility.wakeFrontApp() }
-            let attempts = frontAppIsChromium ? 10 : 2
+            let attempts = focusHoldMemory.attempts(isChromium: frontAppIsChromium, processID: frontApp?.processIdentifier, now: Date())
             for _ in 0..<attempts where snapshot.role == nil {
                 try? await Task.sleep(for: .milliseconds(250))
                 snapshot = FocusedFieldReader.snapshot()
             }
         }
+        focusHoldMemory.noteSnapshot(foundFocusedElement: snapshot.role != nil, processID: frontApp?.processIdentifier, now: Date())
         var capturedTarget = target(in: snapshot)
         // Nothing readable to write over: the highlight, if there is one, is copied instead.
         if capturedTarget == nil, copyIsWorthTrying(in: snapshot) {
@@ -165,6 +174,32 @@ struct WritingTarget: Equatable {
         // What the text box looked like, never its words: enough to see why nothing was offered.
         AppLog.append("write in place: \(capturedTarget.map { "\($0.kindForLog) of \($0.text.count) chars" } ?? "no target") in \(snapshot.appName ?? "?"), role \(snapshot.role ?? "none"), editable \(snapshot.isEditable), value \(snapshot.value?.count ?? -1) chars")
         return capturedTarget
+    }
+}
+
+/// How many times an app with nothing focused is asked again (250 ms apart) before a question
+/// goes on without a text box. A Chromium app gets ten, the two seconds its accessibility tree
+/// takes to build; one that was just seen to have nothing focused gets two, like any other app,
+/// until it shows a focused element again or `forgetAfterSeconds` pass without a question.
+nonisolated struct FocusHoldMemory {
+    static let chromiumAttempts = 10
+    static let shortAttempts = 2
+    static let forgetAfterSeconds: TimeInterval = 120
+
+    private var seenWithNothingFocusedAt: [pid_t: Date] = [:]
+
+    func attempts(isChromium: Bool, processID: pid_t?, now: Date) -> Int {
+        guard isChromium else { return Self.shortAttempts }
+        guard let processID, let seenAt = seenWithNothingFocusedAt[processID],
+              now.timeIntervalSince(seenAt) < Self.forgetAfterSeconds else { return Self.chromiumAttempts }
+        return Self.shortAttempts
+    }
+
+    /// Called with what the hold ended on (or the first look, when that already found something).
+    mutating func noteSnapshot(foundFocusedElement: Bool, processID: pid_t?, now: Date) {
+        guard let processID else { return }
+        seenWithNothingFocusedAt = seenWithNothingFocusedAt.filter { now.timeIntervalSince($0.value) < Self.forgetAfterSeconds }
+        seenWithNothingFocusedAt[processID] = foundFocusedElement ? nil : now
     }
 }
 

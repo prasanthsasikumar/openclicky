@@ -11,6 +11,7 @@ opens the first-run setup (on Wayland, the one-time permission first; `setup --r
 from __future__ import annotations
 
 import argparse
+import os
 import signal
 import sqlite3
 import sys
@@ -69,7 +70,8 @@ def _describe_setup(dictation_key: str) -> int:
         problems += 1
     try:
         asking = request_for("", Screenshot(b"", 0, 0, 1.0), Conversation(), settings)
-        print(f"answers: {'openclicky account at ' + settings.backend_url if asking.kind == 'backend' else 'your ' + asking.kind + ' key'}")
+        print("answers: " + ("openclicky account at " + settings.backend_url if asking.kind == "backend"
+                             else "your own address, " + asking.request.host if asking.kind == "customopenai" else "your " + asking.kind + " key"))
     except AskError as missing:
         print(f"answers: missing ({missing})")
         problems += 1
@@ -317,6 +319,15 @@ def wire_up(dictation_key: str, start_recording: Callable[[], Any], transcribe: 
         except OSError:
             return False
         return True
+
+    # The quick actions press keys and type through the same routes (scroll, find on page, tabs).
+    from . import actions as actions_module
+
+    actions_module.text_typer = type_live
+    if wayland and virtual_keyboard is not None:
+        actions_module.key_poster = actions_module.virtual_keyboard_poster(virtual_keyboard)
+    elif not wayland:
+        actions_module.key_poster = actions_module.xtest_poster(display_name)
 
     dictation = DictationTakeController(DictationHost(
         start_recording=start_recording,
@@ -614,6 +625,8 @@ def wire_up(dictation_key: str, start_recording: Callable[[], Any], transcribe: 
     settings_window.stack.connect("notify::visible-child-name", lambda stack, _property: words.refresh()
                                   if stack.get_visible_child_name() in ("words", "writing") else None)
     words_holder["window"] = words
+    if words.mac_pages is not None:
+        words.mac_pages.open_page = settings_window.show_page
 
     if take_store is not None:
         # Kept alive by its clipboard signal; it records nothing unless Settings says so.
@@ -636,7 +649,14 @@ def wire_up(dictation_key: str, start_recording: Callable[[], Any], transcribe: 
 
         if load_settings().sounds:
             earcons.play("goodbye")
-        orb.show("done", farewell())
+        line = farewell()
+        try:
+            from .island import show_caption
+
+            # On the Mac it hangs from the top in the island's shape; the orb says it if that fails.
+            show_caption(line)
+        except Exception:  # noqa: BLE001 - leaving never fails over a caption
+            orb.show("done", line)
         GLib.timeout_add(int(SHOWN_FOR_SECONDS * 1000), lambda: (on_quit(), False)[1])
 
     from .controller import TakeState
@@ -906,6 +926,10 @@ def main(argv: list[str] | None = None) -> int:
     # GTK draws through X11 everywhere (XWayland on Wayland): only X11 lets a window place itself.
     use_x11_windows()
     name_the_app()
+    if is_wayland_session():
+        from .session import claim_app_identity
+
+        claim_app_identity()
     if arguments.command == "setup":
         return _setup(arguments.remove)
     if arguments.command == "settings":
@@ -913,6 +937,10 @@ def main(argv: list[str] | None = None) -> int:
 
     from . import instance
 
+    if not os.environ.get("DISPLAY"):
+        print("openclicky needs your desktop: start it from the applications menu, or from a terminal on the desktop "
+              "(no DISPLAY is set here).", file=sys.stderr)
+        return 2
     # Another OpenClicky already runs: it opens its Settings, and this one ends (two would paste twice).
     if instance.forward_to_running("settings"):
         print("openclicky is already running: its settings are open.")
@@ -1000,7 +1028,9 @@ def main(argv: list[str] | None = None) -> int:
 
     # The offline models download on their own once setup is done (not on a metered network, never
     # one the person skipped or removed).
-    auto_download.start([offline.PARAKEET, voice_module.KOKORO])
+    from .onboarding import install_speech_engine
+
+    auto_download.start([offline.PARAKEET, voice_module.KOKORO], install_engine=install_speech_engine)
     from . import updater
 
     def check_for_updates() -> bool:
@@ -1030,6 +1060,7 @@ def main(argv: list[str] | None = None) -> int:
         return True
 
     keep_signed_in()
+    threading.Thread(target=accounts.sign_in_a_guest_if_nothing_answers, daemon=True).start()
     GLib.timeout_add_seconds(accounts.REFRESH_CHECK_SECONDS, keep_signed_in)
     GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGINT, lambda: (Gtk.main_quit(), False)[1])
     GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, lambda: (Gtk.main_quit(), False)[1])

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="144" height="160" viewBox="0 0 36 40">
+  <defs>
+    <filter id="glow" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="2.6"/></filter>
+  </defs>
+  <path d="M8.9 8.9 L27.1 22.9 L17.2 22.7 L11.1 31.1 Z" fill="#F0452B" opacity="0.55" filter="url(#glow)"/>
+  <path d="M8.9 8.9 L27.1 22.9 L17.2 22.7 L11.1 31.1 Z" fill="#F0452B" stroke="#F0452B" stroke-width="2.4" stroke-linejoin="round"/>
+</svg>

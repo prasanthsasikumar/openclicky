@@ -50,7 +50,7 @@ enum SettingsLayout {
     private static let clickyGroups: [Group] = [
         Group(page: .clicky, title: "", itemIDs: ["keyboard.talk", "clicky.speechVoice", "clicky.language", "clicky.answerSource", "clicky.drawToExplain", "clicky.nextQuestions", "clicky.suggestTasks"]),
         Group(page: .clicky, title: "Hands-free", itemIDs: [
-            "clicky.fastVoice", "clicky.realtimeProvider", "clicky.fastVoiceNeedsKey", "clicky.alwaysListening",
+            "clicky.fastReplies", "clicky.realtimeProvider", "clicky.fastRepliesNeedKey", "clicky.alwaysListening",
         ]),
         Group(page: .clicky, title: "Pointer", itemIDs: ["clicky.pointer"]),
         Group(page: .clicky, title: "More", isAdvanced: true, itemIDs: [
@@ -79,6 +79,7 @@ enum SettingsLayout {
     private static let accountGroups: [Group] = [
         Group(page: .account, title: "", itemIDs: ["account.profile", "account.plan", "account.usage.backend"]),
         Group(page: .account, title: "Your keys", itemIDs: ["account.keys", "account.keysNote"]),
+        Group(page: .account, title: CustomEndpointRows.title, itemIDs: ["account.customEndpoint"]),
         Group(page: .account, title: "Plans", itemIDs: ["account.claudeCodePlan", "account.codexPlan", "account.plansNote"]),
         Group(page: .account, title: "Advanced", isAdvanced: true, itemIDs: [
             "account.usage.sarvam", "account.backendHost", "account.backendToken",

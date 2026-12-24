@@ -119,6 +119,7 @@ struct MacActionRunnerTests {
         var openedURLs: [URL] = []
         var revealedURLs: [URL] = []
         var volumeLevels: [Int] = []
+        var currentVolume: Int? = 50
         var mediaKeys: [String] = []
         var installedApplications: [String: URL] = ["spotify": URL(fileURLWithPath: "/Applications/Spotify.app")]
         var playerCommands: [MediaCommand] = []
@@ -148,6 +149,8 @@ struct MacActionRunnerTests {
         var pageSearches: [String] = []
         var tabSwitchResult: BrowserTabSwitchResult = .switched(title: "Cars & Bids")
         var tabTargets: [BrowserTabTarget] = []
+        var tabCommands: [BrowserTabCommand] = []
+        var browserInFront = true
     }
 
     private func makeRunner(root: URL, recorder: Recorder) -> MacActionRunner {
@@ -198,6 +201,7 @@ struct MacActionRunnerTests {
                     return recorder.scrollingRuns
                 },
                 openFolder: { folderURL in recorder.openedFolders.append(folderURL) },
+                readVolume: { recorder.currentVolume },
                 findFiles: { query in
                     recorder.fileSearches.append(query)
                     return recorder.foundFiles
@@ -210,6 +214,11 @@ struct MacActionRunnerTests {
                 switchTab: { target in
                     recorder.tabTargets.append(target)
                     return recorder.tabSwitchResult
+                },
+                browserTab: { command in
+                    guard recorder.browserInFront else { return false }
+                    recorder.tabCommands.append(command)
+                    return true
                 }
             )
         )
@@ -254,7 +263,7 @@ struct MacActionRunnerTests {
 
         #expect(await runner.perform(.openFolder(name: nil, location: .downloads)) == .openedFolder(name: nil, location: .downloads))
         #expect(await runner.perform(.openFolder(name: "Riti", location: .desktop)) == .openedFolder(name: "Riti", location: .desktop))
-        #expect(await runner.perform(.openFolder(name: "Missing", location: .desktop)) == .nothingToReveal(name: "Missing", location: .desktop))
+        #expect(await runner.perform(.openFolder(name: "Missing", location: .desktop)) == .noFolderNamed("Missing"))
         #expect(await runner.perform(.openFolder(name: "../etc", location: .desktop)) == .invalidName)
         #expect(recorder.openedFolders == [root.appendingPathComponent("Downloads"), root.appendingPathComponent("Desktop/Riti")])
         #expect(MacActionOutcome.openedFolder(name: nil, location: .downloads).spokenSentence == "Opened your Downloads folder.")
@@ -380,6 +389,48 @@ struct MacActionRunnerTests {
         #expect(await runner.perform(.setVolume(level: 400)) == .volumeSet(100))
         #expect(await runner.perform(.setVolume(level: -5)) == .volumeSet(0))
         #expect(recorder.volumeLevels == [100, 0])
+    }
+
+    @Test func volumeUpOrDownStepsFromWhereItIsAndStaysInRange() async throws {
+        let root = try makeTemporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let recorder = Recorder()
+        let runner = makeRunner(root: root, recorder: recorder)
+
+        recorder.currentVolume = 50
+        #expect(await runner.perform(.changeVolume(by: -MacAction.volumeStep)) == .volumeSet(50 - MacAction.volumeStep))
+        recorder.currentVolume = 5
+        #expect(await runner.perform(.changeVolume(by: -MacAction.volumeStep)) == .volumeSet(0))
+        recorder.currentVolume = 95
+        #expect(await runner.perform(.changeVolume(by: MacAction.volumeStep)) == .volumeSet(100))
+        // Unreadable: a step from the middle, never a jump to silence.
+        recorder.currentVolume = nil
+        #expect(await runner.perform(.changeVolume(by: -MacAction.volumeStep)) == .volumeSet(50 - MacAction.volumeStep))
+    }
+
+    @Test func tabCommandsGoToTheBrowserInFrontOnly() async throws {
+        let root = try makeTemporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let recorder = Recorder()
+        let runner = makeRunner(root: root, recorder: recorder)
+
+        #expect(await runner.perform(.browserTab(.close)) == .browserTabDone(.close))
+        #expect(await runner.perform(.browserTab(.reopen)) == .browserTabDone(.reopen))
+        #expect(recorder.tabCommands == [.close, .reopen])
+        // Another app in front: ⌘W there would close its window, so nothing is pressed.
+        recorder.browserInFront = false
+        #expect(await runner.perform(.browserTab(.close)) == .noBrowserOpen)
+        #expect(recorder.tabCommands == [.close, .reopen])
+        #expect(MacActionOutcome.browserTabDone(.close).spokenSentence == "Closed the tab.")
+        #expect(MacActionOutcome.browserTabDone(.new).spokenSentence == "Opened a new tab.")
+        #expect(MacActionOutcome.browserTabDone(.reopen).didSomething)
+    }
+
+    @Test func browserTabParsesItsAction() {
+        #expect(MacAction.parse(toolName: "browser_tab", arguments: ["action": "close"]) == .action(.browserTab(.close)))
+        #expect(MacAction.parse(toolName: "browser_tab", arguments: ["action": "New"]) == .action(.browserTab(.new)))
+        #expect(MacAction.parse(toolName: "browser_tab", arguments: ["action": "reopen"]) == .action(.browserTab(.reopen)))
+        #expect(MacAction.parse(toolName: "browser_tab", arguments: ["action": "close all"]) == .badArguments(.failed("I can close, open or reopen a tab")))
     }
 
     @Test func pauseGoesToTheRunningPlayerAndNeverToThePlayPauseKey() async throws {
@@ -688,6 +739,15 @@ struct MacActionParsingTests {
         #expect(MacAction.parse(toolName: "set_volume", arguments: ["level": "loud"]) == .badArguments(.failed("I need a volume between 0 and 100")))
     }
 
+    @Test func volumeUpOrDownIsAStepNotALevel() {
+        #expect(MacAction.parse(toolName: "set_volume", arguments: ["change": "down"]) == .action(.changeVolume(by: -MacAction.volumeStep)))
+        #expect(MacAction.parse(toolName: "set_volume", arguments: ["change": "up"]) == .action(.changeVolume(by: MacAction.volumeStep)))
+        // The model sometimes puts the direction where the level goes.
+        #expect(MacAction.parse(toolName: "set_volume", arguments: ["level": "down"]) == .action(.changeVolume(by: -MacAction.volumeStep)))
+        // A level wins over a direction: "turn it down to 20".
+        #expect(MacAction.parse(toolName: "set_volume", arguments: ["level": 20, "change": "down"]) == .action(.setVolume(level: 20)))
+    }
+
     @Test func aMissingOrUnknownLocationIsAnAnswerNotAGuess() {
         #expect(MacAction.parse(toolName: "create_folder", arguments: ["name": "Test", "location": "icloud"])
                 == .badArguments(.unknownLocation("icloud")))
@@ -722,7 +782,7 @@ struct FastActionToolDefinitionTests {
 
     @Test func everyFastActionIsOfferedToTheModel() {
         let names = MacAction.realtimeToolDefinitions().compactMap { $0["name"] as? String }
-        #expect(names == ["open_app", "open_url", "create_folder", "reveal_in_finder", "set_volume", "media_control", "web_search", "minimize_all", "check_email", "draft_email", "play_music", "restore_windows", "scroll", "stop_scrolling", "open_folder", "find_files", "find_on_page", "switch_tab"])
+        #expect(names == ["open_app", "open_url", "create_folder", "reveal_in_finder", "set_volume", "media_control", "web_search", "minimize_all", "check_email", "draft_email", "play_music", "restore_windows", "scroll", "stop_scrolling", "open_folder", "find_files", "find_on_page", "browser_tab", "switch_tab", "arrange_windows", "window", "show_side_by_side", "play_video"])
     }
 
     @Test func createFolderDeclaresTheClosedLocationSet() throws {
@@ -748,9 +808,22 @@ struct FastActionToolDefinitionTests {
         for tool in ["minimize_all", "web_search", "play_music", "check_email", "draft_email"] { #expect(instructions.contains(tool)) }
         #expect(instructions.contains(CompanionManager.commandOrQuestionInstruction))
         #expect(CompanionManager.commandOrQuestionInstruction.contains("Do not explain how they could do it themselves"))
-        #expect(CompanionManager.commandOrQuestionInstruction.contains("never send email"))
+        #expect(CompanionManager.neverSendsInstruction.contains("never send email"))
+        #expect(CompanionManager.accountToolsInstruction.contains(CompanionManager.neverSendsInstruction))
+        #expect(instructions.contains(CompanionManager.sendsAfterAYesInstruction))
+        #expect(!instructions.contains(CompanionManager.neverSendsInstruction))
         #expect(CompanionManager.accountToolsInstruction.contains(CompanionManager.commandOrQuestionInstruction))
         #expect(CompanionManager.accountToolsInstruction.contains("check your email"))
+    }
+
+    /// "Do this" with no tool for it is never answered with talk alone: it says so, then shows how
+    /// (Prasanth, 2026-12-20: "close this tab" got an explanation and nothing else).
+    @Test func aCommandWithNoToolSaysSoThenShowsHow() {
+        #expect(CompanionManager.cannotDoItInstruction.contains("can't do that one yet"))
+        #expect(CompanionManager.cannotDoItInstruction.contains("point"))
+        #expect(CompanionManager.commandOrQuestionInstruction.contains(CompanionManager.cannotDoItInstruction))
+        #expect(RealtimeVoiceClient.defaultInstructions.contains(CompanionManager.cannotDoItInstruction))
+        #expect(!CompanionManager.accountToolsInstruction.contains("you can only explain and point"))
     }
 
     /// Nothing else keeps the schema's argument keys and `MacAction.parse`'s argument keys in
@@ -771,7 +844,9 @@ struct FastActionToolDefinitionTests {
                 if let enumValues = propertySchema["enum"] as? [String] {
                     arguments[key] = try #require(enumValues.first)
                 } else if propertySchema["type"] as? String == "integer" {
-                    arguments[key] = 55
+                    arguments[key] = 5
+                } else if propertySchema["type"] as? String == "array" {
+                    arguments[key] = ["Test Value"]
                 } else {
                     arguments[key] = "Test Value"
                 }
@@ -795,6 +870,10 @@ struct FastActionToolDefinitionTests {
                 #expect(location.rawValue == arguments["location"] as? String)
             case .setVolume(let level):
                 #expect(level == arguments["level"] as? Int)
+            case .browserTab(let command):
+                #expect(command.rawValue == arguments["action"] as? String)
+            case .changeVolume(let step):
+                #expect(step == (arguments["change"] as? String == "down" ? -MacAction.volumeStep : MacAction.volumeStep))
             case .mediaControl(let action):
                 #expect(action == arguments["action"] as? String)
             case .webSearch(let query, let site):
@@ -828,6 +907,27 @@ struct FastActionToolDefinitionTests {
             case .switchTab(let target):
                 #expect(arguments["which"] as? String == "named")
                 #expect(target == .named(arguments["name"] as? String ?? ""))
+            case .typeText(let text):
+                #expect(text == arguments["text"] as? String)
+            case .pressKey(let keyPress, let confirmed):
+                #expect(keyPress.name == arguments["key"] as? String)
+                #expect(!confirmed)
+            case .arrangeWindows(let apps, let allWindowsOf, let side):
+                #expect(side?.rawValue == arguments["side"] as? String)
+                #expect(apps == arguments["apps"] as? [String])
+                #expect(allWindowsOf == arguments["all_windows_of"] as? String)
+            case .window(let command, let app):
+                #expect(command.rawValue == arguments["action"] as? String)
+                #expect(app == arguments["app"] as? String)
+            case .showSideBySide(let query, let kind, let count):
+                #expect(query == arguments["query"] as? String)
+                #expect(kind.rawValue == arguments["kind"] as? String)
+                #expect(count == arguments["count"] as? Int)
+            case .playVideo(let query):
+                #expect(query == arguments["query"] as? String)
+            case .createFolderIn(let name, let folder):
+                #expect(name == arguments["name"] as? String)
+                #expect(folder == arguments["in_folder"] as? String)
             }
         }
     }

@@ -3,7 +3,8 @@
 - The ask box (left ctrl tapped twice, or the tray): one line, Enter sends, Esc closes. It takes the
   keyboard while open; when it closes the window manager gives the focus back.
 - Settings: the fields in `~/.openclicky/shell.json` that matter on Linux, in groups (dictation, the
-  voice, the pointer, privacy, the account, answers, your own keys, the agent, startup), with a line
+  voice, the pointer, privacy, the account, answers, your own keys, another provider or your own
+  computer (an address, a model or the first it has, a key if it asks for one), the agent, startup), with a line
   that says where dictation and answers will go as you type. Test asks the source answers would
   come from now (unsaved keys too) about a red square. Save writes them with `config.save_settings` (every
   other key stays). Keys show as dots. The account signs in and out at once (`account_form.py`).
@@ -28,6 +29,8 @@ gi.require_version("GdkX11", "3.0")
 gi.require_version("Pango", "1.0")
 from gi.repository import Gdk, GdkPixbuf, GdkX11, Gio, GLib, Gtk, Pango  # noqa: E402
 
+from . import style  # noqa: E402
+from . import settings_look as look  # noqa: E402
 from . import __version__, accessibility, auto_download, island, island_plugins, updater, answers, applog, autostart, languages, lanes, offline, preferences, speech_voices  # noqa: E402
 from .account_form import AccountForm  # noqa: E402
 from . import voice as voice_module  # noqa: E402
@@ -80,6 +83,21 @@ DICTATION_ENGINE_CHOICES = (("auto", "Automatic (offline when downloaded)"), ("o
                             ("openai", "OpenAI (your key)"), ("account", "OpenClicky account"),
                             ("sarvam", "Sarvam (your key; the Indian languages)"),
                             ("assemblyai", "AssemblyAI, words as you speak (OpenClicky account)"))
+# The keys "Add a key" offers: (field, provider, what its key looks like).
+KEY_PROVIDERS = (
+    ("openai_api_key", "OpenAI", "sk-…"),
+    ("anthropic_api_key", "Anthropic", "sk-ant-…"),
+    ("gemini_api_key", "Gemini", "AIza…"),
+    ("openrouter_api_key", "OpenRouter", "sk-or-…"),
+    ("xai_api_key", "xAI", "xai-…"),
+    ("mistral_api_key", "Mistral", "Mistral key"),
+    ("groq_api_key", "Groq", "gsk_…"),
+    ("sarvam_api_key", "Sarvam", "sk_…"),
+    ("elevenlabs_api_key", "ElevenLabs", "ElevenLabs key"),
+    ("google_cloud_api_key", "Google Cloud", "AIza… (Text-to-Speech on)"),
+    ("amazon_polly_credentials", "Amazon Polly", "accessKeyId:secretKey[:region]"),
+)
+SOURCE_URL = "https://github.com/prasanthsasikumar/openclicky"
 MICROPHONE_DEFAULT_ID = "default"
 MICROPHONE_TEST_SECONDS = 3.0
 # Below this the test heard nothing: room noise on a working microphone is above it, a microphone
@@ -106,37 +124,65 @@ def present_with_focus(window: Gtk.Window) -> None:
 
 
 class ComposerWindow:
-    WIDTH = 520
-    TOP_MARGIN = 120
+    """The ask box, as the Mac's island composer: it hangs from the top of the screen in the island's
+    shape (with a compositor), a text-cursor mark, the question, and an esc keycap."""
+    WIDTH = 500
+    TOP_MARGIN = 0
+    SHADOW_MARGIN = 0
 
     def __init__(self, on_submit: Callable[[str], None]) -> None:
         # Read by the key watcher's thread when esc arrives (often before GTK has handled that esc
         # itself), so an esc that closes this box is not also taken for "dismiss the answer" or
         # "end the guide". A plain bool, set only on the main thread.
         self.is_open_for_key_watcher = False
+        style.install()
+        look.install()
         self.window = Gtk.Window(title="Ask OpenClicky")
         self.window.set_decorated(False)
         self.window.set_keep_above(True)
         self.window.set_skip_taskbar_hint(True)
         self.window.set_type_hint(Gdk.WindowTypeHint.DIALOG)
+        # A dark bar with round corners and a shadow (the room for it is part of the window).
+        self._drawn = style.see_through(self.window)
+        self._margin = self.SHADOW_MARGIN
         self.window.set_default_size(self.WIDTH, -1)
+        self.window.connect("draw", self._paint)
         self.entry = Gtk.Entry()
-        self.entry.set_placeholder_text("ask about your screen…  (enter sends, esc closes)")
-        # The placeholder hides as soon as the box has the keyboard, which it has from the start: the
-        # same words stay under it.
-        hint = Gtk.Label(label="ask about anything on your screen · enter sends · esc closes", xalign=0)
-        hint.get_style_context().add_class("dim-label")
-        layout = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        layout.set_margin_start(10)
-        layout.set_margin_end(10)
-        layout.set_margin_top(10)
-        layout.set_margin_bottom(8)
-        layout.pack_start(self.entry, False, False, 0)
+        self.entry.set_placeholder_text("ask clicky anything about your screen…")
+        self.entry.set_has_frame(False)
+        # GTK hides the placeholder once the box has the keyboard, which it has from the start; the Mac
+        # keeps it until the first letter, so the same words lie under the empty box.
+        placeholder = Gtk.Label(label="ask clicky anything about your screen…", xalign=0)
+        style.add_class(placeholder, "placeholder")
+        placeholder.set_margin_start(3)
+        self.entry.connect("changed", lambda entry: placeholder.set_visible(not entry.get_text()))
+        field = Gtk.Overlay()
+        field.add(self.entry)
+        field.add_overlay(placeholder)
+        field.set_overlay_pass_through(placeholder, True)
+        hint = Gtk.Label(label="esc")
+        hint.set_tooltip_text("enter sends · esc closes")
+        hint.set_valign(Gtk.Align.CENTER)
+        style.add_class(hint, "esc-cap")
+        layout = Gtk.Box(spacing=10)
+        style.add_class(layout, "oc-dark", "oc-ask", *(("eared",) if self._drawn else ()))
+        layout.pack_start(look.icon("textcursor", 18, "orange"), False, False, 0)
+        layout.pack_start(field, True, True, 0)
         layout.pack_start(hint, False, False, 0)
         self.window.add(layout)
         self.entry.connect("activate", lambda entry: on_submit(entry.get_text()))
         self.window.connect("key-press-event", self._on_key)
         self.window.connect("delete-event", lambda *_: self.hide() or True)
+
+    def _paint(self, window, context) -> bool:
+        if not self._drawn:
+            return False
+        from .island import island_path
+
+        island_path(context, window.get_allocated_width(), window.get_allocated_height(), 24)
+        context.set_source_rgba(0, 0, 0, 1)
+        context.fill()
+        return False
 
     def _on_key(self, _window, event) -> bool:
         if event.keyval == Gdk.KEY_Escape:
@@ -151,7 +197,7 @@ class ComposerWindow:
         display = Gdk.Display.get_default()
         _screen, mouse_x, mouse_y = display.get_default_seat().get_pointer().get_position()[0:3]
         monitor = display.get_monitor_at_point(mouse_x, mouse_y).get_geometry()
-        self.window.move(monitor.x + (monitor.width - self.WIDTH) // 2, monitor.y + self.TOP_MARGIN)
+        self.window.move(monitor.x + (monitor.width - self.WIDTH) // 2 - self._margin, monitor.y + self.TOP_MARGIN - self._margin)
         present_with_focus(self.window)
         self.entry.grab_focus()
 
@@ -165,6 +211,27 @@ class ComposerWindow:
 
 
 class SettingsWindow:
+    """OpenClicky's one window, as on the Mac (`DictationWindow.swift`, `SettingsPages.swift`): a sidebar
+    of six pages (Dictation, Clicky, Island, Keys & Account, Privacy, General) with search over every
+    row above them and Incognito and the account at their foot; beside it the page, under a toolbar
+    with back, the page's name and light / dark. The orb, Your words and How it writes open from a
+    row on Dictation and keep it selected in the sidebar. A change is saved as it is made."""
+
+    # (page id, title, icon, tint, header line) in the sidebar's order.
+    SIDEBAR = (
+        ("dictation", "Dictation", "mic", "blue"),
+        ("clicky", "Clicky", "sparkle", "purple"),
+        ("island", "Island", "island", "black"),
+        ("account", "Keys & Account", "key", "green"),
+        ("privacy", "Privacy", "hand", "indigo"),
+        ("general", "General", "gear", "grey"),
+    )
+    # Pages opened from a row: their sidebar page.
+    PARENTS = {"orb": "dictation", "words": "dictation", "writing": "dictation"}
+    # Page names other parts of the app (and older tours) use.
+    ALIASES = {"voice": "clicky", "keyboard": "clicky", "keys": "account", "plugins": "island", "about": "general"}
+    SAVE_DELAY_MS = 500
+
     def __init__(self, on_saved: Callable[[LinuxSettings], None] = lambda _settings: None,
                  on_paste_last: Callable[[], None] = lambda: None) -> None:
         self.on_saved = on_saved
@@ -172,316 +239,1051 @@ class SettingsWindow:
         # The tours (set by the app; nothing in the Settings-only window).
         self.on_welcome_tour: Callable[[], None] = lambda: None
         self.on_settings_tour: Callable[[], None] = lambda: None
+        style.install()
+        look.install()
         self.window = Gtk.Window(title="OpenClicky")
-        self.window.set_default_size(920, 680)
+        look.add_class(self.window, "oc-settings")
+        self.appearance = preferences.get(look.APPEARANCE_KEY) or look.LIGHT
+        look.add_class(self.window, self.appearance)
+        self.window.set_default_size(860, 780)
         self.window.connect("delete-event", lambda *_: self.window.hide() or True)
         # A test still recording when the window closes stops: the microphone is never left open.
-        self.window.connect("hide", lambda _window: self._stop_microphone_test())
+        self.window.connect("hide", lambda _window: self._on_hide())
         self.fields: dict[str, Gtk.Widget] = {}
         self._loaded_speaker: int | None = None
         self._unset_choices: set[str] = set()
-        # Every row, for the search: (page id, its words, the widget to show).
+        self._loading = False
+        self._save_pending: int | None = None
+        self._loaded_dictation_key: str | None = None
+        # Every row, for the search: (page id, its words, the row's widget).
         self._searchable: list[tuple[str, str, Gtk.Widget]] = []
+        self._search_rows: list[tuple[str, "look.Row"]] = []
         self._page_titles: dict[str, str] = {}
+        self._page_heroes: dict[str, Gtk.Label] = {}
+        self._history: list[str] = []
+        self._current_page = "dictation"
+        self._current_card: look.Card | None = None
+        self._current_layout: Gtk.Box | None = None
+        self._moved_rows: list[tuple[Gtk.Widget, Gtk.Box, int]] = []
 
-        # The sidebar (with the search over every setting above it) and the pages beside it.
+        # The toolbar: the sidebar's part (window buttons, the sidebar button) and the page's.
+        self.sidebar_bar = Gtk.HeaderBar()
+        self.sidebar_bar.set_show_close_button(True)
+        self.sidebar_bar.set_decoration_layout("close,minimize,maximize:")
+        look.add_class(self.sidebar_bar, "sidebar-bar")
+        self.sidebar_bar.pack_end(look.round_button("sidebar", "Show or hide the sidebar", self._toggle_sidebar))
+        self.content_bar = Gtk.HeaderBar()
+        self.content_bar.set_show_close_button(True)
+        self.content_bar.set_decoration_layout(":")
+        look.add_class(self.content_bar, "content-bar")
+        self.back_button = look.round_button("back", "Back", self.go_back)
+        self.back_button.set_sensitive(False)
+        self.content_bar.pack_start(self.back_button)
+        self.page_title = look.label("Dictation", "page-title")
+        self.page_title.set_margin_start(6)
+        self.content_bar.pack_start(self.page_title)
+        self.appearance_button = look.round_button("sun" if self.appearance == look.LIGHT else "moon",
+                                                   "Light or dark", self.toggle_appearance)
+        self.content_bar.pack_end(self.appearance_button)
+        bars = Gtk.Box()
+        self.sidebar_bar.set_size_request(240, -1)
+        bars.pack_start(self.sidebar_bar, False, False, 0)
+        bars.pack_start(self.content_bar, True, True, 0)
+        self.window.set_titlebar(bars)
+
+        # The sidebar: search, the pages, and at its foot Incognito and who is signed in.
+        self.sidebar = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        look.add_class(self.sidebar, "sidebar-pane")
+        self.sidebar.set_size_request(240, -1)
+        self.search = Gtk.SearchEntry()
+        self.search.set_placeholder_text("Search settings")
+        look.add_class(self.search, "search")
+        self.search.set_icon_from_icon_name(Gtk.EntryIconPosition.PRIMARY, "oc-search-grey")
+        self.search.connect("search-changed", lambda _entry: self._search())
+        self.search.set_margin_top(4)
+        self.search.set_margin_bottom(12)
+        self.sidebar.pack_start(self.search, False, False, 0)
+        self.page_list = Gtk.ListBox()
+        self.page_list.set_selection_mode(Gtk.SelectionMode.SINGLE)
+        self.page_list.connect("row-activated", lambda _list, row: self.show_page(row.page_id))
+        self._sidebar_rows: dict[str, Gtk.ListBoxRow] = {}
+        for page_id, title, symbol, tint in self.SIDEBAR:
+            row = Gtk.ListBoxRow()
+            row.page_id = page_id
+            line = Gtk.Box(spacing=9)
+            line.pack_start(look.tile(symbol, tint, "sidebar"), False, False, 0)
+            line.pack_start(look.label(title), False, False, 0)
+            row.add(line)
+            self.page_list.add(row)
+            self._sidebar_rows[page_id] = row
+        self.sidebar.pack_start(self.page_list, True, True, 0)
+        foot = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        look.add_class(foot, "sidebar-foot")
+        incognito = Gtk.Box(spacing=8)
+        look.add_class(incognito, "incognito")
+        incognito.pack_start(look.label("Incognito"), True, True, 0)
+        self.fields["incognito"] = look.switch()
+        self.fields["incognito"].set_tooltip_text("Takes still paste, but nothing is saved to history.")
+        incognito.pack_end(self.fields["incognito"], False, False, 0)
+        foot.pack_start(incognito, False, False, 0)
+        who = Gtk.Box(spacing=10)
+        look.add_class(who, "who", "sidebar-foot")
+        self.avatar = look.label("?", "avatar", xalign=0.5)
+        self.avatar.set_valign(Gtk.Align.CENTER)
+        who.pack_start(self.avatar, False, False, 0)
+        names = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.who_name = look.label("Not signed in", "who-name")
+        self.who_name.set_ellipsize(Pango.EllipsizeMode.END)
+        self.who_detail = look.label("Personal · no account", "who-detail", "secondary")
+        names.pack_start(self.who_name, False, False, 0)
+        names.pack_start(self.who_detail, False, False, 0)
+        who.pack_start(names, True, True, 0)
+        who_button = Gtk.Button()
+        look.add_class(who_button, "row-button")
+        who_button.add(who)
+        who_button.connect("clicked", lambda _button: self.show_page("account"))
+        foot.pack_start(who_button, False, False, 0)
+        self.sidebar.pack_end(foot, False, False, 0)
+
+        # The pages.
         self.stack = Gtk.Stack()
         self.stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
-        sidebar = Gtk.StackSidebar()
-        sidebar.set_stack(self.stack)
-        self.search = Gtk.SearchEntry()
-        self.search.set_placeholder_text("search settings")
-        self.search.connect("search-changed", lambda _entry: self._search())
-        left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        left.set_border_width(8)
-        left.set_size_request(200, -1)
-        left.pack_start(self.search, False, False, 0)
-        left.pack_start(sidebar, True, True, 0)
-        right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        right.pack_start(self.stack, True, True, 0)
+        self.stack.set_transition_duration(120)
+        content = Gtk.Overlay()
+        look.add_class(content, "content-pane")
+        content.add(self.stack)
+        self.toast = look.label("", wrap=True, max_width=60)
+        toast_box = Gtk.Box()
+        look.add_class(toast_box, "toast")
+        toast_box.pack_start(self.toast, False, False, 0)
+        toast_box.set_halign(Gtk.Align.CENTER)
+        toast_box.set_valign(Gtk.Align.END)
+        toast_box.set_no_show_all(True)
+        self.toast_box = toast_box
+        content.add_overlay(toast_box)
         outer = Gtk.Box()
-        outer.pack_start(left, False, False, 0)
-        outer.pack_start(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL), False, False, 0)
-        outer.pack_start(right, True, True, 0)
+        outer.pack_start(self.sidebar, False, False, 0)
+        outer.pack_start(content, True, True, 0)
         self.window.add(outer)
 
-        layout = self._page("general", "General")
-        self._heading(layout, "Startup")
-        self.start_at_login = self._check(layout, "Start OpenClicky when I log in")
-        self._heading(layout, "Updates")
-        self.fields["auto_update"] = self._check(layout, "Check for updates on their own, once a day")
-        updates = Gtk.Box(spacing=8)
-        self.check_updates_button = Gtk.Button(label="Check now")
-        self.check_updates_button.connect("clicked", lambda _button: self.check_updates())
-        self.install_update_button = Gtk.Button(label="Install and restart")
-        self.install_update_button.get_style_context().add_class("suggested-action")
-        self.install_update_button.set_no_show_all(True)
-        self.install_update_button.connect("clicked", lambda _button: self.install_update())
-        updates.pack_start(self.check_updates_button, False, False, 0)
-        updates.pack_start(self.install_update_button, False, False, 0)
-        self._row(layout, f"OpenClicky {__version__}", updates)
-        self.update_status = self._small_label("")
-        layout.pack_start(self.update_status, False, False, 0)
-        self.available_update = None
-        self._heading(layout, "Tours")
-        tours = Gtk.Box(spacing=8)
-        for label, attribute in (("Welcome tour", "on_welcome_tour"), ("Settings tour", "on_settings_tour")):
-            button = Gtk.Button(label=label)
-            button.connect("clicked", lambda _button, attribute=attribute: getattr(self, attribute)())
-            tours.pack_start(button, False, False, 0)
-        self._row(layout, "Play again", tours)
-        self._heading(layout, "Where OpenClicky lives")
-        self.fields["island_placement"] = self._choice(layout, "The island", island.PLACEMENTS)
-        self.island_detail = self._small_label("")
-        layout.pack_start(self.island_detail, False, False, 0)
-        self.fields["island_placement"].connect("changed", lambda combo: self.island_detail.set_text(
-            island.PLACEMENT_DETAILS.get(combo.get_active_id() or "notch", "")))
-        self.fields["glass_level"] = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0.0, 1.0, 0.05)
-        self.fields["glass_level"].set_draw_value(False)
-        self.fields["glass_level"].add_mark(0.0, Gtk.PositionType.BOTTOM, "all black")
-        self.fields["glass_level"].add_mark(1.0, Gtk.PositionType.BOTTOM, "glass")
-        self._row(layout, "Glass", self.fields["glass_level"])
-        self._heading(layout, "Appearance")
-        self.fields["reduce_motion"] = self._check(layout, "Reduce motion: the pointer jumps instead of flying, captions appear whole")
-        self.general_box = layout
+        self._build_dictation()
+        self._build_orb()
+        self._build_clicky()
+        self._build_island()
+        self._build_account()
+        self._build_privacy()
+        self._build_general()
 
-        layout = self._page("dictation", "Dictation")
-        self._heading(layout, "How you dictate")
-        self.fields["dictation_key"] = self._choice(layout, "Hold to dictate", DICTATION_KEY_CHOICES)
-        self.fields["region"] = self._choice(layout, "Region", languages.REGIONS)
-        self.fields["region"].connect("changed", lambda _combo: self._fill_languages())
-        self.fields["language_code"] = self._choice(layout, "Language", ())
-        self.fields["language_code"].connect("changed", lambda _combo: self._show_script_row())
-        self.fields["script"] = self._choice(layout, "Script", languages.SCRIPTS)
-        self.script_row = self.fields["script"].get_parent()
-        self.fields["microphone"] = self._microphone_row(layout)
-        self._heading(layout, "Who hears you")
-        self.fields["dictation_engine"] = self._choice(layout, "Engine", DICTATION_ENGINE_CHOICES)
-        self.offline_row = ModelRow(self, layout, "Offline engine", offline.PARAKEET, needs_player=False,
-                                    downloaded_line="Your words never leave this computer.",
-                                    not_downloaded_line="Parakeet, about {size} MB, 25 European languages, no key needed.")
-        # The names the tests (and the old row) use.
-        self.offline_status, self.offline_button = self.offline_row.status, self.offline_row.button
-        self.start_offline_download = self.offline_row.start_download
-        self._heading(layout, "Clean-up")
-        self.fields["polish_with_model"] = self._check(layout, "Clean up my words with AI (punctuation, “3 PM”, your style's rules)")
-        self.fields["polish_offline_takes"] = self._check(layout, "Also clean up what the offline engine heard (it then leaves this computer)")
-        self._heading(layout, "Takes")
-        self.fields["sounds"] = self._check(layout, "Play a short tone as a take starts and ends")
-        self.fields["quiet_minutes"] = self._choice(layout, "End a tapped take after", QUIET_CHOICES)
-        self.fields["keep_failed_audio"] = self._check(layout, "Keep the recording of a take that couldn't finish, to retry it")
-        self.fields["clipboard_history"] = self._check(layout, "Keep what I copy in the history too")
-        paste_last = Gtk.Button(label="Paste Now")
-        paste_last.set_halign(Gtk.Align.START)
-        paste_last.connect("clicked", lambda _button: self.on_paste_last())
-        self._row(layout, "Paste my last take", paste_last)
-
-        layout = self._page("clicky", "Clicky")
-        self._heading(layout, "The pointer")
-        self.fields["pointer_presence"] = self._choice(layout, "Show the pointer", POINTER_CHOICES)
-        if is_wayland_session():
-            # Wayland never says where the mouse is: there is nothing to follow.
-            self.fields["pointer_presence"].set_sensitive(False)
-            layout.pack_start(self._small_label("On Wayland the pointer rests at the top of the screen and flies out to what an "
-                                                "answer is about; moving the mouse sends it back. Wayland never tells an app where "
-                                                "the mouse is, so it cannot follow it."), False, False, 0)
-        self._heading(layout, "Fast voice")
-        self.fields["fast_voice"] = self._check(layout, "Fast voice: asking out loud talks back at once (OpenAI Realtime, with your OpenAI key)")
-        layout.pack_start(self._small_label("Hold your dictation key and Left Alt to talk. Tap your dictation key twice while holding "
-                                            "Left Alt for hands-free: just talk, no keys, until you do it again."), False, False, 0)
-        self._heading(layout, "Answers")
-        self.fields["answer_source"] = self._answer_source_row(layout)
-        self.fields["claude_model"] = self._choice(layout, "Claude model", answers.CLAUDE_MODELS)
-        self.fields["use_claude_code_plan"] = self._check(layout, "Use my Claude plan through Claude Code (the claude command)")
-        self.fields["use_codex_plan"] = self._check(layout, "Use my ChatGPT plan through Codex (the codex command)")
-        for plan in ("use_claude_code_plan", "use_codex_plan"):
-            self.fields[plan].connect("toggled", lambda _button: self._update_routes())
-        layout.pack_start(self._small_label("A plan answers a little slower than a key: each question starts the command afresh."), False, False, 0)
-        self._heading(layout, "Agent")
-        self.agent_mode = self._check(layout, "Hand bigger tasks to a Codex agent (“make a folder of my screenshots and zip it”)")
-        self.agent_status = self._small_label("")
-        layout.pack_start(self.agent_status, False, False, 0)
-        self.fields["workspace"] = self._text(layout, "Workspace folder", "~/OpenClicky (where the agent works and saves files)")
-        self.clicky_box = layout
-
-        layout = self._page("voice", "Voice")
-        self._heading(layout, "Spoken answers")
-        self.fields["speak_answers"] = self._check(layout, "Speak answers")
-        self.fields["speak_answers"].connect("toggled", lambda _button: self._update_routes())
-        self.fields["speech_voice"] = self._speech_voice_row(layout)
-        self._heading(layout, "Kokoro, on this computer")
-        self.fields["kokoro_speaker"] = self._choice(layout, "Voice", tuple((str(speaker.id), speaker.label) for speaker in voice_module.SPEAKERS))
-        self.voice_row = ModelRow(self, layout, "Offline voice", voice_module.KOKORO, needs_player=True,
-                                  downloaded_line="Answers are spoken on this computer.",
-                                  not_downloaded_line="Kokoro, about {size} MB, the Mac app's offline voice.")
-
-        layout = self._page("orb", "The Orb")
-        self._heading(layout, "The orb at the bottom of the screen")
-        layout.pack_start(self._small_label("It shows each take as it goes: listening, moving your words, and where they went."), False, False, 0)
-        self.fields["orb_shows"] = self._choice(layout, "Show the orb", ORB_SHOWS_CHOICES)
-        self.fields["orb_position"] = self._choice(layout, "Where", ORB_POSITION_CHOICES)
-        self.fields["orb_size"] = self._choice(layout, "Size", ORB_SIZE_CHOICES)
-        self.fields["orb_theme"] = self._choice(layout, "Look", ORB_THEME_CHOICES)
-        self.orb_box = layout
-
-        layout = self._page("plugins", "Plugins")
-        self._heading(layout, "On the island")
-        layout.pack_start(self._small_label("Extras for the island, each off until you switch it on. Open the island with a click; "
-                                            "the buttons along its top switch between them."), False, False, 0)
-        self.plugin_switches: dict[str, Gtk.CheckButton] = {}
-        plugin_lines = {island_plugins.SYSTEM: "System: CPU, memory, disk and battery",
-                        island_plugins.MEDIA: "Now playing: the song playing, with previous, play and next",
-                        island_plugins.AGENTS: "Coding agents: what Claude Code and Codex are doing, and your Claude plan's limits",
-                        island_plugins.SHELF: "Shelf: drop files, links or text on the island to keep them, drag them out again"}
-        for plugin, line in plugin_lines.items():
-            self.plugin_switches[plugin] = self._check(layout, line)
-        self.default_component = self._choice(layout, "Open the island on", tuple(
-            (name, title) for name, title in {**island.BUILT_IN_TITLES, **island_plugins.PLUGIN_TITLES}.items()))
-
-        layout = self._page("keyboard", "Shortcuts")
-        self._heading(layout, "Every shortcut")
-        # Filled from the dictation key and the pointer setting, and again whenever either changes.
-        self.shortcuts_grid = Gtk.Grid(column_spacing=14, row_spacing=6)
-        self.shortcuts_grid.set_margin_bottom(4)
-        layout.pack_start(self.shortcuts_grid, False, False, 0)
-        self._heading(layout, "On your keyboard")
-        self.keyboard_sketch = KeyboardSketch()
-        layout.pack_start(self.keyboard_sketch.area, False, False, 0)
-        self.shortcuts_box = layout
-
-        layout = self._page("keys", "Keys & Plans")
-        self._heading(layout, "Your own keys")
-        layout.pack_start(self._small_label("Keys go straight to their company from this computer, never to OpenClicky."), False, False, 0)
-        self.fields["openai_api_key"] = self._text(layout, "OpenAI key", "sk-… (dictation, and answers)", secret=True)
-        self.fields["anthropic_api_key"] = self._text(layout, "Anthropic key", "sk-ant-… (answers)", secret=True)
-        self.fields["openrouter_api_key"] = self._text(layout, "OpenRouter key", "sk-or-… (answers)", secret=True)
-        self.fields["gemini_api_key"] = self._text(layout, "Gemini key", "AIza… (answers)", secret=True)
-        self.fields["xai_api_key"] = self._text(layout, "xAI key", "xai-… (answers)", secret=True)
-        self.fields["mistral_api_key"] = self._text(layout, "Mistral key", "(answers)", secret=True)
-        self.fields["groq_api_key"] = self._text(layout, "Groq key", "gsk_… (answers)", secret=True)
-        self.fields["sarvam_api_key"] = self._text(layout, "Sarvam key", "sk_… (dictation in the Indian languages, a voice)", secret=True)
-        self.fields["elevenlabs_api_key"] = self._text(layout, "ElevenLabs key", "(a voice)", secret=True)
-        self.fields["google_cloud_api_key"] = self._text(layout, "Google Cloud key", "AIza… (a voice; Text-to-Speech enabled)", secret=True)
-        self.fields["amazon_polly_credentials"] = self._text(layout, "Amazon Polly", "accessKeyId:secretKey[:region] (a voice)", secret=True)
-        self._heading(layout, "OpenClicky's server")
-        self.fields["backend_url"] = self._text(layout, "Backend", HOSTED_BACKEND_URL)
-
-        layout = self._page("account", "Account")
-        self._heading(layout, "Your OpenClicky account")
-        layout.pack_start(self._small_label("A free OpenClicky account answers and transcribes when you have no key of your own. "
-                                            "No password: your email, and a code when it already has an account."), False, False, 0)
-        self.account_status = Gtk.Label(xalign=0)
-        self.account_status.set_line_wrap(True)
-        self.account_form = AccountForm(say=self._say_about_account, on_changed=self._update_routes)
-        layout.pack_start(self.account_form.box, False, False, 0)
-        layout.pack_start(self.account_status, False, False, 0)
-        self.account_box = layout
-
-        layout = self._page("privacy", "Privacy & Security")
-        self._heading(layout, "Your screen")
-        self.fields["pause_before_sending"] = self._check(layout, "Pause before sending my screen (esc calls a question off)")
-        self._heading(layout, "Text boxes")
-        # The desktop's own switch (a screen reader's), not a setting of OpenClicky's: read from the desktop.
-        self.read_text_boxes = self._check(layout, "Read text boxes: write “rephrase this” in place, and know a text box from none")
-        layout.pack_start(self._small_label("Turns on your desktop's accessibility, which screen readers use. Apps opened before "
-                                            "may need reopening. Password boxes are never read."), False, False, 0)
-        self._heading(layout, "Your words")
-        self.fields["incognito"] = self._check(layout, "Incognito: keep no history of what I dictate")
-        self._heading(layout, "Where everything is kept")
-        layout.pack_start(self._small_label("Everything stays on this computer. A question sends its screenshot to the company that "
-                                            "answers it; a take's audio goes to the engine that hears it (none, offline)."), False, False, 0)
-        for title, folder in where_things_are():
-            self._row(layout, title, self._folder_button(folder))
-        delete_everything = Gtk.Button(label="Delete my history and recordings…")
-        delete_everything.set_halign(Gtk.Align.START)
-        delete_everything.connect("clicked", lambda _button: self._delete_history())
-        layout.pack_start(delete_everything, False, False, 6)
-        self.privacy_box = layout
-
-        layout = self._page("about", "About")
-        self._heading(layout, f"OpenClicky {__version__} for Linux")
-        layout.pack_start(self._small_label("Dictation anywhere, and a pointer that answers about your screen. Open source, MIT."), False, False, 0)
-        for title, address in (("Website", "https://openclicky.org"), ("Source", "https://github.com/prasanthsasikumar/openclicky")):
-            link = Gtk.LinkButton(uri=address, label=address)
-            link.set_halign(Gtk.Align.START)
-            self._row(layout, title, link)
-        self._row(layout, "The log (timings, never your words)", self._folder_button(applog.log_path().parent))
-        self.about_box = layout
-
-        self._results = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-        self._results.set_border_width(18)
+        # Search results: the matching rows themselves, moved here under their page's name while searching.
+        self._results = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        look.add_class(self._results, "page")
         results_scroller = Gtk.ScrolledWindow()
+        results_scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         results_scroller.add(self._results)
         self.stack.add_named(results_scroller, "search")
+        self._page_titles["search"] = "Search Results"
 
-        foot = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-        foot.set_border_width(12)
+        # Kept for the parts of the app (and the tests) that read them: where dictation and answers go,
+        # and what the last save said (shown as a toast when there is more to it than "Saved.").
         self.routes_label = Gtk.Label(xalign=0)
-        self.routes_label.set_line_wrap(True)
-        foot.pack_start(self.routes_label, False, False, 0)
         self.status_label = Gtk.Label(xalign=0)
-        self.status_label.set_line_wrap(True)
-        foot.pack_start(self.status_label, False, False, 0)
-        buttons = Gtk.Box(spacing=8)
-        buttons.set_halign(Gtk.Align.END)
-        close_button = Gtk.Button(label="Close")
-        close_button.connect("clicked", lambda _button: self.window.hide())
+        self.status_label.connect("notify::label", lambda *_: self._show_status())
         self.save_button = Gtk.Button(label="Save")
-        self.save_button.get_style_context().add_class("suggested-action")
         self.save_button.connect("clicked", lambda _button: self.save())
-        buttons.pack_start(close_button, False, False, 0)
-        buttons.pack_start(self.save_button, False, False, 0)
-        foot.pack_start(buttons, False, False, 0)
-        right.pack_start(Gtk.Separator(), False, False, 0)
-        right.pack_start(foot, False, False, 0)
-        for widget in self.fields.values():
-            if not isinstance(widget, (Gtk.CheckButton, Gtk.Scale)):
+
+        for field_name, widget in self.fields.items():
+            if isinstance(widget, (Gtk.CheckButton, Gtk.Switch)):
+                widget.connect("notify::active", lambda *_: (self._update_routes(), self._changed()))
+            elif isinstance(widget, Gtk.Scale):
+                widget.connect("value-changed", lambda *_: self._changed())
+            elif isinstance(widget, Gtk.Entry):
                 widget.connect("changed", lambda _widget: self._update_routes())
+                widget.connect("activate", lambda _widget: self._changed())
+                widget.connect("focus-out-event", lambda *_: (self._changed(), False)[1])
+            else:
+                widget.connect("changed", lambda _widget: (self._update_routes(), self._changed()))
+        for widget in (self.start_at_login, self.read_text_boxes, self.agent_mode, self.default_component, *self.plugin_switches.values()):
+            widget.connect("notify::active" if isinstance(widget, Gtk.Switch) else "changed", lambda *_: self._changed())
         self.fields["dictation_key"].connect("changed", lambda _widget: self._show_shortcuts())
         self.fields["pointer_presence"].connect("changed", lambda _widget: self._show_shortcuts())
-        keycaps = Gtk.CssProvider()
-        keycaps.load_from_data(b".openclicky-keycap { border: 1px solid alpha(currentColor, 0.35); border-radius: 4px;"
-                               b" padding: 0 6px; font-weight: 600; }")
-        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), keycaps, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 
-    # MARK: pages and the search
+    # MARK: building blocks
 
-    def _page(self, page_id: str, title: str) -> Gtk.Box:
-        """A sidebar page: its rows go in the box returned, which scrolls."""
-        layout = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        layout.set_border_width(18)
+    def _page(self, page_id: str, title: str, hero: tuple[str, str, str] | None = None) -> Gtk.Box:
+        """A page: its rows go in the box returned, which scrolls. `hero`: (icon, tint, header line)."""
+        layout = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        look.add_class(layout, "page")
         scroller = Gtk.ScrolledWindow()
         scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         scroller.add(layout)
-        self.stack.add_titled(scroller, page_id, title)
+        self.stack.add_named(scroller, page_id)
         self._page_titles[page_id] = title
         self._current_page = page_id
+        self._current_layout = layout
+        self._current_card = None
+        if hero:
+            card, line = look.hero(hero[0], hero[1], title, hero[2])
+            layout.pack_start(card, False, False, 0)
+            self._page_heroes[page_id] = line
+            self._group("")
         return layout
 
+    def _group(self, title: str | None, count: str | None = None, layout: Gtk.Box | None = None) -> "look.Card":
+        """A group of rows on a card, with its name above it (none for a page's first group)."""
+        layout = layout or self._current_layout
+        if title:
+            layout.pack_start(look.group_title(title, count), False, False, 0)
+        card = look.Card()
+        if not title:
+            card.box.set_margin_top(10)
+        layout.pack_start(card.box, False, False, 0)
+        self._current_card = card
+        return card
+
+    def _footer(self, text: str, markup: bool = False) -> Gtk.Label:
+        footer = look.group_footer(text, markup=markup)
+        self._current_layout.pack_start(footer, False, False, 0)
+        return footer
+
+    def _more(self, title: str = "More") -> "look.Card":
+        """The page's folded group at the bottom: a row that opens it in place (`isAdvanced`)."""
+        layout = self._current_layout
+        opener_card = look.Card()
+        opener_card.box.set_margin_top(22)
+        opener = Gtk.Button()
+        look.add_class(opener, "row-button")
+        line = Gtk.Box(spacing=8)
+        arrow = look.chevron()
+        line.pack_start(arrow, False, False, 0)
+        line.pack_start(look.label(title, "row-title"), False, False, 0)
+        count = look.label("", "row-detail", "secondary")
+        line.pack_end(count, False, False, 0)
+        opener.add(line)
+        opener_card.add(opener)
+        layout.pack_start(opener_card.box, False, False, 0)
+        revealer = Gtk.Revealer()
+        revealer.set_transition_type(Gtk.RevealerTransitionType.SLIDE_DOWN)
+        holder = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        card = look.Card()
+        card.box.set_margin_top(8)
+        holder.pack_start(card.box, False, False, 0)
+        revealer.add(holder)
+        layout.pack_start(revealer, False, False, 0)
+
+        def toggle() -> None:
+            opened = not revealer.get_reveal_child()
+            revealer.set_reveal_child(opened)
+            arrow.set_from_icon_name("pan-down-symbolic" if opened else "oc-chevron-right-grey", Gtk.IconSize.MENU)
+            count.set_visible(not opened)
+        opener.connect("clicked", lambda _button: toggle())
+        card.count_label = count
+        card.revealer = revealer
+        self._current_card = card
+        self._current_layout = holder
+        return card
+
+    def _add(self, row: "look.Row", words: str = "", card: "look.Card | None" = None) -> "look.Row":
+        card = card or self._current_card
+        card.add(row.box)
+        row.box.oc_row = row
+        self._search_rows.append((self._current_page, row))
+        self._searchable.append((self._current_page, f"{row.title} {row.detail} {words}", row.box))
+        if hasattr(card, "count_label"):
+            count = len(card.box.get_children())
+            card.count_label.set_text(f"{count} setting{'' if count == 1 else 's'}")
+        return row
+
+    def _switch_row(self, title: str, detail: str = "", field: str | None = None, leading: Gtk.Widget | None = None,
+                    words: str = "") -> Gtk.Switch:
+        control = look.switch()
+        if field:
+            self.fields[field] = control
+        self._add(look.Row(title, detail, control, leading=leading), words)
+        return control
+
+    def _popup_row(self, title: str, detail: str, choices, field: str | None = None, words: str = "") -> Gtk.ComboBoxText:
+        combo = look.popup(choices)
+        if field:
+            self.fields[field] = combo
+        row = self._add(look.Row(title, detail, combo), words + " " + " ".join(text for _value, text in choices))
+        combo.oc_row = row
+        return combo
+
+    def _entry_row(self, title: str, detail: str, placeholder: str, field: str, secret: bool = False,
+                   link: bool = False) -> Gtk.Entry:
+        control = look.entry(placeholder, secret=secret, link=link)
+        self.fields[field] = control
+        row = self._add(look.Row(title, detail, control))
+        control.oc_row = row
+        return control
+
+    def _nav_row(self, title: str, detail: str, page_id: str) -> "look.Row":
+        """A row that opens another page: its name, a line, and a chevron; the whole row is the button."""
+        row = look.Row(title, detail, look.chevron())
+        button = Gtk.Button()
+        look.add_class(button, "row-button")
+        button.add(row.box)
+        button.connect("clicked", lambda _button: self.show_page(page_id))
+        button.oc_row = row
+        card = self._current_card
+        card.add(button)
+        self._search_rows.append((self._current_page, row))
+        self._searchable.append((self._current_page, f"{title} {detail}", button))
+        row.box = button  # the widget a search moves
+        return row
+
+    @staticmethod
+    def _hidden_combo(choices) -> Gtk.ComboBoxText:
+        """A field's value with no menu of its own: the radios, segments or switch drawn for it set it."""
+        combo = Gtk.ComboBoxText()
+        for value, text in choices:
+            combo.append(value, text)
+        return combo
+
+    # MARK: the pages
+
+    def _build_dictation(self) -> None:
+        self._page("dictation", "Dictation", ("mic", "blue", "Hold Left Ctrl, speak, and the words land at your cursor."))
+        self.fields["dictation_key"] = combo = look.popup(tuple((value, KEY_NAMES.get(value, label)) for value, label in DICTATION_KEY_CHOICES))
+        self.dictation_key_row = self._add(look.Row("Dictation key", "", combo), "hold dictate key shortcut")
+        combo.oc_row = self.dictation_key_row
+
+        # Who hears you: one radio row per engine, as on the Mac.
+        self.fields["dictation_engine"] = self._hidden_combo(DICTATION_ENGINE_CHOICES)
+        self.fields["dictation_engine"].connect("changed", lambda combo: self._show_engine(combo.get_active_id()))
+        self.engine_radios: dict[str, Gtk.RadioButton] = {}
+        self.engine_states: dict[str, Gtk.Label] = {}
+        self.offline_row = ModelRow(self, offline.PARAKEET, needs_player=False,
+                                    downloaded_line="Your words never leave this computer.",
+                                    not_downloaded_line="Takes go to the next engine that can hear until it is.")
+        size = offline.PARAKEET.size_bytes // 1_000_000
+        engines = (
+            ("auto", "Automatic", None, False, "Parakeet once it’s downloaded, else your OpenAI key, else your OpenClicky account."),
+            ("offline", "Parakeet, on this computer", "Private · offline", True,
+             f"Accurate and offline: nothing leaves this computer. English and 24 European languages. A {size} MB download."),
+            ("openai", "OpenAI, with your key", "Audio goes to OpenAI", False, "Needs your own OpenAI key, under Keys & Account."),
+            ("account", "OpenAI, via OpenClicky", "Audio goes to OpenAI", False, "Needs an OpenClicky account or your own OpenAI key."),
+            ("assemblyai", "AssemblyAI, via OpenClicky", "Audio goes to AssemblyAI", False, "Words appear as you speak. Needs an OpenClicky account."),
+            ("sarvam", "Sarvam, with your key", "Audio goes to Sarvam", False, "Hindi and ten more Indian languages. Needs your own Sarvam key."),
+        )
+        group_leader = None
+        for value, title, badge, private, detail in engines:
+            radio = Gtk.RadioButton.new_from_widget(group_leader)
+            group_leader = group_leader or radio
+            radio.connect("toggled", lambda button, value=value: button.get_active() and not self._loading
+                          and self.fields["dictation_engine"].set_active_id(value))
+            self.engine_radios[value] = radio
+            row = look.Row(title, detail, leading=radio, top_aligned=True)
+            if badge:
+                row.title_label.set_hexpand(False)
+                title_line = Gtk.Box(spacing=8)
+                row.words.remove(row.title_label)
+                title_line.pack_start(row.title_label, False, False, 0)
+                title_line.pack_start(look.badge(badge, good=private), False, False, 0)
+                row.words.pack_start(title_line, False, False, 0)
+                row.words.reorder_child(title_line, 0)
+            state = look.label("", "row-detail", "secondary")
+            row.trailing.pack_end(state, False, False, 0)
+            self.engine_states[value] = state
+            if value == "offline":
+                under = Gtk.Box(spacing=10)
+                under.set_margin_top(6)
+                self.offline_row.status.set_hexpand(True)
+                look.add_class(self.offline_row.status, "row-detail", "secondary")
+                under.pack_start(self.offline_row.status, True, True, 0)
+                look.add_class(self.offline_row.button, "plain-button", "small")
+                under.pack_start(self.offline_row.button, False, False, 0)
+                row.add_under(under)
+                row.add_under(self.offline_row.progress)
+            self._add(row, "engine who hears you offline private parakeet openai assemblyai sarvam")
+        # The names the tests (and the old row) use.
+        self.offline_status, self.offline_button = self.offline_row.status, self.offline_row.button
+        self.start_offline_download = self.offline_row.start_download
+
+        # Language: detect it, or pin one.
+        self.language_mode = look.Segmented((("auto", "Auto-detect"), ("pin", "Pin one")), accent=True)
+        self.language_mode.on_change = self._language_mode_picked
+        self.language_segments = self.language_mode.box
+        self._add(look.Row("Language", "Pins every engine to one language, or lets it detect.", self.language_mode.box),
+                  "language detect pin automatic")
+        self.fields["language_code"] = combo = look.popup(())
+        combo.connect("changed", lambda _combo: self._show_language())
+        self.language_row = self._add(look.Row("Pinned language", "Every engine listens for this one, and answers come in it.", combo),
+                                      "language speak pinned")
+        combo.oc_row = self.language_row
+        self.fields["polish_with_model"] = look.switch()
+        self._add(look.Row("Clean up my words with AI",
+                           "Adds punctuation and fixes numbers, with your style’s rules. Words are tidied when you let go. "
+                           "Off: words type straight in as you speak.", self.fields["polish_with_model"]), "polish ai clean")
+
+        self._group("Your writing")
+        self._nav_row("Your words", "Every take, with search. Try dictation here.", "words")
+        self._nav_row("How it writes", "Dictionary, snippets and per-app styles.", "writing")
+
+        self._group("Microphone")
+        self.fields["microphone"] = self._popup_row("Input", "Automatic follows this computer’s default microphone.", (), words="microphone input")
+        self.test_microphone_button = look.button("Speak to Test", on_click=lambda: self.test_microphone())
+        test_row = self._add(look.Row("Test your microphone", "Hear whether the chosen input picks you up.", self.test_microphone_button),
+                             "microphone test level")
+        self.microphone_level = Gtk.LevelBar()
+        self.microphone_level.set_min_value(0)
+        self.microphone_level.set_max_value(1)
+        self.microphone_level.set_margin_top(6)
+        self.microphone_test_result = look.label("", "row-detail", "secondary", wrap=True)
+        test_row.add_under(self.microphone_level)
+        test_row.add_under(self.microphone_test_result)
+        self._microphone_test = None
+
+        self._more()
+        self.fields["region"] = self._popup_row("Region", "Which languages the language menu lists.", languages.REGIONS, words="india world")
+        self.fields["region"].connect("changed", lambda _combo: self._fill_languages())
+        self.fields["script"] = self._popup_row("Script for Indian languages", "Same words, written two ways. The AI clean-up writes it.",
+                                                languages.SCRIPTS)
+        self.script_row = self.fields["script"].oc_row.box
+        self.fields["quiet_minutes"] = self._popup_row("End a quiet take after", "A tapped take finishes on its own after this much silence.",
+                                                       QUIET_CHOICES)
+        paste_last = look.button("Paste Now", on_click=lambda: self.on_paste_last())
+        self._add(look.Row("Paste last take", "Put your last take at the cursor again.", paste_last))
+        self._switch_row("Sounds", "Tones when a take starts, stops or finishes.", "sounds", words="tone")
+        self._switch_row("Clean up offline takes too", "Sends what Parakeet heard to the model that tidies it, so it then leaves this computer.",
+                         "polish_offline_takes")
+        self._nav_row("The orb", "The small narrator that shows while you dictate.", "orb")
+
+    def _build_orb(self) -> None:
+        self._page("orb", "The orb", ("capsule", "blue", "The small narrator that shows while you dictate."))
+        self._current_layout.get_children()[-1].destroy()  # no unlabelled first group here
+        self._group("Look")
+        self.fields["orb_theme"] = self._popup_row("Theme", "", (("dark", "Black"), ("light", "White")))
+        self.fields["orb_size"] = self._hidden_combo(ORB_SIZE_CHOICES)
+        self.orb_size = look.Segmented((("small", "Mini"), ("normal", "Full"), ("large", "Large")))
+        self.orb_size.on_change = lambda value: self.fields["orb_size"].set_active_id(value)
+        self.fields["orb_size"].connect("changed", lambda combo: self.orb_size.set_active_id(combo.get_active_id()))
+        self._add(look.Row("Size", "", self.orb_size.box), "size mini full large")
+        self.fields["orb_position"] = self._popup_row("Where", "", ORB_POSITION_CHOICES, words="position")
+        self._group("When it appears")
+        self.fields["orb_shows"] = self._hidden_combo(ORB_SHOWS_CHOICES)
+        self.orb_hides = look.switch()
+        self.orb_hides.connect("notify::active", lambda switch, _p: self.fields["orb_shows"].set_active_id(
+            "whileDictating" if switch.get_active() else "always"))
+        self.fields["orb_shows"].connect("changed", lambda combo: self.orb_hides.set_active(combo.get_active_id() != "always"))
+        self._add(look.Row("Hide when idle", "Appears when a take starts, leaves when it’s done. Off: it rests as a small pill.",
+                           self.orb_hides), "idle show always")
+        self.orb_box = self._current_layout
+
+    def _build_clicky(self) -> None:
+        self._page("clicky", "Clicky", ("sparkle", "purple", "Hold Left Ctrl + Left Alt and ask about what’s on screen."))
+        self.talk_keys = Gtk.Box()
+        self._add(look.Row("Talk to Clicky", "Ask about anything on screen. It answers out loud and points. Another key pressed "
+                           "with them is a shortcut, not a question.", self.talk_keys), "talk ask voice keys")
+        self.fields["speech_voice"] = combo = look.popup(tuple((value, speech_voices.TITLES[value])
+                                                               for value in (speech_voices.AUTOMATIC, *speech_voices.AUTOMATIC_ORDER)))
+        self.test_voice_button = look.button("Preview", on_click=lambda: self.test_voice())
+        controls = Gtk.Box(spacing=10)
+        controls.pack_start(combo, False, False, 0)
+        controls.pack_start(self.test_voice_button, False, False, 0)
+        self.voice_row = self._add(look.Row("Voice", "", controls), "voice speak speaks who")
+        combo.oc_row = self.voice_row
+        self.voice_test_result = look.label("", "row-detail", "secondary", wrap=True)
+        self.voice_row.add_under(self.voice_test_result)
+        self.fields["kokoro_speaker"] = self._popup_row("Kokoro voice", "Who speaks when Kokoro does.",
+                                                        tuple((str(speaker.id), speaker.label) for speaker in voice_module.SPEAKERS),
+                                                        words="voice speaker")
+        self.kokoro_row = ModelRow(self, voice_module.KOKORO, needs_player=True,
+                                   downloaded_line="Answers are spoken on this computer, free and offline.",
+                                   not_downloaded_line="An open voice model that runs on this computer, free and offline. About {size} MB.")
+        kokoro = look.Row("Kokoro", "", self.kokoro_row.button)
+        look.add_class(self.kokoro_row.button, "plain-button")
+        kokoro.words.remove(kokoro.detail_label)
+        look.add_class(self.kokoro_row.status, "row-detail", "secondary")
+        kokoro.add_under(self.kokoro_row.status)
+        kokoro.add_under(self.kokoro_row.progress)
+        self._add(kokoro, "voice offline download kokoro")
+        self._add(look.Row("More voices", "Add an OpenAI, ElevenLabs, Gemini, Google Cloud or Amazon Polly key under Keys & Account, "
+                           "and its voice shows up here.", look.button("Add a Key…", on_click=lambda: self.show_page("account"))), "voices")
+        self._switch_row("Speak answers", "Off: answers show on the island, and nothing is said out loud.", "speak_answers", words="voice spoken")
+        self.fields["speak_answers"].connect("notify::active", lambda *_: self._update_routes())
+        self.fields["answer_source"] = combo = look.popup(ANSWER_SOURCE_CHOICES)
+        self.test_answers_button = look.button("Test", on_click=lambda: self.test_answers())
+        controls = Gtk.Box(spacing=10)
+        controls.pack_start(combo, False, False, 0)
+        controls.pack_start(self.test_answers_button, False, False, 0)
+        self.answer_source_row = self._add(look.Row("Answers come from", "", controls), "answers model provider automatic")
+        combo.oc_row = self.answer_source_row
+        self.answers_test_result = look.label("", "row-detail", "secondary", wrap=True)
+        self.answer_source_row.add_under(self.answers_test_result)
+
+        self._group("Hands-free")
+        self.fields["fast_voice"] = look.switch()
+        self.fast_add_key = look.button("Add Key…", on_click=lambda: self.show_page("account"))
+        for widget in (self.fast_add_key, self.fields["fast_voice"]):
+            widget.set_no_show_all(True)
+        fast = Gtk.Box(spacing=8)
+        fast.pack_start(self.fast_add_key, False, False, 0)
+        fast.pack_start(self.fields["fast_voice"], False, False, 0)
+        self.fast_row = self._add(look.Row("Fast replies", "", fast), "fast voice realtime hands-free")
+        self.always_listening_keys = Gtk.Box()
+        self.always_listening_row = self._add(look.Row("Always listening", "", self.always_listening_keys), "hands-free listening")
+
+        self._group("Pointer")
+        self.fields["pointer_presence"] = combo = look.popup(tuple((value, text[:1].upper() + text[1:]) for value, text in POINTER_CHOICES))
+        self.pointer_row = self._add(look.Row("Show the pointer", "", combo), "pointer follow mouse shake")
+        combo.oc_row = self.pointer_row
+        combo.connect("changed", lambda _combo: self._show_pointer_detail())
+        if is_wayland_session():
+            # Wayland never says where the mouse is: there is nothing to follow.
+            combo.set_sensitive(False)
+
+        self._more()
+        self.type_keys = Gtk.Box()
+        self._add(look.Row("Type to Clicky", "A one-line box opens to type a question.", look.keycaps(("Left Ctrl",), "tap twice")), "type ask box")
+        self.edit_keys = Gtk.Box()
+        self._add(look.Row("Hey Clicky", "Say how to change the selected text (“make it formal”).", self.edit_keys), "edit rephrase")
+        self.fields["claude_model"] = self._popup_row("Claude model", "When Claude answers: Sonnet is quicker, Opus thinks harder.",
+                                                      answers.CLAUDE_MODELS)
+        self.agent_mode = look.switch()
+        self.agent_row = self._add(look.Row("Agent mode", "Clicky can hand bigger tasks to Codex (“make a folder of my screenshots and zip it”).",
+                                            self.agent_mode), "agent codex tasks")
+        self.agent_status = self.agent_row.detail_label
+        self.fields["workspace"] = self._entry_row("Workspace", "Where agents keep their files.", "~/OpenClicky", "workspace")
+        self.shortcuts_grid = Gtk.Grid(column_spacing=14, row_spacing=6)
+        shortcuts = look.Row("Every shortcut", "")
+        shortcuts.words.remove(shortcuts.detail_label)
+        shortcuts.add_under(self.shortcuts_grid)
+        self.keyboard_sketch = KeyboardSketch()
+        self.keyboard_sketch.area.set_margin_top(8)
+        shortcuts.add_under(self.keyboard_sketch.area)
+        self._add(shortcuts, "shortcuts keys keyboard")
+        self.shortcuts_box = self.clicky_box = self._current_layout
+
+    def _build_island(self) -> None:
+        self._page("island", "Island", ("island", "black", "What lives at the top of the screen."))
+        self.fields["island_placement"] = self._popup_row("Where it lives", "", island.PLACEMENTS, words="notch edge hidden")
+        self.fields["island_placement"].connect("changed", lambda combo: self.fields["island_placement"].oc_row.set_detail(
+            island.PLACEMENT_DETAILS.get(combo.get_active_id() or "notch", "")))
+        self.island_detail = self.fields["island_placement"].oc_row.detail_label
+        self.default_component = look.popup(tuple((name, title) for name, title in {**island.BUILT_IN_TITLES, **island_plugins.PLUGIN_TITLES}.items()))
+        self._add(look.Row("Shows first", "What the open island shows when nothing else is going on.", self.default_component), "default open")
+        self.plugin_switches: dict[str, Gtk.Switch] = {}
+        self._group("Tiles")
+        self.plugin_switches[island_plugins.MEDIA] = self._switch_row(
+            "Now playing", "Shows what your music player is playing, with artwork and controls.", leading=look.tile("music", "red"),
+            words="media music spotify")
+        self.plugin_switches[island_plugins.SYSTEM] = self._switch_row(
+            "System", "CPU, memory, disk and battery at a glance, sampled only while the island shows them.", leading=look.tile("gauge", "blue"))
+        self._group("Tools")
+        self.plugin_switches[island_plugins.SHELF] = self._switch_row(
+            "Shelf", "Drop files, text or links on the island to keep them handy. Drag a tile out, or click it to copy.",
+            leading=look.tile("tray", "blue"), words="drop files")
+        self.plugin_switches[island_plugins.AGENTS] = self._switch_row(
+            "Coding agents", "Follows Claude Code and Codex sessions on this computer from their own logs, and your Claude plan’s limits.",
+            leading=look.tile("terminal", "black"), words="claude codex")
+        self._more()
+        self.fields["glass_level"] = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0.0, 1.0, 0.05)
+        self.fields["glass_level"].set_draw_value(False)
+        self.fields["glass_level"].set_size_request(200, -1)
+        self._add(look.Row("Glass", "All black, or see-through like glass.", self.fields["glass_level"]), "glass transparent")
+        self.general_box = self._current_layout
+
+    def _build_account(self) -> None:
+        self._page("account", "Keys & Account", ("key", "green", "Your own keys come first. An account is optional."))
+        self.account_avatar = look.label("?", "avatar", xalign=0.5)
+        self.account_avatar.set_size_request(40, 40)
+        profile = look.Row("Not signed in", "A free account adds AI polish and spoken answers. Dictation on this computer works without one.",
+                           leading=self.account_avatar)
+        look.add_class(profile.title_label, "hero-title")
+        self.profile_row = self._add(profile, "account sign in email")
+        self.account_status = look.label("", "row-detail", "secondary", wrap=True)
+        self.account_form = AccountForm(say=self._say_about_account, on_changed=lambda: (self._update_routes(), self._show_who()))
+        for widget in (self.account_form.email_button, self.account_form.code_button):
+            look.add_class(widget, "accent-button")
+        look.add_class(self.account_form.sign_out_button, "plain-button")
+        look.add_class(self.account_form.signed_in_label, "row-detail", "secondary")
+        self.account_form.box.set_margin_top(8)
+        profile.add_under(self.account_form.box)
+        profile.add_under(self.account_status)
+        self.account_box = self._current_layout
+
+        self._group("Your keys")
+        self.key_provider = look.popup(tuple((field, name) for field, name, _hint in KEY_PROVIDERS))
+        self.key_provider.set_active(0)
+        self.add_key_entry = look.entry("sk-…", secret=True, width=16)
+        self.key_provider.connect("changed", lambda combo: self.add_key_entry.set_placeholder_text(
+            next(hint for field, _name, hint in KEY_PROVIDERS if field == combo.get_active_id())))
+        self.add_key_button = look.button("Add", on_click=self._add_key)
+        self.add_key_button.set_sensitive(False)
+        self.add_key_entry.connect("changed", lambda entry: self.add_key_button.set_sensitive(bool(entry.get_text().strip())))
+        self.add_key_entry.connect("activate", lambda _entry: self._add_key())
+        controls = Gtk.Box(spacing=8)
+        for widget in (self.key_provider, self.add_key_entry, self.add_key_button):
+            controls.pack_start(widget, False, False, 0)
+        self._add(look.Row("Add a key", "Answers, fast replies, voices and dictation.", controls),
+                  "key api openai anthropic gemini openrouter xai mistral groq sarvam elevenlabs google polly")
+        # One row per key added; the key itself stays in its field (shown as dots, never in full).
+        self.key_rows: dict[str, look.Row] = {}
+        for field, name, hint in KEY_PROVIDERS:
+            self.fields[field] = look.entry(hint, secret=True)
+            remove = look.button("Remove", small=True, on_click=lambda field=field: self._remove_key(field))
+            row = look.Row(name, "", remove)
+            row.box.set_no_show_all(True)
+            self._current_card.add(row.box)
+            self.key_rows[field] = row
+        self._footer("Your keys go straight to that provider, never through OpenClicky, and are used instead of the free credits. "
+                     "Stored in ~/.openclicky/shell.json.")
+
+        self._group("Another provider or your own computer")
+        self._entry_row("Address", "Anything that speaks OpenAI’s chat format: Ollama, LM Studio, llama.cpp, Requesty and others.",
+                        "http://localhost:11434/v1", "custom_openai_url", link=True)
+        self._entry_row("Model", "Pick a model that can see images, or it can’t answer about your screen. Leave empty for the first one it has.",
+                        "e.g. llama3.2-vision", "custom_openai_model")
+        self._entry_row("Key", "", "Only if it asks for one", "custom_openai_key", secret=True)
+        self.custom_test_button = look.button("Test", on_click=self._test_custom)
+        custom_remove = look.button("Remove", on_click=self._remove_custom)
+        controls = Gtk.Box(spacing=8)
+        controls.pack_start(self.custom_test_button, False, False, 0)
+        controls.pack_start(custom_remove, False, False, 0)
+        self.custom_test_row = self._add(look.Row("Test", "Asks it what colour a red square is.", controls), "custom server test")
+
+        self._group("Plans")
+        self.plan_rows = {}
+        for field, title, command in (("use_claude_code_plan", "Claude Code (your Claude plan)", "claude"),
+                                      ("use_codex_plan", "Codex (your ChatGPT plan)", "codex")):
+            control = look.switch()
+            self.fields[field] = control
+            control.connect("notify::active", lambda *_: self._update_routes())
+            self.plan_rows[field] = (self._add(look.Row(title, "", control), "plan subscription " + command), command)
+        self._footer("A plan answers questions, points, and does quick actions like opening apps or making folders. Bigger tasks need the "
+                     "agent. Each question starts the command afresh, so a plan answers a few seconds after you ask.")
+
+        self._more("Advanced")
+        self.fields["backend_url"] = self._entry_row("OpenClicky’s server", "Leave empty for the hosted one.", HOSTED_BACKEND_URL, "backend_url")
+
+    def _build_privacy(self) -> None:
+        self._page("privacy", "Privacy", ("hand", "indigo", "What OpenClicky can see, and what it keeps."))
+        self._current_layout.get_children()[-1].destroy()
+        self._group("Permissions")
+        self.permission_rows = {}
+        for key, title, detail in (("microphone", "Microphone", "Listens only during a take. With Parakeet as the engine, audio never leaves this computer."),
+                                   ("keys", "Keys and typing", "Hears the dictation key in every app, and types your words where the cursor is."),
+                                   ("screen", "Screen", "A picture of your screen goes with a question to Clicky, never otherwise.")):
+            dot = look.status_dot("Allowed")
+            self.permission_rows[key] = dot
+            self._add(look.Row(title, detail, dot), "permission allowed")
+        self._group("Your screen")
+        self.read_text_boxes = self._switch_row(
+            "Read nearby text", "Helps spell names and terms on screen right, and writes “rephrase this” in place. Turns on your "
+            "desktop’s accessibility; password boxes are never read.", words="accessibility text boxes")
+        self._switch_row("Pause before sending my screen", "A moment to press esc before Clicky sends your screen.", "pause_before_sending")
+        self._group("What it keeps")
+        self._switch_row("Clipboard history", "Capture what you copy, so it shows in history too.", "clipboard_history")
+        self._switch_row("Keep failed takes to retry", "A take that couldn’t finish keeps its recording, to try again.", "keep_failed_audio")
+        self._add(look.Row("Delete all takes", "Your dictionary and snippets stay.",
+                           look.button("Delete History…", "danger", on_click=self._delete_history)), "delete history recordings")
+        self._footer("With Parakeet as the engine, what you dictate stays on this computer unless AI clean-up is on (edits need it too). "
+                     "The other engines send audio to the provider you chose. Questions to Clicky always go online with a picture of "
+                     "your screen, and fast replies send your voice to OpenAI.")
+        self._more("Where things live")
+        for title, folder in where_things_are():
+            self._add(look.Row(title, str(folder).replace(str(Path.home()), "~"), look.button("Open", on_click=lambda folder=folder: _open_folder(folder))),
+                      "folder")
+        self.privacy_box = self._current_layout
+
+    def _build_general(self) -> None:
+        self._page("general", "General", ("gear", "grey", "Startup, appearance and updates."))
+        self.start_at_login = self._switch_row("Open at login", "So Left Ctrl always works.", words="startup autostart")
+        self.open_at_login_row = self._search_rows[-1][1]
+        self._switch_row("Reduce motion", "The pointer jumps instead of flying, and the orb and the island appear without animating.",
+                         "reduce_motion", words="animation")
+        self._group("Tours")
+        self._add(look.Row("Welcome tour", "Clicky shows you dictating, asking and handing over a task, from the island.",
+                           look.button("Replay…", on_click=lambda: self.on_welcome_tour())), "tour")
+        self.settings_tour_button = look.button("Play", on_click=lambda: self.on_settings_tour())
+        self._add(look.Row("Settings tour", "A one-minute look around this window: Clicky points at what matters most.",
+                           self.settings_tour_button), "tour")
+        self._group("Updates")
+        self.fields["auto_update"] = look.switch()
+        self.auto_update_row = self._add(look.Row("Check for updates daily", "Updates come from GitHub releases.", self.fields["auto_update"]),
+                                         "update automatic")
+        app_icon = Gtk.Image.new_from_pixbuf(pointer_icon(42))
+        about = look.Row("OpenClicky", f"Version {__version__} for Linux · Open source, MIT", leading=app_icon)
+        look.add_class(about.title_label, "version-title")
+        self.check_updates_button = look.button("Check Now", on_click=self.check_updates)
+        self.install_update_button = look.button("Install and Restart", "accent", on_click=self.install_update)
+        self.install_update_button.set_no_show_all(True)
+        about.trailing.pack_end(self.check_updates_button, False, False, 0)
+        about.trailing.pack_end(self.install_update_button, False, False, 0)
+        self.update_status = look.label("", "row-detail", "secondary", wrap=True)
+        about.add_under(self.update_status)
+        self._add(about, "version about update")
+        self.available_update = None
+        self._group("Help")
+        self._add(look.Row("Source code", "Issues and pull requests welcome.",
+                           look.button("GitHub ↗", on_click=lambda: _open_uri(SOURCE_URL))), "github source")
+        bug = Gtk.Box(spacing=8)
+        bug.pack_start(look.button("Show Log", on_click=lambda: _open_folder(applog.log_path().parent)), False, False, 0)
+        bug.pack_start(look.button("Open Issues ↗", on_click=lambda: _open_uri(SOURCE_URL + "/issues")), False, False, 0)
+        self._add(look.Row("Report a bug", "Attach the log. It lists what each take did, never what you said.", bug), "bug log issue")
+        self._add(look.Row("Website", "openclicky.org", look.button("Open ↗", on_click=lambda: _open_uri("https://openclicky.org"))), "website")
+        self.about_box = self._current_layout
+
+    # MARK: the window
+
     def add_page(self, page_id: str, title: str, content: Gtk.Widget, before: str | None = None, words: str = "") -> None:
-        """A page built elsewhere (the words, how it writes), placed before `before` in the sidebar."""
-        self.stack.add_titled(content, page_id, title)
+        """A page built elsewhere (Your words, How it writes), opened from its row on Dictation."""
+        look.add_class(content, "content-pane")
+        self.stack.add_named(content, page_id)
         self._page_titles[page_id] = title
-        if before is not None:
-            position = [child for child in self.stack.get_children()].index(self.stack.get_child_by_name(before))
-            self.stack.child_set_property(content, "position", position)
         self._searchable.append((page_id, f"{title} {words}", content))
         content.show_all()
 
     def show_page(self, page_id: str) -> None:
-        self.search.set_text("")
+        page_id = self.ALIASES.get(page_id, page_id)
+        if self.search.get_text():
+            self.search.set_text("")
+            self._restore_rows()
+        current = self.stack.get_visible_child_name()
+        if current and current != page_id and current != "search":
+            self._history.append(current)
+        self._show(page_id)
+
+    def _show(self, page_id: str) -> None:
+        if self.stack.get_child_by_name(page_id) is None:
+            return
         self.stack.set_visible_child_name(page_id)
+        self.page_title.set_text(self._page_titles.get(page_id, ""))
+        self.back_button.set_sensitive(bool(self._history))
+        sidebar_page = self.PARENTS.get(page_id, page_id)
+        row = self._sidebar_rows.get(sidebar_page)
+        if row is not None:
+            self.page_list.select_row(row)
+        else:
+            self.page_list.unselect_all()
+
+    def go_back(self) -> None:
+        if self.search.get_text():
+            self.search.set_text("")
+            return
+        if self._history:
+            self._show(self._history.pop())
+            self.back_button.set_sensitive(bool(self._history))
+
+    def _toggle_sidebar(self) -> None:
+        self.sidebar.set_visible(not self.sidebar.get_visible())
+
+    def toggle_appearance(self) -> None:
+        context = self.window.get_style_context()
+        context.remove_class(self.appearance)
+        self.appearance = look.DARK if self.appearance == look.LIGHT else look.LIGHT
+        context.add_class(self.appearance)
+        self.appearance_button.get_child().set_from_icon_name(f"oc-{'sun' if self.appearance == look.LIGHT else 'moon'}-grey",
+                                                              Gtk.IconSize.MENU)
+        preferences.set_values(**{look.APPEARANCE_KEY: None if self.appearance == look.LIGHT else self.appearance})
+
+    def _show_status(self) -> None:
+        text = self.status_label.get_text()
+        if not text or text == "Saved.":
+            self.toast_box.hide()
+            return
+        self.toast.set_text(text)
+        self.toast_box.set_no_show_all(False)
+        self.toast_box.show_all()
+        shown = text
+
+        def fade() -> bool:
+            if self.toast.get_text() == shown:
+                self.toast_box.hide()
+            return False
+        GLib.timeout_add_seconds(6, fade)
+
+    def _on_hide(self) -> None:
+        self._stop_microphone_test()
+        if self._save_pending is not None:
+            GLib.source_remove(self._save_pending)
+            self._save_pending = None
+            self.save()
+
+    def _changed(self) -> None:
+        """A change saves itself, a moment later (several changes at once save once)."""
+        if self._loading:
+            return
+        if self._save_pending is not None:
+            GLib.source_remove(self._save_pending)
+
+        def save_now() -> bool:
+            self._save_pending = None
+            self.save()
+            return False
+        self._save_pending = GLib.timeout_add(self.SAVE_DELAY_MS, save_now)
+
+    # MARK: the search
+
+    def search_results(self, query: str) -> list[tuple[str, str, Gtk.Widget]]:
+        """The rows whose words hold every word of `query` (any case), page by page."""
+        words = query.lower().split()
+        if not words:
+            return []
+        return [(page_id, text, widget) for page_id, text, widget in self._searchable
+                if all(word in f"{self._page_titles.get(page_id, '')} {text}".lower() for word in words)]
+
+    def _restore_rows(self) -> None:
+        """Puts the rows a search borrowed back on their pages, where they were."""
+        for widget, card, position in self._moved_rows:
+            parent = widget.get_parent()
+            if parent is not None:
+                parent.remove(widget)
+            card.pack_start(widget, False, False, 0)
+            card.reorder_child(widget, position)
+        for _widget, card, _position in self._moved_rows:
+            for child in card.get_children():
+                look.set_class(child, "first", False)
+            first = next((child for child in card.get_children() if child.get_visible()), None)
+            if first is not None:
+                look.set_class(first, "first", True)
+        self._moved_rows = []
+        for _page, row in self._search_rows:
+            row.highlight([])
+        for child in self._results.get_children():
+            self._results.remove(child)
+        for row in self._sidebar_rows.values():
+            look.set_class(row, "no-match", False)
+
+    def _search(self) -> None:
+        query = self.search.get_text().strip()
+        self._restore_rows()
+        if not query:
+            if self.stack.get_visible_child_name() == "search":
+                self._show(self._history.pop() if self._history else "dictation")
+            return
+        words = query.lower().split()
+        found = {id(widget) for _page, _text, widget in self.search_results(query)}
+        pages_found: set[str] = set()
+        by_page: dict[str, list] = {}
+        for page_id, row in self._search_rows:
+            if id(row.box) in found and row.box.get_visible():
+                by_page.setdefault(self.PARENTS.get(page_id, page_id), []).append(row)
+        if not by_page:
+            self._results.pack_start(look.label(f"Nothing in settings matches “{query}”.", "secondary"), False, False, 0)
+        for page_id, _title, _symbol, _tint in self.SIDEBAR:
+            rows = by_page.get(page_id)
+            if not rows:
+                continue
+            pages_found.add(page_id)
+            self._results.pack_start(look.group_title(self._page_titles[page_id]), False, False, 0)
+            card = look.Card()
+            for row in rows[:30]:
+                parent = row.box.get_parent()
+                self._moved_rows.append((row.box, parent, parent.get_children().index(row.box)))
+                parent.remove(row.box)
+                card.add(row.box)
+                row.highlight(words)
+            self._results.pack_start(card.box, False, False, 0)
+        for page_id, row in self._sidebar_rows.items():
+            look.set_class(row, "no-match", page_id not in pages_found)
+        self._results.show_all()
+        current = self.stack.get_visible_child_name()
+        if current != "search":
+            if current:
+                self._history.append(current)
+            self.stack.set_visible_child_name("search")
+            self.page_title.set_text("Search Results")
+            self.back_button.set_sensitive(True)
+        self.page_list.unselect_all()
+
+    def _go_to(self, page_id: str, widget: Gtk.Widget) -> None:
+        self.show_page(page_id)
+        if widget.get_can_focus():
+            widget.grab_focus()
+
+    # MARK: rows that follow other rows
+
+    def _show_shortcuts(self) -> None:
+        for child in self.shortcuts_grid.get_children():
+            self.shortcuts_grid.remove(child)
+        dictation_key = self.fields["dictation_key"].get_active_id() or "Control_L"
+        presence = self.fields["pointer_presence"].get_active_id() if "pointer_presence" in self.fields else "always"
+        self.shortcut_lines = []
+        for row_index, (how, keys, what) in enumerate(shortcut_rows(dictation_key, presence)):
+            combination = Gtk.Box(spacing=4)
+            combination.set_valign(Gtk.Align.START)
+            combination.pack_start(look.label(how, "row-detail", "secondary"), False, False, 0)
+            combination.pack_start(look.keycaps(keys), False, False, 0)
+            description = look.label(what, "row-detail", wrap=True, max_width=40)
+            description.set_valign(Gtk.Align.START)
+            self.shortcuts_grid.attach(combination, 0, row_index, 1, 1)
+            self.shortcuts_grid.attach(description, 1, row_index, 1, 1)
+            self.shortcut_lines.append(f"{how} {' + '.join(keys)}: {what}")
+        self.shortcuts_grid.show_all()
+        if hasattr(self, "keyboard_sketch"):
+            self.keyboard_sketch.show_keys(dictation_key)
+        key = KEY_NAMES.get(dictation_key, dictation_key)
+        self._page_heroes["dictation"].set_text(f"Hold {key}, speak, and the words land at your cursor.")
+        self._page_heroes["clicky"].set_text(f"Hold {key} + Left Alt and ask about what’s on screen.")
+        self.dictation_key_row.set_detail(f"Hold to talk anywhere. Tap to start a take, tap again to finish. While it is the "
+                                          f"dictation key, {key} does nothing else." if dictation_key != "Control_L" else
+                                          "Hold to talk anywhere, let go to type it. Esc discards a take.")
+        self.open_at_login_row.set_detail(f"So {key} always works.")
+        for holder, keys, gesture in ((self.talk_keys, (key, "Left Alt"), "hold"), (self.edit_keys, (key, "Shift"), "hold"),
+                                      (self.always_listening_keys, ("Left Alt", key), "tap twice")):
+            for child in holder.get_children():
+                holder.remove(child)
+            holder.pack_start(look.keycaps(keys, gesture), False, False, 0)
+            holder.show_all()
+        self.always_listening_row.set_detail(f"Hold Left Alt and tap {key} twice to start, again to stop: just talk, no keys. "
+                                             "Needs fast replies.")
+
+    def _show_pointer_detail(self) -> None:
+        details = {"always": "It rests beside the mouse and flies to what Clicky means.",
+                   "whileMoving": "It shows while the mouse moves, and flies to what Clicky means.",
+                   "onShake": "Hidden until you shake the mouse, or until Clicky needs it.",
+                   "whenAnswering": "Hidden until Clicky answers and points at something."}
+        if is_wayland_session():
+            self.pointer_row.set_detail("On Wayland it rests at the top of the screen and flies out to what an answer is about. "
+                                        "Wayland never tells an app where the mouse is, so it cannot follow it.")
+        else:
+            self.pointer_row.set_detail(details.get(self.fields["pointer_presence"].get_active_id() or "always", ""))
+
+    def _show_engine(self, engine: str | None) -> None:
+        radio = self.engine_radios.get(engine or "auto")
+        if radio is not None and not radio.get_active():
+            loading, self._loading = self._loading, True
+            radio.set_active(True)
+            self._loading = loading
+
+    def _language_mode_picked(self, mode: str) -> None:
+        combo = self.fields["language_code"]
+        if mode == "auto":
+            combo.set_active_id(languages.AUTOMATIC)
+        elif (combo.get_active_id() or languages.AUTOMATIC) == languages.AUTOMATIC:
+            # The region's first language, as a starting point.
+            model = combo.get_model()
+            if model is not None and len(model) > 1:
+                combo.set_active(1)
+        self._show_language()
+
+    def _show_language(self) -> None:
+        pinned = (self.fields["language_code"].get_active_id() or languages.AUTOMATIC) != languages.AUTOMATIC
+        if self.language_mode.get_active_id() != ("pin" if pinned else "auto"):
+            self.language_mode.set_active_id("pin" if pinned else "auto")
+        self.language_row.box.set_no_show_all(not pinned)
+        self.language_row.box.set_visible(pinned)
+        if pinned:
+            self.language_row.box.show_all()
+        self._show_script_row()
+
+    def _show_who(self) -> None:
+        """The sidebar's foot and the account card: who is signed in, if anyone."""
+        settings = load_settings()
+        email = settings.account_email
+        signed_in = bool(settings.account_token)
+        initial = (email or "?")[:1].upper() if signed_in else "?"
+        self.avatar.set_text(initial)
+        self.account_avatar.set_text(initial)
+        name = email if email else ("Free credits" if signed_in else "Not signed in")
+        self.who_name.set_text(name)
+        self.who_detail.set_text("Personal · free account" if signed_in else "Personal · no account")
+        self.profile_row.title = name
+        self.profile_row.title_label.set_text(name)
+        self.profile_row.set_detail("Answers, AI polish and spoken answers come from your free account when you have no key of your own."
+                                    if signed_in else "A free account adds AI polish and spoken answers. Dictation on this computer works "
+                                    "without one. No password: your email, and a code.")
+
+    def _show_keys(self) -> None:
+        """A row for each key added, with its last four characters."""
+        for field, row in self.key_rows.items():
+            key = self.fields[field].get_text().strip()
+            row.set_detail(f"{key[:3]}…{key[-4:]}" if len(key) > 10 else "Added" if key else "")
+            row.box.set_no_show_all(not key)
+            row.box.set_visible(bool(key))
+            if key:
+                row.box.show_all()
+
+    def _add_key(self) -> None:
+        key = self.add_key_entry.get_text().strip()
+        field = self.key_provider.get_active_id()
+        if not key or not field:
+            return
+        self.fields[field].set_text(key)
+        self.add_key_entry.set_text("")
+        self._show_keys()
+        self._update_routes()
+        self._changed()
+
+    def _remove_key(self, field: str) -> None:
+        self.fields[field].set_text("")
+        self._show_keys()
+        self._update_routes()
+        self._changed()
+
+    def _remove_custom(self) -> None:
+        for field in ("custom_openai_url", "custom_openai_model", "custom_openai_key"):
+            self.fields[field].set_text("")
+        self.custom_test_row.set_detail("Asks it what colour a red square is.")
+        self._changed()
+
+    def _test_custom(self) -> None:
+        settings = self.form_settings()
+        source = answers.SOURCES_BY_ID[answers.CUSTOM_OPENAI]
+        if not (settings.custom_openai_url or "").strip():
+            self.custom_test_row.set_detail("✕ Give its address first.")
+            return
+        self.custom_test_button.set_sensitive(False)
+        self.custom_test_row.set_detail("Asking…")
+
+        def run() -> None:
+            verdict = answers.check(source, settings)
+            GLib.idle_add(lambda: (self.custom_test_button.set_sensitive(True), self.custom_test_row.set_detail(verdict), False)[-1])
+
+        threading.Thread(target=run, daemon=True).start()
+
+    def _show_plans(self) -> None:
+        import shutil
+
+        for field, (row, command) in self.plan_rows.items():
+            installed = shutil.which(command) is not None
+            row.set_detail(f"Switch on to answer with your plan, through the {command} command." if installed
+                           else f"Needs the {command} command, signed in to your plan.")
+
+    def _show_permissions(self) -> None:
+        from . import inputaccess
+
+        def show(key: str, allowed: bool | None, words: str | None = None) -> None:
+            dot = self.permission_rows[key]
+            look.set_class(dot.dot, "bad", allowed is False)
+            look.set_class(dot.dot, "off", allowed is None)
+            dot.words.set_text(words or ("Allowed" if allowed else "Not allowed"))
+        try:
+            show("microphone", bool(list_microphones()) or None, None if list_microphones() else "No microphone")
+        except Exception:  # noqa: BLE001 - no sound server: said, not raised
+            show("microphone", None, "Unknown")
+        if is_wayland_session():
+            show("keys", True, "Allowed")
+        else:
+            try:
+                show("keys", inputaccess.is_granted())
+            except OSError:
+                show("keys", None, "Unknown")
+        show("screen", True, "Asked each time" if is_wayland_session() else "Allowed")
+
+    # MARK: tests a row runs
 
     @staticmethod
-    def _folder_button(folder) -> Gtk.Button:
-        button = Gtk.Button(label=str(folder).replace(str(Path.home()), "~"))
-        button.set_halign(Gtk.Align.START)
-        button.set_relief(Gtk.ReliefStyle.NONE)
-        button.get_child().set_ellipsize(Pango.EllipsizeMode.MIDDLE)
-        button.get_child().set_max_width_chars(48)
-        button.set_tooltip_text(str(folder))
-        button.connect("clicked", lambda _button: _open_folder(folder))
-        return button
+    def _small_label(text: str) -> Gtk.Label:
+        return look.label(text, "row-detail", "secondary", wrap=True, max_width=70)
+
+    def _say_about_account(self, text: str, good: bool | None) -> None:
+        self.account_status.set_text(text)
+        look.set_class(self.account_status, "danger-text", good is False)
+        self._show_who()
+
+    def _show_agent_state(self) -> None:
+        from . import agent
+
+        if agent.is_tool_installed():
+            self.agent_row.set_detail("The openclicky command-line tool is installed: the gate sends tasks to it, questions to the pointer.")
+        else:
+            self.agent_row.set_detail("Needs the openclicky command-line tool and Codex (see docs/setup.md, “Run the agent”). Without them, "
+                                      "quick actions still work: open an app or a site, make or show a folder, the volume, play and pause.")
+
+    # MARK: values and tests
 
     def _delete_history(self) -> None:
         from .history import TakeAudioStore, TakeStore
@@ -548,151 +1350,6 @@ class SettingsWindow:
 
         threading.Thread(target=run, daemon=True).start()
 
-    def _check(self, layout: Gtk.Box, label: str) -> Gtk.CheckButton:
-        check = Gtk.CheckButton(label=label)
-        layout.pack_start(check, False, False, 0)
-        self._searchable.append((self._current_page, label, check))
-        return check
-
-    def search_results(self, query: str) -> list[tuple[str, str, Gtk.Widget]]:
-        """The rows whose words hold every word of `query` (any case), page by page."""
-        words = query.lower().split()
-        if not words:
-            return []
-        return [(page_id, text, widget) for page_id, text, widget in self._searchable
-                if all(word in f"{self._page_titles.get(page_id, '')} {text}".lower() for word in words)]
-
-    def _search(self) -> None:
-        query = self.search.get_text().strip()
-        for child in self._results.get_children():
-            self._results.remove(child)
-        if not query:
-            if self.stack.get_visible_child_name() == "search":
-                self.stack.set_visible_child_name("general")
-            return
-        found = self.search_results(query)
-        if not found:
-            self._results.pack_start(self._small_label(f"Nothing in settings matches “{query}”."), False, False, 0)
-        for page_id, text, widget in found[:40]:
-            button = Gtk.Button(label=f"{self._page_titles[page_id]}  ›  {text.split('(')[0].strip()}")
-            button.set_relief(Gtk.ReliefStyle.NONE)
-            button.get_child().set_xalign(0)
-            button.connect("clicked", lambda _button, page_id=page_id, widget=widget: self._go_to(page_id, widget))
-            self._results.pack_start(button, False, False, 0)
-        self._results.show_all()
-        self.stack.set_visible_child_name("search")
-
-    def _go_to(self, page_id: str, widget: Gtk.Widget) -> None:
-        self.show_page(page_id)
-        if widget.get_can_focus():
-            widget.grab_focus()
-
-    # MARK: building
-
-    def _show_shortcuts(self) -> None:
-        for child in self.shortcuts_grid.get_children():
-            self.shortcuts_grid.remove(child)
-        dictation_key = self.fields["dictation_key"].get_active_id() or "Control_L"
-        presence = self.fields["pointer_presence"].get_active_id() if "pointer_presence" in self.fields else "always"
-        self.shortcut_lines = []
-        for row_index, (how, keys, what) in enumerate(shortcut_rows(dictation_key, presence)):
-            combination = Gtk.Box(spacing=4)
-            # Keycaps keep their own height beside a description that wraps onto two lines.
-            combination.set_valign(Gtk.Align.START)
-            combination.pack_start(Gtk.Label(label=how, xalign=0), False, False, 0)
-            for key_index, key in enumerate(keys):
-                if key_index:
-                    combination.pack_start(Gtk.Label(label="+"), False, False, 0)
-                keycap = Gtk.Label(label=key)
-                keycap.get_style_context().add_class("openclicky-keycap")
-                combination.pack_start(keycap, False, False, 0)
-            description = Gtk.Label(label=what, xalign=0)
-            description.set_valign(Gtk.Align.START)
-            description.set_line_wrap(True)
-            description.set_max_width_chars(44)
-            self.shortcuts_grid.attach(combination, 0, row_index, 1, 1)
-            self.shortcuts_grid.attach(description, 1, row_index, 1, 1)
-            self.shortcut_lines.append(f"{how} {' + '.join(keys)}: {what}")
-        self.shortcuts_grid.show_all()
-        if hasattr(self, "keyboard_sketch"):
-            self.keyboard_sketch.show_keys(dictation_key)
-
-    @staticmethod
-    def _small_label(text: str) -> Gtk.Label:
-        label = Gtk.Label(label=text, xalign=0)
-        label.set_line_wrap(True)
-        label.set_max_width_chars(70)
-        label.get_style_context().add_class("dim-label")
-        return label
-
-    def _say_about_account(self, text: str, good: bool | None) -> None:
-        self.account_status.set_text(text)
-
-    def _show_agent_state(self) -> None:
-        from . import agent
-
-        if agent.is_tool_installed():
-            self.agent_status.set_text("The openclicky command-line tool is installed: the gate sends tasks to it, questions to the pointer.")
-        else:
-            self.agent_status.set_text("Needs the openclicky command-line tool and Codex (see docs/setup.md, “Run the agent”). "
-                                       "Without them, quick actions still work: open an app or a site, make or show a folder, "
-                                       "the volume, play and pause.")
-
-    def _heading(self, layout: Gtk.Box, title: str) -> None:
-        self._searchable.append((self._current_page, title, layout))
-        label = Gtk.Label(xalign=0)
-        label.set_markup(f"<b>{GLib.markup_escape_text(title)}</b>")
-        label.set_margin_top(10)
-        layout.pack_start(label, False, False, 0)
-
-    def _row(self, layout: Gtk.Box, title: str, widget: Gtk.Widget) -> None:
-        self._searchable.append((self._current_page, title, widget))
-        row = Gtk.Box(spacing=12)
-        label = Gtk.Label(label=title, xalign=0)
-        label.set_size_request(150, -1)
-        row.pack_start(label, False, False, 0)
-        row.pack_start(widget, True, True, 0)
-        layout.pack_start(row, False, False, 0)
-
-    def _microphone_row(self, layout: Gtk.Box) -> Gtk.ComboBoxText:
-        """The microphone menu, a Test button, and under them a level meter and what the test heard."""
-        combo = _ellipsized(Gtk.ComboBoxText())
-        self.test_microphone_button = Gtk.Button(label="Test")
-        self.test_microphone_button.connect("clicked", lambda _button: self.test_microphone())
-        picker = Gtk.Box(spacing=8)
-        picker.pack_start(combo, True, True, 0)
-        picker.pack_start(self.test_microphone_button, False, False, 0)
-        self._row(layout, "Microphone", picker)
-        self.microphone_level = Gtk.LevelBar()
-        self.microphone_level.set_min_value(0)
-        self.microphone_level.set_max_value(1)
-        self.microphone_test_result = Gtk.Label(xalign=0)
-        self.microphone_test_result.set_line_wrap(True)
-        meter = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-        meter.set_margin_start(162)
-        meter.pack_start(self.microphone_level, False, False, 0)
-        meter.pack_start(self.microphone_test_result, False, False, 0)
-        layout.pack_start(meter, False, False, 0)
-        self._microphone_test = None
-        return combo
-
-    def _speech_voice_row(self, layout: Gtk.Box) -> Gtk.ComboBoxText:
-        """Who speaks the answers, a Test button, and under them what the test found (or the free voice's allowance)."""
-        combo = Gtk.ComboBoxText()
-        for value in (speech_voices.AUTOMATIC, *speech_voices.AUTOMATIC_ORDER):
-            combo.append(value, speech_voices.TITLES[value])
-        self.test_voice_button = Gtk.Button(label="Test")
-        self.test_voice_button.connect("clicked", lambda _button: self.test_voice())
-        picker = Gtk.Box(spacing=8)
-        picker.pack_start(combo, True, True, 0)
-        picker.pack_start(self.test_voice_button, False, False, 0)
-        self._row(layout, "Who speaks", picker)
-        self.voice_test_result = Gtk.Label(xalign=0)
-        self.voice_test_result.set_line_wrap(True)
-        self.voice_test_result.set_margin_start(162)
-        layout.pack_start(self.voice_test_result, False, False, 0)
-        return combo
-
     def test_voice(self) -> None:
         """Says one sentence in the voice that would speak now (unsaved keys too)."""
         settings = self.form_settings()
@@ -741,23 +1398,6 @@ class SettingsWindow:
 
         threading.Thread(target=run, daemon=True).start()
 
-    def _answer_source_row(self, layout: Gtk.Box) -> Gtk.ComboBoxText:
-        """Where answers come from, a Test button, and under them what the test found."""
-        combo = Gtk.ComboBoxText()
-        for value, label in ANSWER_SOURCE_CHOICES:
-            combo.append(value, label)
-        self.test_answers_button = Gtk.Button(label="Test")
-        self.test_answers_button.connect("clicked", lambda _button: self.test_answers())
-        picker = Gtk.Box(spacing=8)
-        picker.pack_start(combo, True, True, 0)
-        picker.pack_start(self.test_answers_button, False, False, 0)
-        self._row(layout, "Answers come from", picker)
-        self.answers_test_result = Gtk.Label(xalign=0)
-        self.answers_test_result.set_line_wrap(True)
-        self.answers_test_result.set_margin_start(162)
-        layout.pack_start(self.answers_test_result, False, False, 0)
-        return combo
-
     def form_settings(self) -> LinuxSettings:
         """The settings as the form has them now, saved or not (a key set in the environment wins, as it will)."""
         current = load_settings()
@@ -771,6 +1411,11 @@ class SettingsWindow:
                 value = value.strip() or None
             if field_name == "answer_source" and value == AUTOMATIC_SOURCE:
                 value = None
+            if field_name == "custom_openai_model":
+                # Kept in the per-source models (`answerModels.customOpenAI`), beside the other sources' models.
+                models = {source: model for source, model in (current.answer_models or {}).items() if source != "customOpenAI"}
+                changes["answer_models"] = {**models, "customOpenAI": value} if value else models or None
+                continue
             changes[field_name] = value
         return dataclasses.replace(current, **changes)
 
@@ -879,28 +1524,20 @@ class SettingsWindow:
             self.test_microphone_button.set_sensitive(True)
             self.microphone_level.set_value(0)
 
-    def _text(self, layout: Gtk.Box, title: str, placeholder: str, secret: bool = False) -> Gtk.Entry:
-        entry = Gtk.Entry()
-        entry.set_placeholder_text(placeholder)
-        entry.set_visibility(not secret)
-        self._row(layout, title, entry)
-        return entry
-
-    def _choice(self, layout: Gtk.Box, title: str, choices: tuple[tuple[str, str], ...]) -> Gtk.ComboBoxText:
-        combo = _ellipsized(Gtk.ComboBoxText())
-        for value, label in choices:
-            combo.append(value, label)
-        self._row(layout, title, combo)
-        return combo
-
-    # MARK: values
-
     def load(self) -> None:
         # The file's own values: a key or backend given in the environment (OPENCLICKY_*_KEY,
         # BACKEND_URL) is never shown here, so Save never writes it into shell.json, which the
         # Mac app reads too. The window says when the environment wins.
+        self._loading = True
+        try:
+            self._load()
+        finally:
+            self._loading = False
+
+    def _load(self) -> None:
         settings = load_settings(environment={})
         overridden = environment_overrides()
+        self._loaded_dictation_key = settings.dictation_key
         self.microphone_test_result.set_text("")
         self.answers_test_result.set_text("")
         self.voice_test_result.set_text("")
@@ -915,7 +1552,7 @@ class SettingsWindow:
                 if value is None:
                     self._unset_choices.add(field_name)
                 self._fill_languages(value or languages.AUTOMATIC)
-            elif isinstance(widget, Gtk.CheckButton):
+            elif isinstance(widget, (Gtk.CheckButton, Gtk.Switch)):
                 widget.set_active(bool(value))
             elif field_name == "kokoro_speaker":
                 self._loaded_speaker = value
@@ -945,7 +1582,17 @@ class SettingsWindow:
         self.agent_mode.set_active(lanes.agent_mode_is_on())
         self._show_agent_state()
         self.offline_row.show_state()
-        self.voice_row.show_state()
+        self.kokoro_row.show_state()
+        self._show_engine(self.fields["dictation_engine"].get_active_id())
+        self.orb_size.set_active_id(self.fields["orb_size"].get_active_id())
+        self.orb_hides.set_active(self.fields["orb_shows"].get_active_id() != "always")
+        self.fields["island_placement"].oc_row.set_detail(island.PLACEMENT_DETAILS.get(self.fields["island_placement"].get_active_id() or "notch", ""))
+        self._show_language()
+        self._show_pointer_detail()
+        self._show_who()
+        self._show_keys()
+        self._show_plans()
+        self._show_permissions()
         self._show_voice_allowance()
         self._show_shortcuts()
         self.status_label.set_text(f"Set in the environment, which wins while it is set: {', '.join(overridden)}." if overridden else "")
@@ -954,7 +1601,7 @@ class SettingsWindow:
     def values(self) -> dict[str, str | None]:
         values = {}
         for field_name, widget in self.fields.items():
-            if isinstance(widget, Gtk.CheckButton):
+            if isinstance(widget, (Gtk.CheckButton, Gtk.Switch)):
                 values[field_name] = widget.get_active()
             elif isinstance(widget, Gtk.Scale):
                 values[field_name] = widget.get_value()
@@ -1004,6 +1651,7 @@ class SettingsWindow:
         source = answers.answering_source(self.form_settings())
         answered_by = ("nothing yet: sign in, or add a key" if source is None else "your OpenClicky account" if source.id == "openClickyAccount"
                        else f"your {source.short_name} plan" if source.id in ("claudeCodePlan", "codexPlan")
+                       else "the address you gave in Keys & Plans" if source.id == "customOpenAI"
                        else f"your {KEY_VENDORS.get(source.id, source.short_name)} key")
         speaker = speech_voices.resolve(self.form_settings(), voice_module.is_ready(), values.get("language_code"))
         if not values.get("speak_answers"):
@@ -1017,8 +1665,58 @@ class SettingsWindow:
         else:
             spoken = "Answers are shown; download the offline voice to hear them."
         self.routes_label.set_text(f"Dictation goes to {dictation}.\nAnswers come from {answered_by}.\n{spoken}")
+        self._show_routes_on_rows(values, has, offline_ready, source, speaker)
+
+    def _show_routes_on_rows(self, values, has, offline_ready: bool, source, speaker) -> None:
+        """Each row says what it means now, as the Mac's do ("Now: your Anthropic key")."""
+        if not hasattr(self, "engine_states"):
+            return
+        needs = {"offline": "" if offline_ready else "Not downloaded",
+                 "openai": "" if has("openai_api_key") else "Needs key",
+                 "account": "" if has("account_token") or has("openai_api_key") else "Needs account",
+                 "assemblyai": "" if has("account_token") else "Needs account",
+                 "sarvam": "" if has("sarvam_api_key") else "Needs key",
+                 "auto": ""}
+        for engine, state in self.engine_states.items():
+            state.set_text(needs.get(engine, ""))
+            look.set_class(state, "danger-text", engine == "offline" and not offline_ready)
+        if source is None:
+            answering = "nothing set up yet"
+        elif source.id == "openClickyAccount":
+            answering = "the free credits of your OpenClicky account"
+        elif source.id in ("claudeCodePlan", "codexPlan"):
+            answering = f"your {source.short_name} plan"
+        elif source.id == answers.CUSTOM_OPENAI:
+            answering = "the server you gave under Keys & Account"
+        else:
+            answering = f"your {KEY_VENDORS.get(source.id, source.short_name)} key"
+        self.answer_source_row.set_detail(f"Now: {answering}")
+        if not values.get("speak_answers"):
+            speaking = "nothing, answers are shown only"
+        elif speaker == speech_voices.KOKORO:
+            speaking = "Kokoro, on this computer. Free, offline, nothing counted."
+        elif speaker == speech_voices.SYSTEM:
+            speaking = "this computer’s voice. Free, offline, nothing counted."
+        elif speaker == speech_voices.ACCOUNT:
+            speaking = "the free voice of your OpenClicky account."
+        elif speaker is not None:
+            speaking = f"{speech_voices.TITLES[speaker]}, with your key."
+        else:
+            speaking = "nothing yet: download Kokoro, add a voice key, or sign in"
+        self.voice_row.set_detail(f"Now: {speaking}")
+        openai_key = has("openai_api_key")
+        self.fast_add_key.set_visible(not openai_key)
+        self.fields["fast_voice"].set_visible(openai_key)
+        self.fast_row.set_detail("Your OpenAI key makes replies faster: about 2 seconds instead of 7." if openai_key else
+                                 "Add an OpenAI key for faster replies: about 2 seconds instead of 7.")
 
     def save(self) -> None:
+        try:
+            # An address that cannot be used is said, not saved (plain http to the internet, ftp…).
+            answers.custom_chat_completions_url(self.fields["custom_openai_url"].get_text())
+        except answers.CustomEndpointError as bad_address:
+            self.status_label.set_text(f"Not saved: {str(bad_address)[:1].upper()}{str(bad_address)[1:]}")
+            return
         try:
             save_settings(self.values())
             preferences.set_values(**{lanes.AGENT_MODE: None if self.agent_mode.get_active() else False})
@@ -1040,7 +1738,9 @@ class SettingsWindow:
             self.on_saved(load_settings())
             return
         overridden = environment_overrides()
-        self.status_label.set_text("Saved. A new dictation key takes effect when OpenClicky restarts."
+        new_key = self.fields["dictation_key"].get_active_id()
+        restart = new_key != self._loaded_dictation_key and self._loaded_dictation_key is not None
+        self.status_label.set_text("Saved." + (" A new dictation key takes effect when OpenClicky restarts." if restart else "")
                                    + (f"\nSet in the environment, which wins while it is set: {', '.join(overridden)}." if overridden else ""))
         self.on_saved(load_settings())
 
@@ -1048,11 +1748,17 @@ class SettingsWindow:
         self.load()
         opened_afresh = not self.window.get_visible()
         present_with_focus(self.window)
+        if opened_afresh:
+            self._history = []
         if page_id or opened_afresh:
             # Opened afresh: General, as on the Mac (the page stack shows whichever page became
             # visible first, a page added later included). Only a shown page can be picked, so
             # the window is shown first.
-            self.show_page(page_id or "general")
+            self.show_page(page_id or "dictation")
+            self._history = []
+            self.back_button.set_sensitive(False)
+            # Nothing has the keyboard at first, so the search shows its placeholder (as on the Mac).
+            self.window.set_focus(None)
 
 
 def _ellipsized(combo: Gtk.ComboBoxText) -> Gtk.ComboBoxText:
@@ -1072,6 +1778,13 @@ def where_things_are() -> list[tuple[str, "Path"]]:
     return [("Keys and settings", openclicky_directory()), ("Dictionary, shortcuts, styles", openclicky_directory() / "dictation"),
             ("History", default_path().parent), ("Recordings kept to retry", TakeAudioStore().directory),
             ("Downloaded models", models_directory()), ("The log", applog.log_path().parent)]
+
+
+def _open_uri(address: str) -> None:
+    try:
+        Gio.AppInfo.launch_default_for_uri(address, None)
+    except GLib.Error as failure:
+        applog.append(f"settings: the link could not be opened ({type(failure).__name__})")
 
 
 def _open_folder(folder) -> None:
@@ -1144,8 +1857,9 @@ class ModelRow:
     """A model's row in Settings (the offline engine, the offline voice): its state, and the one
     action that makes sense now: Download (with its size), Cancel while downloading, or Remove."""
 
-    def __init__(self, window: "SettingsWindow", layout: Gtk.Box, title: str, asset: "offline.ModelAsset", needs_player: bool,
+    def __init__(self, window: "SettingsWindow", asset: "offline.ModelAsset", needs_player: bool,
                  downloaded_line: str, not_downloaded_line: str) -> None:
+        """Makes the row's pieces (`status`, `button`, `progress`); the page places them."""
         self.window = window
         self.asset = asset
         self.needs_player = needs_player
@@ -1154,20 +1868,35 @@ class ModelRow:
         self.status = Gtk.Label(xalign=0)
         self.status.set_line_wrap(True)
         self.button = Gtk.Button()
+        self.button.set_valign(Gtk.Align.CENTER)
         self.button.connect("clicked", lambda _button: self._clicked())
-        row = Gtk.Box(spacing=8)
-        row.pack_start(self.status, True, True, 0)
-        row.pack_start(self.button, False, False, 0)
-        window._row(layout, title, row)
         self.progress = Gtk.ProgressBar()
-        self.progress.set_margin_start(162)
+        self.progress.set_margin_top(6)
         self.progress.set_no_show_all(True)
-        layout.pack_start(self.progress, False, False, 0)
         self._cancelled: threading.Event | None = None
+        self._watching_background = False
 
     def show_state(self, message: str | None = None) -> None:
         if self._cancelled is not None:
             return  # a download in progress shows its own progress
+        on_its_own = auto_download.progress_of(self.asset)
+        if on_its_own is not None:
+            # Started by itself after the setup: shown here, and looked at again in a second.
+            done, total = on_its_own
+            self.status.set_text(f"Downloading in the background… {done // 1_000_000} of {total // 1_000_000} MB")
+            self.button.set_label("Downloading…")
+            self.button.set_sensitive(False)
+            self.progress.set_fraction(min(1.0, done / total) if total else 0)
+            self.progress.show()
+            if not self._watching_background:
+                self._watching_background = True
+
+                def look_again() -> bool:
+                    self._watching_background = False
+                    self.show_state()
+                    return False
+                GLib.timeout_add_seconds(1, look_again)
+            return
         if not offline.is_engine_available():
             self.status.set_text(message or "Needs sherpa-onnx: pip install 'openclicky-linux[offline]'")
             self.button.set_label("Download")
@@ -1234,7 +1963,19 @@ class ModelRow:
 
 
 def pointer_icon(size: int = 22) -> GdkPixbuf.Pixbuf:
-    """The tray icon: the pointer's own triangle, drawn pixel by pixel (no cairo bridge needed)."""
+    """OpenClicky's icon at a size: the app icon for windows and the taskbar, the pointer mark alone
+    for the small tray icon (the app icon's detail is lost under 32 pixels)."""
+    assets = Path(__file__).with_name("assets")
+    try:
+        if size >= 32:
+            return GdkPixbuf.Pixbuf.new_from_file_at_size(str(assets / "openclicky-256.png"), size, size)
+        return GdkPixbuf.Pixbuf.new_from_file_at_size(str(assets / "mark.svg"), size, size)
+    except GLib.Error:
+        return _drawn_pointer_icon(size)
+
+
+def _drawn_pointer_icon(size: int) -> GdkPixbuf.Pixbuf:
+    """The pointer's triangle drawn pixel by pixel: for a system whose pixbuf loaders cannot read the assets."""
     scale = (size - 4) / max(POINTER_WIDTH, POINTER_HEIGHT)
     outline = [(3 + x * scale, 2 + y * scale) for x, y in POINTER_OUTLINE]
     pixels = bytearray(size * size * 4)

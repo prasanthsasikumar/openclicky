@@ -82,6 +82,8 @@ def when(timestamp: float, now: datetime | None = None) -> str:
 
 
 class WordsWindow:
+    mac_pages = None  # the Mac-drawn pages, in the Settings window (`embedded`)
+
     def __init__(self, take_store: TakeStore | None, on_closed: Callable[[], None] = lambda: None,
                  take_audio: TakeAudioStore | None = None, retry: Callable[[str, Callable[[str | None], None]], None] | None = None,
                  embedded: bool = False) -> None:
@@ -114,8 +116,19 @@ class WordsWindow:
             self.writing_page.set_border_width(10)
             for page, title in ((dictionary, "Dictionary"), (shortcuts, "Shortcuts"), (styles, "Styles")):
                 self.writing_page.append_page(page, Gtk.Label(label=title))
+            # Drawn as the Mac draws them; the pieces above keep the data and the files.
+            from .words_pages import MacWordsPages
+
+            self.mac_pages = MacWordsPages(self)
+            # The old pages stay referenced: dropped, GTK would destroy the widgets the data lives in.
+            self._data_pages = (self.words_page, self.writing_page)
+            self.words_page, self.writing_page = self.mac_pages.words_page, self.mac_pages.writing_page
             return
+        from . import style as look
+
+        look.install()
         self.window = Gtk.Window(title="OpenClicky — your words")
+        look.add_class(self.window, "oc-window")
         self.window.set_default_size(680, 560)
         self.window.set_border_width(12)
         self.window.connect("delete-event", lambda *_: self.window.hide() or on_closed() or True)
@@ -209,6 +222,8 @@ class WordsWindow:
                 self.history_rows.append([take.id, when(take.created_at), take.app_name or "", row_text(take)])
         self._days = words_per_day(self.take_store.recent(limit=2000))
         self.chart.queue_draw()
+        if self.mac_pages is not None:
+            self.mac_pages.show_takes()
 
     def _draw_chart(self, area, context) -> bool:
         if not self._days:
@@ -323,12 +338,16 @@ class WordsWindow:
             shortcuts.append(SpokenShortcut(trigger, replacement, id=known.id if known else "", created_at=known.created_at if known else 0.0))
         save_words(terms, shortcuts)
         self._load_words()
+        if self.mac_pages is not None:
+            self.mac_pages.show_words()
 
     def refresh(self) -> None:
         """Everything read again: the history, the words, the styles."""
         self.show_history()
         self._load_words()
         self.styles_editor.load()
+        if self.mac_pages is not None:
+            self.mac_pages.refresh()
 
     def show(self, page: int = 0) -> None:
         self.refresh()

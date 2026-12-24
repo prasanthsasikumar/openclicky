@@ -9,6 +9,12 @@
 import AppKit
 import SwiftUI
 
+enum SettingsAboutPage {
+    /// The log keeps the words of requests to Clicky done on this Mac and by fast voice ("you said"),
+    /// never what is dictated into other apps.
+    static let reportBugDetail = "Attach the log. It lists what each take did, not what you dictate; requests to Clicky include their words."
+}
+
 extension SettingsCatalog {
     func aboutItems() -> [SettingsItem] {
         [
@@ -27,9 +33,9 @@ extension SettingsCatalog {
                 })),
             SettingsItem(
                 id: "about.reportBug",
-                title: "Report a bug", detail: "Attach the log. It lists what each take did, not what you said.",
+                title: "Report a bug", detail: SettingsAboutPage.reportBugDetail,
                 keywords: ["bug", "log", "issue", "problem", "feedback", "app.log"],
-                view: AnyView(SettingsRow(title: "Report a bug", detail: "Attach the log. It lists what each take did, not what you said.") {
+                view: AnyView(SettingsRow(title: "Report a bug", detail: SettingsAboutPage.reportBugDetail) {
                     HStack(spacing: 8) {
                         Button("Show Log") { NSWorkspace.shared.activateFileViewerSelecting([AppLog.fileURL]) }
                             .pointerCursor()

@@ -85,6 +85,8 @@ final class GlobalPushToTalkShortcutMonitor: ObservableObject {
         stop()
     }
 
+    private var keyboardListenerAccess = KeyboardListenerAccess()
+
     func start() {
         // If the event tap is already running, don't restart it: restarting resets the shortcut
         // recogniser, which would drop a press in progress when the permission poller calls
@@ -119,8 +121,16 @@ final class GlobalPushToTalkShortcutMonitor: ObservableObject {
             callback: eventTapCallback,
             userInfo: Unmanaged.passUnretained(self).toOpaque()
         ) else {
-            print("⚠️ Global push-to-talk: couldn't create CGEvent tap")
+            if keyboardListenerAccess.listenerStarted(false) == .askForInputMonitoring {
+                // macOS adds OpenClicky to Privacy & Security → Input Monitoring and asks; without
+                // this the app was not even in that list (2026-12-20).
+                AppLog.append("talk keys: macOS refused the keyboard listener; asking for Input Monitoring")
+                CGRequestListenEventAccess()
+            }
             return
+        }
+        if keyboardListenerAccess.listenerStarted(true) == .startedAfterAsking {
+            AppLog.append("talk keys: keyboard listener started after Input Monitoring was allowed")
         }
 
         guard let globalEventTapRunLoopSource = CFMachPortCreateRunLoopSource(
@@ -220,5 +230,30 @@ final class GlobalPushToTalkShortcutMonitor: ObservableObject {
                 companionShortcutPublisher.send(shortcutEvent)
             }
         }
+    }
+}
+
+/// Whether to ask macOS for Input Monitoring: once, the first time the keyboard listener is
+/// refused (start() runs again every few seconds from the permission poller).
+nonisolated struct KeyboardListenerAccess: Equatable {
+    enum Step: Equatable {
+        case nothing
+        case askForInputMonitoring
+        case keepWaiting
+        case startedAfterAsking
+    }
+
+    private var asked = false
+    private var reportedStart = false
+
+    mutating func listenerStarted(_ started: Bool) -> Step {
+        if started {
+            guard asked, !reportedStart else { return .nothing }
+            reportedStart = true
+            return .startedAfterAsking
+        }
+        if asked { return .keepWaiting }
+        asked = true
+        return .askForInputMonitoring
     }
 }

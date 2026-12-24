@@ -3,10 +3,12 @@
 //  OpenClicky
 //
 //  The Parakeet engine as a transcription provider. Parakeet is not a streaming model, so the take
-//  is collected as 16 kHz PCM16 and, while the key is held, the audio so far is read again about
-//  once a second for the orb's live words (a few tenths of a second each on an M-series CPU); on
-//  release the whole take is read once more for the final words. Live words stop once a take
-//  passes 30 seconds, since every live read re-reads the whole take; the final read is unaffected.
+//  is collected as 16 kHz PCM16 and read in pieces: once the audio not yet read passes 30 s, the
+//  piece up to its quietest moment after 20 s is read while the person keeps talking, and on
+//  release only what is left is read. No single read ever gets more than 30 s: a 909 s take read
+//  in one go made onnxruntime abort the helper (its attention refuses that many frames) and the
+//  take was lost, and a 400 s one needed 5 GB (2026-12-20). While the key is held, the piece being
+//  spoken is read again about once a second for the orb's live words, after the finished pieces.
 //
 
 import AVFoundation
@@ -35,21 +37,68 @@ struct ParakeetTranscriptionProvider: BuddyTranscriptionProvider {
     }
 }
 
+/// Where a long take is cut. Pure, so it is tested without a helper.
+nonisolated enum ParakeetTakePieces {
+    static let sampleRate = 16_000
+    static let bytesPerSecond = sampleRate * MemoryLayout<Int16>.size
+    /// No read gets more than this: a live read of it takes a few tenths of a second, and the
+    /// helper's memory stays near the model's own.
+    static let longestPieceBytes = bytesPerSecond * 30
+    /// A piece is never cut before this, so a quiet moment early on doesn't make tiny pieces.
+    static let shortestPieceBytes = bytesPerSecond * 20
+    /// The stretch compared when looking for the quietest moment: a tenth of a second.
+    static let quietWindowBytes = bytesPerSecond / 10
+
+    /// Where the next piece of `audio` (PCM16, starting where the last piece ended) should end: the
+    /// middle of its quietest tenth of a second between 20 and 30 s, so a cut falls between words.
+    /// Nil while `audio` fits in one piece.
+    static func pieceEndByte(in audio: Data) -> Int? {
+        guard audio.count > longestPieceBytes else { return nil }
+        let quietestWindowStart: Int = audio.withUnsafeBytes { raw in
+            let samples = raw.bindMemory(to: Int16.self)
+            let windowSamples = quietWindowBytes / 2
+            var bestStart = shortestPieceBytes / 2
+            var bestEnergy = Int64.max
+            var windowStart = shortestPieceBytes / 2
+            while windowStart + windowSamples <= longestPieceBytes / 2 {
+                var energy: Int64 = 0
+                for index in windowStart..<(windowStart + windowSamples) {
+                    let sample = Int64(Int16(littleEndian: samples[index]))
+                    energy += sample * sample
+                }
+                if energy < bestEnergy {
+                    bestEnergy = energy
+                    bestStart = windowStart
+                }
+                windowStart += windowSamples
+            }
+            return bestStart
+        }
+        let middleOfQuietestWindowInSamples = quietestWindowStart + quietWindowBytes / 2 / 2
+        return middleOfQuietestWindowInSamples * MemoryLayout<Int16>.size
+    }
+}
+
 /// Audio arrives on the CoreAudio render thread: the converter is touched only there, everything
 /// else only on `stateQueue`.
 final class ParakeetTranscriptionSession: BuddyStreamingTranscriptionSession, @unchecked Sendable {
-    /// A cold start on an older Mac loads the model (a few seconds) before it reads the take.
-    let finalTranscriptFallbackDelaySeconds: TimeInterval = 20
+    /// A cold start on an older Mac loads the model (a few seconds) before it reads what is left;
+    /// pieces still unread on release (the helper fell behind) add their time.
+    var finalTranscriptFallbackDelaySeconds: TimeInterval {
+        let unreadBytes = stateQueue.sync { pcm16.count - piecedUpToByte }
+        let unreadPieces = Double(unreadBytes) / Double(ParakeetTakePieces.longestPieceBytes)
+        return 20 + 6 * unreadPieces.rounded(.up)
+    }
 
-    private static let sampleRate = 16_000
-    /// How often the audio so far is read again for the live words.
+    /// A failed final read fails the take (its audio is kept for a retry) instead of pasting the
+    /// last live words, which can be seconds or minutes behind: a 15-minute take pasted 10
+    /// characters that way (2026-12-20).
+    let liveWordsStandInForAFailedFinal = false
+
+    /// How often the piece being spoken is read again for the live words.
     private static let partialIntervalNanoseconds: UInt64 = 1_000_000_000
     /// New audio needed before another live read is worth it: half a second.
-    private static let partialMinimumNewBytes = sampleRate
-    /// Past this much audio the live words stop: each live read re-reads the whole take, so a long
-    /// take would keep the helper busy (and the CPU hot) for longer with every second spoken.
-    static let liveWordsAudioLimitSeconds = 30
-    static let liveWordsAudioLimitBytes = sampleRate * MemoryLayout<Int16>.size * liveWordsAudioLimitSeconds
+    private static let partialMinimumNewBytes = ParakeetTakePieces.bytesPerSecond / 2
 
     private let onTranscriptUpdate: (String) -> Void
     private let onFinalTranscriptReady: (String) -> Void
@@ -57,10 +106,13 @@ final class ParakeetTranscriptionSession: BuddyStreamingTranscriptionSession, @u
     /// Injectable for tests; the live one goes through the helper.
     private let transcribe: @Sendable (Data) async throws -> String
 
-    private let converter = BuddyPCM16AudioConverter(targetSampleRate: Double(sampleRate))
+    private let converter = BuddyPCM16AudioConverter(targetSampleRate: Double(ParakeetTakePieces.sampleRate))
     private let stateQueue = DispatchQueue(label: "org.openclicky.parakeet.session")
     // Touched only on `stateQueue`.
     private var pcm16 = Data()
+    /// The words of each piece already read, in order, and where the last of them ended.
+    private var finishedPieceTexts: [String] = []
+    private var piecedUpToByte = 0
     private var bytesAtLastPartial = 0
     private var hasRequestedFinal = false
     private var isCancelled = false
@@ -74,14 +126,14 @@ final class ParakeetTranscriptionSession: BuddyStreamingTranscriptionSession, @u
         self.onFinalTranscriptReady = onFinalTranscriptReady
         self.onError = onError
         self.transcribe = transcribe
-        // The loop holds the session only weakly, and strongly only for the length of one live
-        // read: a session nobody uses any more goes away instead of being kept alive by its own
-        // loop until a cancel that may never come.
+        // The loop holds the session only weakly, and strongly only for the length of one read: a
+        // session nobody uses any more goes away instead of being kept alive by its own loop until
+        // a cancel that may never come.
         partialTask = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: Self.partialIntervalNanoseconds)
-                guard let session = self else { return }
-                if await session.readLiveWordsOnce() == .stopReading { return }
+                guard let session = self, !Task.isCancelled else { return }
+                await session.readWhileTheKeyIsHeld()
             }
         }
     }
@@ -107,12 +159,15 @@ final class ParakeetTranscriptionSession: BuddyStreamingTranscriptionSession, @u
         stateQueue.async {
             guard !self.hasRequestedFinal, !self.isCancelled else { return }
             self.hasRequestedFinal = true
-            self.partialTask?.cancel()
-            let audio = self.pcm16
+            let loopStillReading = self.partialTask
+            loopStillReading?.cancel()
             Task { [weak self] in
+                // A piece the loop is reading is let finish (the helper can't be interrupted), so
+                // its words are kept and the pieces stay in order.
+                await loopStillReading?.value
                 guard let self else { return }
                 do {
-                    let text = audio.isEmpty ? "" : try await self.transcribe(audio)
+                    let text = try await self.readEverythingLeft()
                     if !self.cancelled { self.onFinalTranscriptReady(text) }
                 } catch {
                     AppLog.append("transcription (parakeet): \(error.localizedDescription)")
@@ -127,34 +182,81 @@ final class ParakeetTranscriptionSession: BuddyStreamingTranscriptionSession, @u
             self.isCancelled = true
             self.partialTask?.cancel()
             self.pcm16 = Data()
+            self.finishedPieceTexts = []
         }
     }
 
     private var cancelled: Bool { stateQueue.sync { isCancelled } }
 
-    private enum LiveReadOutcome { case keepReading, stopReading }
-
-    /// One live read of the audio so far, when enough new audio arrived. A read still running when
-    /// the next is due simply delays it (the helper answers one request at a time).
-    private func readLiveWordsOnce() async -> LiveReadOutcome {
-        enum Snapshot { case notYet, tooLong, audio(Data) }
-        let snapshot: Snapshot = stateQueue.sync {
-            if pcm16.count > Self.liveWordsAudioLimitBytes { return .tooLong }
-            guard !hasRequestedFinal, !isCancelled, pcm16.count - bytesAtLastPartial >= Self.partialMinimumNewBytes else { return .notYet }
-            bytesAtLastPartial = pcm16.count
-            return .audio(pcm16)
+    /// On release: every piece not read yet, then the rest, joined to the pieces already read.
+    private func readEverythingLeft() async throws -> String {
+        while true {
+            let next: Data? = stateQueue.sync {
+                let unread = pcm16.subdata(in: piecedUpToByte..<pcm16.count)
+                guard !unread.isEmpty, !isCancelled else { return nil }
+                return unread.prefix(ParakeetTakePieces.pieceEndByte(in: unread) ?? unread.count)
+            }
+            guard let next else { break }
+            let text = try await readOnePieceTryingTwice(next)
+            stateQueue.sync { finishPiece(byteCount: next.count, text: text) }
         }
-        switch snapshot {
-        case .tooLong:
-            AppLog.append("transcription (parakeet): live words stop past \(Self.liveWordsAudioLimitSeconds) s; the whole take is read on release")
-            return .stopReading
-        case .notYet:
-            return .keepReading
-        case .audio(let audioSoFar):
-            guard !Task.isCancelled, let text = try? await transcribe(audioSoFar), !Task.isCancelled else { return .keepReading }
-            let stillListening = stateQueue.sync { !hasRequestedFinal && !isCancelled }
-            if stillListening, !text.isEmpty { onTranscriptUpdate(text) }
-            return .keepReading
+        return stateQueue.sync { Self.joined(finishedPieceTexts) }
+    }
+
+    /// The helper can die under a read (memory pressure, a crash) and the next request starts it
+    /// again, so a piece gets a second try before the take fails.
+    private func readOnePieceTryingTwice(_ piece: Data) async throws -> String {
+        do {
+            return try await transcribe(piece)
+        } catch {
+            AppLog.append("transcription (parakeet): a piece failed (\(error.localizedDescription)); trying it again")
+            return try await transcribe(piece)
+        }
+    }
+
+    // Only on `stateQueue`.
+    private func finishPiece(byteCount: Int, text: String) {
+        finishedPieceTexts.append(text)
+        piecedUpToByte += byteCount
+    }
+
+    private static func joined(_ texts: [String]) -> String {
+        texts.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
+    /// One turn of the loop while the key is held: a piece that is long enough is read and kept;
+    /// otherwise, when enough new audio arrived, the piece being spoken is read for the live words.
+    /// A read still running when the next is due simply delays it (the helper answers one request
+    /// at a time).
+    private func readWhileTheKeyIsHeld() async {
+        enum Work { case nothing, piece(Data), liveWords(Data) }
+        let work: Work = stateQueue.sync {
+            guard !hasRequestedFinal, !isCancelled else { return .nothing }
+            let unread = pcm16.subdata(in: piecedUpToByte..<pcm16.count)
+            if let pieceEnd = ParakeetTakePieces.pieceEndByte(in: unread) { return .piece(unread.prefix(pieceEnd)) }
+            guard pcm16.count - bytesAtLastPartial >= Self.partialMinimumNewBytes, !unread.isEmpty else { return .nothing }
+            bytesAtLastPartial = pcm16.count
+            return .liveWords(unread)
+        }
+        switch work {
+        case .nothing:
+            return
+        case .piece(let piece):
+            // Failing here costs nothing: the piece stays unread and release reads it again.
+            guard let text = try? await transcribe(piece) else { return }
+            let liveWords: String? = stateQueue.sync {
+                guard !isCancelled else { return nil }
+                finishPiece(byteCount: piece.count, text: text)
+                return hasRequestedFinal ? nil : Self.joined(finishedPieceTexts)
+            }
+            if let liveWords, !liveWords.isEmpty { onTranscriptUpdate(liveWords) }
+        case .liveWords(let pieceBeingSpoken):
+            guard !Task.isCancelled, let text = try? await transcribe(pieceBeingSpoken), !Task.isCancelled else { return }
+            let liveWords: String? = stateQueue.sync {
+                guard !hasRequestedFinal, !isCancelled else { return nil }
+                return Self.joined(finishedPieceTexts + [text])
+            }
+            if let liveWords, !liveWords.isEmpty { onTranscriptUpdate(liveWords) }
         }
     }
 }

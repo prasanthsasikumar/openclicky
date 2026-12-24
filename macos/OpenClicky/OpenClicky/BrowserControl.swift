@@ -30,6 +30,15 @@ enum BrowserTabSwitchResult: Equatable {
     case notAllowed
 }
 
+/// A tab shortcut pressed in the browser in front.
+nonisolated enum BrowserTabCommand: String, CaseIterable, Equatable {
+    case close, new, reopen
+
+    /// ⌘W, ⌘T, ⇧⌘T: the same in Safari and every Chromium browser.
+    var keyCode: CGKeyCode { self == .close ? 13 : 17 }
+    var flags: CGEventFlags { self == .reopen ? [.maskCommand, .maskShift] : .maskCommand }
+}
+
 nonisolated enum BrowserControl {
 
     /// Safari names the selected tab `current tab` and its title `name`; the Chromium browsers
@@ -69,6 +78,18 @@ nonisolated enum BrowserControl {
 
 @MainActor
 extension BrowserControl {
+
+    /// Presses the tab shortcut, only with a browser in front: ⌘W anywhere else closes a window.
+    static func press(_ command: BrowserTabCommand) -> Bool {
+        guard AXIsProcessTrusted(), browser(frontOnly: true) != nil else { return false }
+        let source = CGEventSource(stateID: .combinedSessionState)
+        for isDown in [true, false] {
+            guard let event = CGEvent(keyboardEventSource: source, virtualKey: command.keyCode, keyDown: isDown) else { continue }
+            event.flags = command.flags
+            event.post(tap: .cghidEventTap)
+        }
+        return true
+    }
 
     /// The scriptable browser in front, or else the first one with a window on screen.
     static func browser(frontOnly: Bool) -> NSRunningApplication? {

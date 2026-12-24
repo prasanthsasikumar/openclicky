@@ -88,6 +88,33 @@ private struct SlowPolisher: TakePolisher {
     }
 }
 
+/// A clean-up model that answers only when the test says so. A timed one (0.4 s) raced the runner:
+/// stalled for longer than that, it had answered before the test pressed esc "while the model is
+/// at work", and the take the test meant to cancel was pasted (issue #104).
+private final class HeldPolisher: TakePolisher, @unchecked Sendable {
+    private let lock = NSLock()
+    private var isReleased = false
+    private var startedCount = 0
+    let answer: String
+    var displayName: String { "held" }
+
+    init(answer: String) { self.answer = answer }
+
+    /// How many clean-ups have been asked for.
+    var started: Int { lock.withLock { startedCount } }
+    /// From now on every clean-up answers at once.
+    func release() { lock.withLock { isReleased = true } }
+
+    func polish(system: String, user: String) async throws -> String {
+        lock.withLock { startedCount += 1 }
+        // Sleeping in short steps keeps this cancellable, as a real request is.
+        while !lock.withLock({ isReleased }) {
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
+        return answer
+    }
+}
+
 /// Every phase the orb went through, in order. A failure line is on the orb for 2.5 s before it
 /// goes back to idle (`scheduleIdle`), and CI's runner has stalled a test for longer than that
 /// (2026-11-04: three failure-path tests waited 15 s for a line that had come and gone), so a test
@@ -181,9 +208,11 @@ private struct Harness {
         try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
     }
 
-    /// Waits for a condition the controller reaches asynchronously, up to a few seconds: a slow CI
-    /// runner takes longer than a fixed sleep allows, and a fast one should not wait for it.
-    func waitUntil(_ seconds: Double = 5, _ condition: () -> Bool) async {
+    /// Waits for a condition the controller reaches asynchronously: a slow CI runner takes longer
+    /// than a fixed sleep allows, and a fast one should not wait for it. The limit is generous
+    /// because a loaded runner has stalled every test in this suite for 15 s and more (issue #104);
+    /// it is only ever spent by a test that is about to fail.
+    func waitUntil(_ seconds: Double = 30, _ condition: () -> Bool) async {
         let deadline = Date(timeIntervalSinceNow: seconds)
         while !condition() && Date() < deadline {
             try? await Task.sleep(nanoseconds: 20_000_000)
@@ -255,29 +284,32 @@ struct DictationTakeControllerTests {
     }
 
     @Test @MainActor func aCancelledTakeNeverPastesIntoTheNextOne() async throws {
-        // Waits are generous: on a loaded CI runner every test here took ~15 s, and these two waits
-        // (5 s, 8 s) ran out before the controller got there. They return as soon as it does.
-        let h = try Harness(polisher: SlowPolisher(seconds: 0.4, answer: "Old words, polished."))
+        // No step here races a clock: the clean-up model answers when the test lets it, so a stalled
+        // runner cannot let the first take finish before esc is pressed (issue #104).
+        let polisher = HeldPolisher(answer: "Old words, polished.")
+        let h = try Harness(polisher: polisher)
         h.controller.handle(.dictationPressed)
-        await h.waitUntil(20) { h.controller.state == .listening }
+        await h.waitUntil { h.controller.state == .listening }
         h.controller.handle(.dictationReleased(wasTap: false))
         h.capture.deliverFinal("old words")
-        await h.settle()
+        await h.waitUntil { polisher.started == 1 }
+        #expect(polisher.started == 1)
         // esc while the model is at work, then a new take at once.
         h.controller.handle(.escapePressed)
         #expect(h.controller.state == .idle)
         h.controller.handle(.dictationPressed)
-        await h.waitUntil(20) { h.controller.state == .listening }
+        await h.waitUntil { h.controller.state == .listening }
         #expect(h.controller.state == .listening)
         #expect(h.capture.starts == 2)
+        // The old clean-up may answer now; nothing is pasted and the new take still listens.
+        polisher.release()
         await h.settle(0.6)
-        // The old polish has finished by now; nothing was pasted and the new take still listens.
         #expect(h.pasted.texts.isEmpty)
         #expect(h.controller.state == .listening)
         h.controller.handle(.dictationReleased(wasTap: false))
         h.capture.deliverFinal("new words")
-        await h.waitUntil(30) { !h.pasted.texts.isEmpty }
-        // The slow polisher answers the same for any input; what matters is that only the second take pasted.
+        await h.waitUntil { !h.pasted.texts.isEmpty }
+        // The polisher answers the same for any input; what matters is that only the second take pasted.
         #expect(h.pasted.texts == ["Old words, polished."])
     }
 
@@ -323,7 +355,7 @@ struct DictationTakeControllerTests {
         #expect(h.controller.state == .idle)
         #expect(h.pasted.texts.isEmpty)
         #expect(try h.store.recent().isEmpty)
-        #expect(h.orb.phase == .failed("didn't catch that"))
+        #expect(h.phases.saw(.failed("didn't catch that")))
     }
 
     /// The tour's practice take is heard and recorded but never typed or pasted into the app in
@@ -353,7 +385,33 @@ struct DictationTakeControllerTests {
         h.controller.handle(.dictationReleased(wasTap: false))
         h.capture.deliverFinal("")
         await h.waitUntil { h.controller.state == .idle }
-        #expect(h.orb.phase == .failed("didn't catch that. check the microphone"))
+        #expect(h.phases.saw(.failed("didn't catch that. check the microphone")))
+    }
+
+    /// A quick, wordless tap of the key: a few buffers of room noise, which a recogniser can write
+    /// down as "you" or "thank you". Nothing is pasted, and the microphone is not blamed for a
+    /// take too short to judge it by. A short word really said in a tap that brief is pasted.
+    @Test @MainActor func aNearSilentTapPastesNothing() async throws {
+        let h = try Harness()
+        h.controller.handle(.dictationPressed)
+        await h.waitUntil { h.controller.state == .listening }
+        for level in [0.0, 0.004, 0.006, 0.003] { h.capture.level.send(level) }
+        try await Task.sleep(nanoseconds: 100_000_000)
+        h.controller.handle(.dictationReleased(wasTap: false))
+        h.capture.deliverFinal("you")
+        await h.waitUntil { h.controller.state == .idle }
+        #expect(h.pasted.texts.isEmpty)
+        #expect(h.phases.saw(.failed("didn't catch that")))
+        #expect(!h.phases.saw(.failed("didn't catch that. check the microphone")))
+
+        h.controller.handle(.dictationPressed)
+        await h.waitUntil { h.controller.state == .listening }
+        for level in [0.0, 0.3, 0.4, 0.1] { h.capture.level.send(level) }
+        try await Task.sleep(nanoseconds: 100_000_000)
+        h.controller.handle(.dictationReleased(wasTap: false))
+        h.capture.deliverFinal("yes")
+        await h.waitUntil { !h.pasted.texts.isEmpty }
+        #expect(h.pasted.texts.first?.lowercased().hasPrefix("yes") == true)
     }
 
     /// Speakers in the headphone jack: its input hears nothing, and the offline recogniser wrote
@@ -369,7 +427,7 @@ struct DictationTakeControllerTests {
         h.capture.deliverFinal("no")
         await h.waitUntil { h.controller.state == .idle }
         #expect(h.pasted.texts.isEmpty)
-        #expect(h.orb.phase == .failed("didn't catch that. check the microphone"))
+        #expect(h.phases.saw(.failed("didn't catch that. check the microphone")))
 
         h.controller.handle(.dictationPressed)
         await h.waitUntil { h.controller.state == .listening }
@@ -390,7 +448,7 @@ struct DictationTakeControllerTests {
         h.capture.cancelCurrentDictation(preserveDraftText: false)
         await h.waitUntil { h.controller.state == .idle }
         #expect(h.controller.state == .idle)
-        #expect(h.orb.phase == .failed("didn't catch that"))
+        #expect(h.phases.saw(.failed("didn't catch that")))
     }
 
     /// F-30: microphone denied and pressed again inside the permission cooldown — the start returned
@@ -434,7 +492,7 @@ struct DictationTakeControllerTests {
         // Nowhere to put them: on the clipboard, one line on the orb, no box.
         #expect(h.pasted.copied == ["Hello"])
         #expect(!h.orb.isBoxOpen)
-        #expect(h.orb.phase == .done("the app changed. copied, press ⌘V"))
+        #expect(h.phases.saw(.done("the app changed. copied, press ⌘V")))
         #expect(try h.store.recent().first?.pasteOutcome == .leftOnPasteboard)
     }
 
@@ -463,7 +521,7 @@ struct DictationTakeControllerTests {
         #expect(h.pasted.texts.isEmpty)
         #expect(h.pasted.copied.isEmpty)
         #expect(!h.orb.isBoxOpen)
-        #expect(h.orb.phase == .done("not pasting into a password field"))
+        #expect(h.phases.saw(.done("not pasting into a password field")))
     }
 
     // MARK: no text box at press (the pointer asks for one)
@@ -486,13 +544,15 @@ struct DictationTakeControllerTests {
         // Never clicked into one: the words are copied, as before.
         #expect(h.pasted.texts.isEmpty)
         #expect(h.pasted.copied == ["Hello"])
-        #expect(h.orb.phase == .done("no text box. copied, press ⌘V"))
+        #expect(h.phases.saw(.done("no text box. copied, press ⌘V")))
     }
 
     @Test @MainActor func aTextBoxClickedJustAfterLettingGoGetsTheWords() async throws {
         let h = try Harness(field: Self.finderList)
         h.pasted.frontApp = "com.apple.finder"
-        h.controller.secondsToWaitForATextBoxAfterRelease = 3
+        // Long enough that a stalled runner cannot use it up before the click below (it was 3 s, and
+        // the runner has stalled this test for 8–11 s: issue #104). The wait ends at the click.
+        h.controller.secondsToWaitForATextBoxAfterRelease = 120
         h.controller.handle(.dictationPressed)
         await h.waitUntil { h.controller.state == .listening }
         h.controller.handle(.dictationReleased(wasTap: false))
@@ -522,7 +582,7 @@ struct DictationTakeControllerTests {
         await h.waitUntil { h.controller.state == .idle }
         #expect(h.pasted.texts == ["Hello there"])
         #expect(h.pasted.copied.isEmpty)
-        #expect(h.orb.phase == .done("moved to text box"))
+        #expect(h.phases.saw(.done("moved to text box")))
         #expect(try h.store.recent().first?.pasteOutcome == .verified)
     }
 
@@ -538,7 +598,7 @@ struct DictationTakeControllerTests {
         await h.waitUntil { h.controller.state == .idle }
         #expect(h.pasted.texts.isEmpty)
         #expect(h.pasted.copied.isEmpty)
-        #expect(h.orb.phase == .done("not pasting into a password field"))
+        #expect(h.phases.saw(.done("not pasting into a password field")))
     }
 
     @Test @MainActor func aTakeInATextBoxDoesNotAskThePointer() async throws {
@@ -838,7 +898,7 @@ struct DictationTakeControllerTests {
         await h.waitUntil { h.controller.state == .idle }
         #expect(h.pasted.texts.isEmpty)
         #expect(h.pasted.copied == ["Hello"])
-        #expect(h.orb.phase == .done("the focus moved. copied, press ⌘V"))
+        #expect(h.phases.saw(.done("the focus moved. copied, press ⌘V")))
         #expect(try h.store.recent().first?.pasteOutcome == .leftOnPasteboard)
     }
 
@@ -853,7 +913,7 @@ struct DictationTakeControllerTests {
         await h.waitUntil { h.controller.state == .idle }
         #expect(h.pasted.texts == ["Hello"])
         #expect(h.pasted.copied == ["Hello"])
-        #expect(h.orb.phase == .done("couldn't see it land. copied, press ⌘V"))
+        #expect(h.phases.saw(.done("couldn't see it land. copied, press ⌘V")))
         #expect(try h.store.recent().first?.pasteOutcome == .leftOnPasteboard)
     }
 
@@ -874,7 +934,7 @@ struct DictationTakeControllerTests {
             h.controller.handle(.dictationReleased(wasTap: false))
             h.capture.deliverFinal("hello")
             await h.waitUntil { h.controller.state == .idle }
-            #expect(h.orb.phase == .done(expectedMessage))
+            #expect(h.phases.saw(.done(expectedMessage)))
             await h.settle(0.1)
         }
     }
@@ -964,7 +1024,7 @@ struct DictationTakeControllerTests {
         await h.waitUntil { h.controller.state == .idle }
         #expect(polisher.calls == 0)
         #expect(h.pasted.texts.isEmpty)
-        #expect(h.orb.phase == .failed(DictationTakeController.heyClickyNeedsCleanUpMessage))
+        #expect(h.phases.saw(.failed(DictationTakeController.heyClickyNeedsCleanUpMessage)))
     }
 
     @Test @MainActor func withTheCleanUpOffAControlFirstEditNeverOpensTheMicrophone() async throws {
@@ -1033,9 +1093,10 @@ struct DictationTakeControllerTests {
         #expect(h.pasted.polisherBuilds == 1)
     }
 
-    /// A failed take's audio is kept for a retry only when a network engine heard it (the rule in
-    /// TakeAudioStore's header): an engine on this Mac has no key, credits or network to wait for.
-    @Test @MainActor func onlyANetworkEnginesFailedTakeKeepsItsAudio() async throws {
+    /// A failed take's audio is kept for a retry whichever engine heard it: a network engine waits
+    /// for the key, the credits or the network, and an engine on this Mac can fail too (Parakeet's
+    /// helper aborted under a 15-minute take and the take was lost, 2026-12-20).
+    @Test @MainActor func everyEnginesFailedTakeKeepsItsAudio() async throws {
         for engine in [DictationEngineChoice.offline, .parakeet, .sarvam] {
             let h = try Harness()
             h.settings.engine = engine
@@ -1043,9 +1104,9 @@ struct DictationTakeControllerTests {
             h.controller.handle(.dictationPressed)
             await h.waitUntil { h.controller.state == .listening }
             h.capture.audioRetentionSink?(try Self.oneSecondOfSound())
-            h.capture.errors.send("the network went away")
+            h.capture.errors.send("the helper failed: it stopped.")
             await h.waitUntil { h.controller.state == .idle }
-            #expect((h.controller.retryableTakeID != nil) == !engine.isOnDevice, "engine \(engine.rawValue)")
+            #expect(h.controller.retryableTakeID != nil, "engine \(engine.rawValue)")
         }
     }
 
