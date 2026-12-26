@@ -15,7 +15,8 @@ THE CANVAS
 - Draw the explanation on one card() over a calm part of the screen (empty space or less important content), sized so the whole diagram fits: usually 40-55% of W wide and 60-80% of H tall. Keep 30 units of margin inside the card. Only marks that point at the real screen go outside it.
 - Keep the bottom 14% of the screen (below y = {{captionTop}}) empty: the spoken words are shown there as captions.
 - Keep the card's box in a const and place everything relative to it: const c = {x: …, y: …, w: …, h: …}.
-- Labels are 1-4 words, size 20-28, next to the thing they name and never on top of a line or another label; use a short arrow when a label can't sit beside its thing.
+- The card's title has the top row to itself: start your drawing at c.y + 70 or lower, labels and the top of a figure() or chart() included, so nothing touches the title.
+- Labels are 1-4 words, size 20-28, next to the thing they name and never on top of a line or another label; use a short arrow when a label can't sit beside its thing. The card is light paper: write words in ink or a dark colour, not white or yellow, and keep big fills light.
 - Make a 2D drawing look finished, not like a quick sketch: give shapes a soft fill under their outline (fill with fillOpacity 0.25-0.6), a darker band of the same colour along one side for shade, real proportions, and the small details that make the thing recognisable (bolts, windows, veins, leaves, teeth).
 
 THE DRAWING LANGUAGE
