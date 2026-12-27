@@ -2,7 +2,7 @@
 // started from and exiting with a code:
 //
 //   --openclicky-platform-smoke                    the OS layer on this PC (Platform/PlatformSmoke)
-//   --openclicky-smoke-run "<text>"                gate + agent run through the openclicky CLI
+//   --openclicky-smoke-run "<text>" [agent]        gate + agent run through the openclicky CLI, or a run of claudeCode or antigravity
 //   --openclicky-smoke-transcribe <wav> [engine]   one dictation engine on a recording (moonshine, offline, parakeet, sarvam, openclicky, assemblyai)
 //   --openclicky-voice-smoke <voice> [--play]      two sentences rendered in one voice (SpeechVoiceChoice raw value); --play plays them
 //   --openclicky-mic-smoke <seconds> [engine]      records the microphone, prints its level, saves a WAV and transcribes it
@@ -54,7 +54,8 @@ internal static class SmokeCommands
         if (Argument("--openclicky-smoke-run") is { } transcript)
         {
             ConsoleAttachment.Attach();
-            return Task.Run(() => SmokeRunAsync(transcript)).GetAwaiter().GetResult();
+            var agent = AgentTools.FromArgument(Argument("--openclicky-smoke-run", 2)) ?? AgentTool.Codex;
+            return Task.Run(() => SmokeRunAsync(transcript, agent)).GetAwaiter().GetResult();
         }
         if (Argument("--openclicky-smoke-transcribe") is { } wavPath)
         {
@@ -172,15 +173,21 @@ internal static class SmokeCommands
         return outcome.DidSomething ? 0 : 1;
     }
 
-    private static async Task<int> SmokeRunAsync(string transcript)
+    private static async Task<int> SmokeRunAsync(string transcript, AgentTool agent)
     {
         var agentClient = new OpenClickyAgentClient(new ProcessRunner());
-        var lane = await agentClient.ClassifyLaneAsync(transcript);
-        Console.WriteLine($"smoke: lane={lane}");
-        if (lane != "agent") return 0;
+        if (agent == AgentTool.Codex)
+        {
+            var lane = await agentClient.ClassifyLaneAsync(transcript);
+            Console.WriteLine($"smoke: lane={lane}");
+            if (lane != "agent") return 0;
+        }
+        void ShowMilestone(string milestone) => Console.WriteLine($"smoke: ▸ {milestone}");
         try
         {
-            var result = await agentClient.RunAgentAsync(transcript, null, null, milestone => Console.WriteLine($"smoke: ▸ {milestone}"));
+            var result = agent == AgentTool.Codex
+                ? await agentClient.RunAgentAsync(transcript, null, null, ShowMilestone)
+                : await new CommandLineAgentClient().RunAsync(agent, transcript, null, null, ShowMilestone);
             Console.WriteLine($"smoke: status={result.Status} thread={result.ThreadId ?? "-"}");
             Console.WriteLine($"smoke: text={result.Text}");
             Console.WriteLine($"smoke: artifacts=[{string.Join(", ", result.Artifacts)}]");

@@ -411,7 +411,7 @@ public class RealtimeTurnTests : IDisposable
         var responsesStarted = 0;
         await mainThread.InvokeAsync(() =>
         {
-            client.OnAgentTask = task => Task.FromResult($"did {task}");
+            client.OnAgentTask = (task, _) => Task.FromResult($"did {task}");
             client.OnResponseStarted = () => responsesStarted++;
         });
         socket.Receive("""{"type":"response.created","response":{"id":"resp_1"}}""");

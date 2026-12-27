@@ -47,7 +47,7 @@ public sealed partial class CompanionManager
     /// <summary>The card's "Yes": make sure Codex is logged into Composio, then hand the agent the connection task.</summary>
     private Task ConnectIntegrationThenRunAsync(string task) =>
         AppConnectFlow.ConnectIntegrationThenRunAsync(openClickyAgentClient, task,
-            submitTextToAgent: text => services.MainThread.Post(() => SubmitTextToAgent(text)),
+            submitTextToAgent: text => services.MainThread.Post(() => SubmitTextToAgent(text, agent: AgentTool.Codex)),
             setActivityText: text => services.MainThread.Post(() => AgentActivityText = text));
 
     private void AnswerConnectCard(Companion.AppConnectAnswer answer) => AppConnectPromptController.Answer(answer switch

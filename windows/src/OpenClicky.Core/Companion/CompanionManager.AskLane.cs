@@ -9,6 +9,7 @@
 
 using OpenClicky.Core.Localization;
 using OpenClicky.Core.Actions;
+using OpenClicky.Core.Agent;
 using OpenClicky.Core.Answers;
 using OpenClicky.Core.Configuration;
 using OpenClicky.Core.Platform;
@@ -67,7 +68,11 @@ public sealed partial class CompanionManager
         currentResponseCancellation?.Cancel();
         IsAskInFlight = false;
         SetAskIslandStatus(null);
-        if (includingAgentWork) openClickyAgentClient.Cancel();
+        if (includingAgentWork)
+        {
+            openClickyAgentClient.Cancel();
+            commandLineAgentClient.Cancel();
+        }
         answerVoicePlayer.StopPlayback();
         StopSystemVoice();
     }
@@ -201,10 +206,21 @@ public sealed partial class CompanionManager
             AppLog.Write($"ask: the question is about a marked area ({marked.Area.Width}×{marked.Area.Height} px)");
         }
 
+        // "ask Claude Code to…" says who does it: straight there, with nothing left to decide.
+        if (IsAgentModeEnabled && AgentTools.NamedIn(transcript) is { } namedAgent)
+        {
+            DrawStageController.Shared.ClearIfShowing("a question for the agent");
+            await RunOpenClickyAgentLaneAsync(transcript, screenCaptures, namedAgent, cancellationToken);
+            return;
+        }
+
         // Two-tier routing: the gate decides whether this is a quick question (the ask lane below) or
         // real work (the agent lane). The agent lane needs the openclicky tool; without it the quick
-        // actions are offered to whoever answers instead.
-        var agentLaneRuns = IsAgentModeEnabled && OpenClickyConfiguration.IsConfigured
+        // actions are offered to whoever answers instead. Claude Code and Antigravity have no gate: whoever
+        // answers hands work over with send_to_agent, as the fast voice does.
+        var pickedAgent = AgentTools.Picked;
+        var offersAgentTool = IsAgentModeEnabled && pickedAgent != AgentTool.Codex && CommandLineAgentClient.IsInstalled(pickedAgent);
+        var agentLaneRuns = IsAgentModeEnabled && pickedAgent == AgentTool.Codex && OpenClickyConfiguration.IsConfigured
             && AccountCapabilities.Current().UsesAgent && openClickyAgentClient.IsToolInstalled;
         if (agentLaneRuns)
         {
@@ -215,7 +231,7 @@ public sealed partial class CompanionManager
             AppLog.Write($"agent: gate says {lane}");
             if (lane == "agent")
             {
-                await RunOpenClickyAgentLaneAsync(transcript, screenCaptures, cancellationToken);
+                await RunOpenClickyAgentLaneAsync(transcript, screenCaptures, AgentTool.Codex, cancellationToken);
                 return;
             }
             AgentActivityText = null;
@@ -272,9 +288,11 @@ public sealed partial class CompanionManager
             // Windows only: with no fast voice (a free account), "click the first link" is answered here.
             .. offersQuickActions ? [AskLaneClick.AnthropicToolDefinition()] : Array.Empty<System.Text.Json.Nodes.JsonObject>(),
             .. teacherIsOn ? TeacherPlugin.AnthropicToolDefinitions() : [],
+            .. offersAgentTool ? [AgentTools.AnthropicToolDefinition()] : Array.Empty<System.Text.Json.Nodes.JsonObject>(),
         ];
         var systemPrompt = AskLanePrompts.AskSystemPrompt(offersQuickActions, writingTarget is not null, TalkSkillsBlock(),
             pluginPromptLines: TeacherPlugin.PromptLines(teacherIsOn));
+        if (offersAgentTool) systemPrompt += "\n\n" + AgentTools.PromptInstruction;
 
         // Spoken while it is still being written: each finished sentence goes to the voice, and the
         // pointer moves when the voice starts (the prompt puts the tag first).
@@ -335,9 +353,18 @@ public sealed partial class CompanionManager
         }
 
         var toolOutcomes = new List<string>();
+        (string Task, AgentTool Agent)? workForTheAgent = null;
         foreach (var call in toolCalls.Take(2))
         {
             if (cancellationToken.IsCancellationRequested) break;
+            if (call.Name == AgentTools.SendToolName)
+            {
+                // Started once the answer has been said; with no words of its own, the wait gets some.
+                workForTheAgent = (call.Arguments.GetValueOrDefault("task") is { Length: > 0 } task ? task : transcript,
+                    AgentTools.FromArgument(call.Arguments.GetValueOrDefault("agent")) ?? pickedAgent);
+                if (fullResponseText.Trim().Length == 0) toolOutcomes.Add("on it.");
+                continue;
+            }
             // The drawing is the answer's picture, not something to say: nothing is added to the spoken reply.
             if (TeacherPlugin.ToolNames.Contains(call.Name))
             {
@@ -444,6 +471,12 @@ public sealed partial class CompanionManager
         }
         catch (OperationCanceledException)
         {
+        }
+
+        if (workForTheAgent is { } work && !cancellationToken.IsCancellationRequested)
+        {
+            VoiceState = CompanionVoiceState.Processing;
+            await RunOpenClickyAgentLaneAsync(work.Task, screenCaptures, work.Agent, cancellationToken);
         }
     }
 

@@ -2,8 +2,9 @@
 //  CompanionManager.AgentLane.cs
 //  OpenClicky (Windows port of CompanionManager.swift: the OpenClicky agent lane)
 //
-//  Hands real work to a Codex thread through the `openclicky` CLI, attaching the cursor screen,
-//  speaks the agent's final message, and fills the result card.
+//  Hands real work to a Codex thread through the `openclicky` CLI, or to the person's own Claude Code or
+//  Antigravity (AgentTool), attaching the cursor screen, speaks the agent's final message, and fills the
+//  result card.
 //
 
 using OpenClicky.Core.Agent;
@@ -15,40 +16,44 @@ namespace OpenClicky.Core.Companion;
 
 public sealed partial class CompanionManager
 {
-    /// <summary>The Codex thread reused across agent requests this session, so follow-ups resume it.</summary>
-    private string? lastAgentThreadId;
+    /// <summary>Each agent's thread, reused across agent requests this session, so follow-ups resume it.</summary>
+    private readonly Dictionary<AgentTool, string> agentThreadIds = [];
+    /// <summary>Whose thread the result card shows: its follow-ups go there.</summary>
+    private AgentTool lastAgent = AgentTool.Codex;
 
     /// <summary>
     /// Text entry point into the agent lane (the result card's follow-ups, the connect card). Captures
     /// the screen like the voice path does, resumes <paramref name="threadId"/> when given, speaks the result.
     /// </summary>
-    public void SubmitTextToAgent(string text, string? threadId = null, bool startsNewThread = false)
+    /// <param name="agent">Who does it; null is the thread's own agent, or the one picked in Settings.</param>
+    public void SubmitTextToAgent(string text, string? threadId = null, bool startsNewThread = false, AgentTool? agent = null)
     {
         var trimmedText = text.Trim();
-        if (trimmedText.Length == 0 || !OpenClickyConfiguration.IsConfigured) return;
-        // An account has no agent: the backend would refuse it with not_on_plan, so say that plainly.
-        if (!AccountCapabilities.Current().UsesAgent)
+        var tool = agent ?? (threadId is not null ? lastAgent : AgentTools.Picked);
+        if (trimmedText.Length == 0 || (tool == AgentTool.Codex && !OpenClickyConfiguration.IsConfigured)) return;
+        // An account has no Codex: the backend would refuse it with not_on_plan, so say that plainly.
+        if (tool == AgentTool.Codex && !AccountCapabilities.Current().UsesAgent)
         {
             SpeakWithSystemVoice(AccountLimitError.NotOnPlan.Message());
             return;
         }
         InterruptCurrentAnswer(includingAgentWork: true);
-        if (threadId is not null) lastAgentThreadId = threadId;
-        else if (startsNewThread) lastAgentThreadId = null;
+        if (threadId is not null) agentThreadIds[tool] = threadId;
+        else if (startsNewThread) agentThreadIds.Remove(tool);
         LastTranscript = trimmedText;
         var cancellation = new CancellationTokenSource();
         currentResponseCancellation = cancellation;
-        _ = RunTextAgentTurnAsync(trimmedText, cancellation);
+        _ = RunTextAgentTurnAsync(trimmedText, tool, cancellation);
     }
 
-    private async Task RunTextAgentTurnAsync(string text, CancellationTokenSource cancellation)
+    private async Task RunTextAgentTurnAsync(string text, AgentTool tool, CancellationTokenSource cancellation)
     {
         var cancellationToken = cancellation.Token;
         VoiceState = CompanionVoiceState.Processing;
         var screenCaptures = await CaptureScreensQuietlyAsync(cancellationToken);
         try
         {
-            await RunOpenClickyAgentLaneAsync(text, screenCaptures, cancellationToken);
+            await RunOpenClickyAgentLaneAsync(text, screenCaptures, tool, cancellationToken);
         }
         catch (Exception error) when (error is OperationCanceledException || cancellationToken.IsCancellationRequested)
         {
@@ -79,20 +84,25 @@ public sealed partial class CompanionManager
     }
 
     /// <summary>The agent lane in the voice path: run the thread, then speak what it said.</summary>
-    private async Task RunOpenClickyAgentLaneAsync(string transcript, IReadOnlyList<CompanionScreenCapture> screenCaptures, CancellationToken cancellationToken)
+    private async Task RunOpenClickyAgentLaneAsync(string transcript, IReadOnlyList<CompanionScreenCapture> screenCaptures, AgentTool tool, CancellationToken cancellationToken)
     {
-        var spokenText = await PerformAgentTaskAsync(transcript, screenCaptures, cancellationToken);
+        var spokenText = await PerformAgentTaskAsync(transcript, screenCaptures, tool, cancellationToken);
         if (cancellationToken.IsCancellationRequested) return;
         await SpeakWholeReplyAsync(spokenText, cancellationToken);
     }
 
     /// <summary>
     /// The agent lane core, shared by the voice path and the Realtime `send_to_agent` tool: attach the
-    /// cursor screen, run the Codex thread (resumed across turns), publish milestones and the result
+    /// cursor screen, run the agent's thread (resumed across turns), publish milestones and the result
     /// card, and return the sentence to speak.
     /// </summary>
-    private async Task<string> PerformAgentTaskAsync(string transcript, IReadOnlyList<CompanionScreenCapture> screenCaptures, CancellationToken cancellationToken = default)
+    private async Task<string> PerformAgentTaskAsync(string transcript, IReadOnlyList<CompanionScreenCapture> screenCaptures, AgentTool tool, CancellationToken cancellationToken = default)
     {
+        if (tool == AgentTool.Codex && !openClickyAgentClient.IsToolInstalled)
+        {
+            AgentActivityText = null;
+            return OpenClickyAgentException.ToolMissingMessage;
+        }
         string? screenshotPath = null;
         if ((screenCaptures.FirstOrDefault(capture => capture.IsCursorScreen) ?? screenCaptures.FirstOrDefault()) is { } cursorScreenCapture)
         {
@@ -108,20 +118,22 @@ public sealed partial class CompanionManager
             }
         }
 
-        AgentActivityText = "starting agent…";
-        AppLog.Write($"agent: task ({transcript.Length} chars)");
+        AgentActivityText = tool == AgentTool.Codex ? "starting agent…" : $"starting {tool.DisplayName()}…";
+        AppLog.Write($"agent: task for {tool.DisplayName()} ({transcript.Length} chars)");
         var startedAt = DateTimeOffset.UtcNow;
-        var result = await openClickyAgentClient.RunAgentAsync(
-            transcript, screenshotPath, lastAgentThreadId,
-            onEvent: milestone => services.MainThread.Post(() => AgentActivityText = milestone),
-            cancellationToken);
+        var threadToResume = agentThreadIds.GetValueOrDefault(tool);
+        void ShowMilestone(string milestone) => services.MainThread.Post(() => AgentActivityText = milestone);
+        var result = tool == AgentTool.Codex
+            ? await openClickyAgentClient.RunAgentAsync(transcript, screenshotPath, threadToResume, ShowMilestone, cancellationToken)
+            : await commandLineAgentClient.RunAsync(tool, transcript, screenshotPath, threadToResume, ShowMilestone, cancellationToken);
         AppLog.Write($"agent task finished in {(DateTimeOffset.UtcNow - startedAt).TotalSeconds:0.0} s ({result.Status})");
 
-        if (result.ThreadId is { } threadId) lastAgentThreadId = threadId;
+        if (result.ThreadId is { } threadId) agentThreadIds[tool] = threadId;
+        lastAgent = tool;
         LastAgentArtifacts = result.Artifacts;
         AgentActivityText = null;
         var summary = new OpenClickyAgentResultSummary(
-            result.ThreadId ?? lastAgentThreadId ?? "",
+            result.ThreadId ?? threadToResume ?? "",
             transcript.Length > 60 ? transcript[..60] : transcript,
             result.Text.Trim(),
             result.Artifacts,

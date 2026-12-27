@@ -256,7 +256,7 @@ public sealed partial class RealtimeVoiceClient : ObservableObject, IDisposable
     /// goodbye that answers the sign-off has finished playing; the companion turns hands-free off.</summary>
     public Action? OnStopListeningRequested { get; set; }
     /// <summary>Runs the agent for a `send_to_agent` tool call; the returned text is spoken by the model.</summary>
-    public Func<string, Task<string>>? OnAgentTask { get; set; }
+    public Func<string, Agent.AgentTool?, Task<string>>? OnAgentTask { get; set; }
     /// <summary>A desktop action (open an app, make a folder…) by tool name and arguments; null when the
     /// tool is not one of them. Wired (CompanionManager.Realtime.cs / AppComposition): DesktopActions (the MacActions port).</summary>
     public Func<string, JsonObject, Task<RealtimeToolResult?>>? OnDesktopAction { get; set; }
@@ -901,12 +901,7 @@ public sealed partial class RealtimeVoiceClient : ObservableObject, IDisposable
                 ["type"] = "function",
                 ["name"] = "send_to_agent",
                 ["description"] = "Hand a task that requires doing work (files, code, commands, apps, research) to the OpenClicky agent. Returns a short result summary.",
-                ["parameters"] = new JsonObject
-                {
-                    ["type"] = "object",
-                    ["properties"] = new JsonObject { ["task"] = new JsonObject { ["type"] = "string", ["description"] = "A clear, self-contained description of what to do." } },
-                    ["required"] = new JsonArray("task"),
-                },
+                ["parameters"] = Agent.AgentTools.ParametersSchema(),
             },
             new JsonObject
             {
@@ -1598,7 +1593,7 @@ public sealed partial class RealtimeVoiceClient : ObservableObject, IDisposable
                 var task = SpeechJson.String(arguments["task"]) ?? "";
                 Log($"agent task: {task}");
                 var startedAt = now();
-                output = OnAgentTask is { } agentTask ? await agentTask(task) : "The agent lane is not available in this session.";
+                output = OnAgentTask is { } agentTask ? await agentTask(task, Agent.AgentTools.FromArgument(SpeechJson.String(arguments["agent"]))) : "The agent lane is not available in this session.";
                 Log($"agent task finished in {(now() - startedAt).TotalSeconds.ToString("0.00", CultureInfo.InvariantCulture)} s");
                 break;
             }

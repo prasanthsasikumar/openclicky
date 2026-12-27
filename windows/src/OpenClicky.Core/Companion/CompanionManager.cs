@@ -131,6 +131,8 @@ public sealed partial class CompanionManager : ObservableObject, ICompanionSetti
     // MARK: - The parts
 
     private readonly OpenClickyAgentClient openClickyAgentClient;
+    /// <summary>Claude Code and Antigravity, when one of them does the work instead of Codex.</summary>
+    private readonly CommandLineAgentClient commandLineAgentClient = new();
     private readonly DesktopActionRunner desktopActionRunner;
     private readonly ClaudeAPI claudeAPI;
     private readonly AnswerVoicePlayer answerVoicePlayer;
@@ -283,7 +285,8 @@ public sealed partial class CompanionManager : ObservableObject, ICompanionSetti
     // MARK: - Settings (ICompanionSettings)
 
     private bool isAgentModeEnabled;
-    /// <summary>Agent mode: a cheap gate classifies each utterance; work goes to a Codex thread through the CLI.</summary>
+    /// <summary>Agent mode: work goes to the picked agent. Codex: a cheap gate classifies each utterance and the CLI runs the
+    /// thread. Claude Code and Antigravity: whoever answers hands work over with send_to_agent.</summary>
     public bool IsAgentModeEnabled => isAgentModeEnabled;
 
     public void SetAgentModeEnabled(bool isEnabled)

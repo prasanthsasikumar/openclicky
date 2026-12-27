@@ -236,8 +236,10 @@ public sealed class SettingsCatalog
                 ["pointer", "cursor", "shape", "style", "arrow", "dot", "ring", "triangle", "design"]),
             Item("clicky.pointer", L.T("Show the pointer"), L.T("It flies to what Clicky means."),
                 ["pointer", "cursor", "buddy", "orange", "visible", "hide", "always", "while the mouse moves", "after a shake", "shake", "while i talk"]),
-            Item("clicky.agentMode", L.T("Agent mode"), L.T("Clicky can hand work to Codex."),
-                ["agent", "codex", "tasks", "automation"]),
+            Item("clicky.agentMode", L.T("Agent mode"), L.T("Clicky can hand work to Codex, Claude Code or Antigravity."),
+                ["agent", "codex", "claude code", "antigravity", "tasks", "automation"]),
+            Item("clicky.agentTool", "Agent", "Who does the work. For one task, name another: “ask Claude Code to…”, “have Antigravity…”.",
+                ["agent", "codex", "claude code", "antigravity", "agy", "delegate", "tasks"]),
             Item("clicky.workspace", L.T("Workspace"), L.T("Where agents keep their files."),
                 ["workspace", "folder", "codex", "files", "directory"]),
         ];
