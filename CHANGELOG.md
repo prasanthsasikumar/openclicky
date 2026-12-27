@@ -23,6 +23,10 @@ downloads table. Under a platform heading, don't start bullets with "Windows:" a
 - **A dictation that fails is kept to retry, whichever engine heard it.** Before, only a take heard over the network was kept; one that failed on this Mac (Parakeet, Apple's recogniser) was gone, and Parakeet could paste its last live words as if they were the whole take. Now the take is marked failed and its recording (up to an hour, was ten minutes) waits in Your words for a retry.
 - **Hands-free ignores talk that wasn't meant for it.** A conversation in another language in the room, a single stray word, or Clicky's own words coming back through the speakers no longer become requests: they are dropped before any answer, and nothing they asked for is done.
 
+### Windows
+
+- **Questions asked with Settings open answer sooner.** With one of OpenClicky's own windows in front, every question waited about three seconds before it was sent.
+
 ## 0.16.0
 
 ### All platforms
