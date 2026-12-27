@@ -260,6 +260,7 @@ public sealed class AppComposition : ICompanionHost, IDisposable
     private TrayMenuState ReadTrayState() => new(
         TrayMenuState.StatusTextFor(Companion.VoiceState.ToString().ToLowerInvariant(), Companion.AgentActivityText is not null),
         Companion.IsAgentModeEnabled,
+        string.Join(" + ", dictationSettings.DictationKey.TalkKeycapLabels()),
         dictationSettings.DictationKey.KeycapLabel());
 
     private void WireTray()

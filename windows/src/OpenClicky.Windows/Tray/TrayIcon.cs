@@ -18,6 +18,7 @@ namespace OpenClicky.Windows.Tray;
 public sealed record TrayMenuState(
     string StatusText,
     bool IsAgentModeEnabled,
+    string TalkKeysLabel,
     string DictationKeyLabel)
 {
     /// <summary>"Ready", or what OpenClicky is busy with (MenuBarPanelManager.statusText).</summary>
@@ -83,7 +84,7 @@ public sealed class TrayIcon : IDisposable
             Font = new Font(SystemFonts.MenuFont ?? Control.DefaultFont, FontStyle.Bold),
             ForeColor = state.StatusText == "Ready" ? Color.FromArgb(0x2E, 0x9E, 0x4F) : Color.FromArgb(0xD9, 0x7A, 0x00),
         });
-        menu.Items.Add(new ToolStripLabel(L.F("Hold Ctrl + Win to talk · hold {0} to dictate", state.DictationKeyLabel)) { ForeColor = SystemColors.GrayText });
+        menu.Items.Add(new ToolStripLabel(L.F("Hold {0} to talk · hold {1} to dictate", state.TalkKeysLabel, state.DictationKeyLabel)) { ForeColor = SystemColors.GrayText });
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(Item(L.T("Agent Mode"), () => AgentModeToggled?.Invoke(), state.IsAgentModeEnabled));
         menu.Items.Add(new ToolStripSeparator());

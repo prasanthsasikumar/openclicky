@@ -23,6 +23,9 @@
 //  Mac → Windows: ⌃ → Ctrl, ⌥ → Win, ⌘ → Alt, fn → Caps Lock (held). A Mac `flagsChanged` event is a
 //  key event here whose virtual key is a modifier key (or Caps Lock when it is the dictation key).
 //
+//  Talk's keys can be picked in Settings (TalkShortcut: L Ctrl + L Alt, or F9); Ctrl + Win above is then
+//  whatever was picked, and a dictation key that is one of them gives way to talk as a Ctrl does to Ctrl + Win.
+//
 //  A recorded dictation key (DictationHotkey.Custom: F13, Home…) is no modifier: its own key downs and
 //  ups go through the same hold / tap bookkeeping as a modifier's, and auto-repeat downs change nothing.
 //
@@ -115,6 +118,20 @@ public sealed class CompanionShortcutRecognizer
         }
     }
 
+    private TalkShortcut? talkShortcut;
+
+    /// <summary>The keys held to talk; null is Ctrl + Win. Changing them ends a press in progress unsaid.</summary>
+    public TalkShortcut? TalkShortcut
+    {
+        get => talkShortcut;
+        set
+        {
+            if (value == talkShortcut) return;
+            talkShortcut = value;
+            Reset();
+        }
+    }
+
     /// <summary>Whether OtherDictationKeyHeld is reported (off by default; the first-run tour turns it on).</summary>
     public bool ReportsOtherDictationKeys { get; set; }
 
@@ -154,10 +171,15 @@ public sealed class CompanionShortcutRecognizer
     private (DictationHotkey Key, double StartedAt)? otherKeyHold;
     /// <summary>Whether a recorded dictation key (F13) is physically down: its auto-repeat key downs arrive while it is held.</summary>
     private bool nonModifierKeyIsDown;
+    /// <summary>Whether talk's one key (F9) is physically down, for the same reason.</summary>
+    private bool talkKeyIsDown;
 
     /// <summary>Right Ctrl (the default) or left Ctrl dictates: Ctrl+Win is then that key plus Win, so
-    /// everything stays on one hand and the other Ctrl is free for copy and paste.</summary>
-    private bool DictationKeyIsAControl => dictationKey.ModifierFlag() == CompanionModifiers.Control;
+    /// everything stays on one hand and the other Ctrl is free for copy and paste. With keys picked for talk,
+    /// whether the dictation key is one of them.</summary>
+    private bool DictationKeyIsPartOfTalk => talkShortcut is { } picked
+        ? (dictationKey.SideBits().Own & picked.Modifiers) != 0
+        : dictationKey.ModifierFlag() == CompanionModifiers.Control;
 
     public CompanionShortcutRecognizer(DictationHotkey dictationKey = DictationHotkeys.Default)
     {
@@ -200,7 +222,16 @@ public sealed class CompanionShortcutRecognizer
             nonModifierKeyIsDown = keyEvent.IsDown;
             isOwnKeyEvent = true;
         }
-        var eventKind = isOwnKeyEvent ? EventKind.ModifiersChanged : Classify(keyEvent);
+        // So does talk's one key.
+        var isTalkKeyEvent = !isOwnKeyEvent && talkShortcut is { VirtualKey: not 0 } talkKey && keyEvent.VirtualKey == talkKey.VirtualKey;
+        if (isTalkKeyEvent)
+        {
+            if (keyEvent.IsDown == talkKeyIsDown) return Array.Empty<CompanionShortcutEvent>();
+            talkKeyIsDown = keyEvent.IsDown;
+            keyWasPressedDuringControlTap = true;
+            lastControlTapCompletedAt = null;
+        }
+        var eventKind = isOwnKeyEvent || isTalkKeyEvent ? EventKind.ModifiersChanged : Classify(keyEvent);
         var adoptedKeyEvents = AdoptRightAltOnPress(keyEvent);
         var otherKeyEvents = TrackOtherKeyHold(keyEvent, eventKind);
         if (eventKind != EventKind.ModifiersChanged)
@@ -230,7 +261,12 @@ public sealed class CompanionShortcutRecognizer
         var dictationKeyWentUp = dictationKeyIsDownNow == false && IsDictationKeyHeld;
 
         var companionFlags = CompanionFlags(trackedFlags, keyEvent.Modifiers);
-        var talkModifiersDown = Contains(companionFlags, CompanionModifiers.Control | CompanionModifiers.Windows);
+        var talkModifiersDown = talkShortcut switch
+        {
+            null => Contains(companionFlags, CompanionModifiers.Control | CompanionModifiers.Windows),
+            { VirtualKey: not 0 } => talkKeyIsDown,
+            { } picked => (keyEvent.Modifiers & picked.Modifiers) == picked.Modifiers,
+        };
 
         var dictationEvents = new List<CompanionShortcutEvent>();
         var dictationGaveWayToTalk = false;
@@ -240,7 +276,7 @@ public sealed class CompanionShortcutRecognizer
             {
                 // A repeat of a Ctrl press that talk took (Win was let go first): still no take.
             }
-            else if (DictationKeyIsAControl && talkModifiersDown)
+            else if (DictationKeyIsPartOfTalk && talkModifiersDown)
             {
                 // Win, then the dictation Ctrl: talk, and the press is talk's until it comes up.
                 dictationKeyPressIsTalk = true;
@@ -299,7 +335,7 @@ public sealed class CompanionShortcutRecognizer
             keyEventDuringDictationHold = false;
             keyWentDownDuringDictationHold = false;
         }
-        else if (IsDictationKeyHeld && DictationKeyIsAControl && !editModifierJoinedDuringHold && talkModifiersDown)
+        else if (IsDictationKeyHeld && DictationKeyIsPartOfTalk && !editModifierJoinedDuringHold && talkModifiersDown)
         {
             // Win joined the held dictation Ctrl: the hold was talk's Ctrl, not a take. The take opened by
             // the press is cancelled as a shortcut first, so the microphone is free for the question.
@@ -338,8 +374,8 @@ public sealed class CompanionShortcutRecognizer
 
         // A Ctrl tap: Ctrl alone goes down from no modifiers, and everything comes back up shortly
         // after without any other modifier or key joining in between. The dictation key moving at all
-        // (right Ctrl is a Ctrl key too) is never part of one.
-        if (dictationKeyIsDownNow != null || IsDictationKeyHeld)
+        // (right Ctrl is a Ctrl key too) is never part of one, nor are talk's keys (both Ctrls, say).
+        if (dictationKeyIsDownNow != null || IsDictationKeyHeld || talkModifiersDown)
         {
             controlTapStartedAt = null;
         }
@@ -381,6 +417,7 @@ public sealed class CompanionShortcutRecognizer
     private IReadOnlyList<CompanionShortcutEvent> AdoptRightAltOnPress(ShortcutKeyEvent keyEvent)
     {
         if (!(ReportsOtherDictationKeys || AdoptsRightAlt) || dictationKey != DictationHotkey.RightControl || IsDictationKeyHeld || IsTalkHeld
+            || talkShortcut?.Modifiers.HasFlag(PhysicalModifiers.RightAlt) == true
             || keyEvent.VirtualKey != VirtualKeys.RightAlt || !keyEvent.IsDown
             || (keyEvent.Modifiers & ~PhysicalModifiers.LeftControl) != PhysicalModifiers.RightAlt)
             return Array.Empty<CompanionShortcutEvent>();
@@ -426,8 +463,8 @@ public sealed class CompanionShortcutRecognizer
     {
         var keyFlag = dictationKey.ModifierFlag();
         if ((trackedFlags & keyFlag) == 0) return trackedFlags;
-        // A Ctrl dictating is also talk's Ctrl: with Win down it is Ctrl.
-        if (DictationKeyIsAControl && (trackedFlags & CompanionModifiers.Windows) != 0) return trackedFlags;
+        // A Ctrl dictating is also talk's Ctrl: with Win down it is Ctrl. (Keys picked for talk are read by their sides.)
+        if (talkShortcut is null && DictationKeyIsPartOfTalk && (trackedFlags & CompanionModifiers.Windows) != 0) return trackedFlags;
         var twin = dictationKey.SideBits().Twin;
         var twinIsDown = twin != PhysicalModifiers.None && (modifiers & twin) != 0;
         return twinIsDown ? trackedFlags : trackedFlags & ~keyFlag;
@@ -454,6 +491,7 @@ public sealed class CompanionShortcutRecognizer
         lastControlTapCompletedAt = null;
         keyWasPressedDuringControlTap = false;
         talkHeldBackByDictation = false;
+        talkKeyIsDown = false;
         otherKeyHold = null;
         ResetDictationState();
     }

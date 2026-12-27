@@ -207,6 +207,7 @@ public sealed partial class CompanionManager : ObservableObject, ICompanionSetti
         Island.PointerPresence = pointerPresence;
         Island.Placement = hudPlacement;
         Island.DictationKey = DictationSettings.DictationKey;
+        Island.TalkShortcut = DictationSettings.TalkShortcut;
         Overlay.IsAnswerAudioPlaying = () => answerVoicePlayer.IsPlaying || isSystemVoiceNoticeSpeaking || RecordedVoice.IsPlaying;
         Overlay.PropertyChanged += OnOverlayPropertyChanged;
         Overlay.PointerWakeRequested += () => pointerPresenceTracker.Wake(MonotonicSeconds());

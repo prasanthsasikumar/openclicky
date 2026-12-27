@@ -130,6 +130,8 @@ public sealed class RecordedVoice
                 DictationHotkey.Custom => "-custom",
                 _ => "",
             },
+            // Nor one that names keys picked for talk in Settings.
+            Line.TourTalk or Line.TourAct or Line.SettingsTourShortcuts when TalkShortcut.Current is not null => "-custom",
             Line.TourTalk or Line.TourAct or Line.SettingsTourShortcuts => dictationKey switch
             {
                 DictationHotkey.RightControl => "",

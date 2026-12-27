@@ -38,33 +38,47 @@ public sealed class GlobalShortcutMonitor : ICompanionShortcutSource, IDisposabl
         set
         {
             lock (recognizerLock) recognizer.DictationKey = value;
-            keyboardMonitor.SetSwallowedKeys(SwallowedKeys(value));
+            keyboardMonitor.SetSwallowedKeys(SwallowedKeys(value, TalkShortcut));
+        }
+    }
+
+    public TalkShortcut? TalkShortcut
+    {
+        get { lock (recognizerLock) return recognizer.TalkShortcut; }
+        set
+        {
+            lock (recognizerLock) recognizer.TalkShortcut = value;
+            keyboardMonitor.SetSwallowedKeys(SwallowedKeys(DictationKey, value));
         }
     }
 
     /// <summary>The keys the hook keeps from every other app while <paramref name="dictationKey"/> dictates: Caps Lock
-    /// must not toggle on every take, and a recorded key (F13, Home…) must not also do its usual job. Modifiers never are.</summary>
-    public static IReadOnlyCollection<int> SwallowedKeys(DictationHotkey dictationKey) => dictationKey switch
+    /// must not toggle on every take, and a recorded key (F13, Home…) must not also do its usual job, nor must the one
+    /// key picked to talk. Modifiers never are.</summary>
+    public static IReadOnlyCollection<int> SwallowedKeys(DictationHotkey dictationKey, TalkShortcut? talkShortcut)
     {
-        DictationHotkey.CapsLock => [Core.Platform.VirtualKeys.CapsLock],
-        DictationHotkey.Custom when CustomDictationKey.Current is { IsModifier: false } recorded => [recorded.VirtualKey],
-        _ => [],
-    };
+        var keys = new List<int>();
+        if (dictationKey == DictationHotkey.CapsLock) keys.Add(Core.Platform.VirtualKeys.CapsLock);
+        if (dictationKey == DictationHotkey.Custom && CustomDictationKey.Current is { IsModifier: false } recorded) keys.Add(recorded.VirtualKey);
+        if (talkShortcut is { VirtualKey: not 0 } talkKey) keys.Add(talkKey.VirtualKey);
+        return keys;
+    }
 
-    private Action<int>? keyDownWhileRecording;
+    private Action<int, bool>? keyWhileRecording;
 
-    /// <summary>Settings' "Record a key…": while set, every key down (not auto-repeat) goes here, on the UI thread,
-    /// instead of to the shortcuts, so the key being recorded starts nothing. Set it to null when recording ends.</summary>
-    public Action<int>? KeyDownWhileRecording
+    /// <summary>Settings' "Record a key…" and talk's "Change…": while set, every key going down (true, not auto-repeat)
+    /// or up goes here, on the UI thread, instead of to the shortcuts, so the key being recorded starts nothing. Set it
+    /// to null when recording ends.</summary>
+    public Action<int, bool>? KeyWhileRecording
     {
-        get { lock (recognizerLock) return keyDownWhileRecording; }
+        get { lock (recognizerLock) return keyWhileRecording; }
         set
         {
             lock (recognizerLock)
             {
                 // Keys let go during recording never reached the recogniser: start it from nothing held.
-                if (value is null && keyDownWhileRecording is not null) recognizer.Reset();
-                keyDownWhileRecording = value;
+                if (value is null && keyWhileRecording is not null) recognizer.Reset();
+                keyWhileRecording = value;
             }
         }
     }
@@ -135,13 +149,12 @@ public sealed class GlobalShortcutMonitor : ICompanionShortcutSource, IDisposabl
             {
                 return;
             }
-            if (keyDownWhileRecording is { } recordKey)
+            if (keyWhileRecording is { } recordKey)
             {
-                if (rawEvent.IsDown && !rawEvent.IsRepeat)
-                {
-                    var virtualKey = rawEvent.VirtualKey;
-                    Publish(() => recordKey(virtualKey));
-                }
+                // Win or Alt held to be recorded: letting it go must not open Start or a menu bar.
+                if (rawEvent.IsDown && modifier != PhysicalModifiers.None) keyboardMonitor.SuppressMenuActivation();
+                var (virtualKey, isDown) = (rawEvent.VirtualKey, rawEvent.IsDown);
+                Publish(() => recordKey(virtualKey, isDown));
                 return;
             }
             shortcutEvents = recognizer.Handle(new ShortcutKeyEvent(rawEvent.VirtualKey, rawEvent.IsDown, heldModifiers, rawEvent.UptimeSeconds));
@@ -151,7 +164,7 @@ public sealed class GlobalShortcutMonitor : ICompanionShortcutSource, IDisposabl
             switch (shortcutEvent.Kind)
             {
                 case CompanionShortcutEventKind.TalkPressed:
-                    // Win is held as half of the talk shortcut: its release must not open Start.
+                    // Win (or Alt) is held as half of the talk shortcut: its release must not open Start (or a menu bar).
                     keyboardMonitor.SuppressMenuActivation();
                     Publish(() => ShortcutTransition?.Invoke(BuddyPushToTalkShortcut.ShortcutTransition.Pressed));
                     break;

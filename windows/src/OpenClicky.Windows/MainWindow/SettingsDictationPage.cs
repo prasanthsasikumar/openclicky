@@ -66,18 +66,27 @@ internal sealed partial class SettingsRowFactory
     private void StartRecordingDictationKey()
     {
         if (services.Shortcuts is not { } shortcuts || keyRecorder.IsRecording) return;
+        talkRecorder.Cancel();
         keyRecorder.Changed -= OnKeyRecorderChanged;
         keyRecorder.Changed += OnKeyRecorderChanged;
         keyRecorder.Chosen -= OnDictationKeyRecorded;
         keyRecorder.Chosen += OnDictationKeyRecorded;
         keyRecorder.Begin();
-        shortcuts.KeyDownWhileRecording = virtualKey => keyRecorder.Received(virtualKey);
+        shortcuts.KeyWhileRecording = (virtualKey, isDown) =>
+        {
+            if (isDown) keyRecorder.Received(virtualKey);
+        };
+        StartKeyRecordingTimeout(keyRecorder.TimedOut);
+    }
+
+    private void StartKeyRecordingTimeout(Action timedOut)
+    {
         keyRecordingTimeout?.Stop();
         keyRecordingTimeout = new System.Windows.Threading.DispatcherTimer { Interval = RecordDictationKeyModel.Timeout };
         keyRecordingTimeout.Tick += (_, _) =>
         {
             keyRecordingTimeout?.Stop();
-            keyRecorder.TimedOut();
+            timedOut();
         };
         keyRecordingTimeout.Start();
     }
@@ -87,7 +96,7 @@ internal sealed partial class SettingsRowFactory
     {
         if (keyRecorder.IsRecording) return;
         keyRecordingTimeout?.Stop();
-        if (services.Shortcuts is { } shortcuts) shortcuts.KeyDownWhileRecording = null;
+        if (services.Shortcuts is { } shortcuts) shortcuts.KeyWhileRecording = null;
     }
 
     private void OnDictationKeyRecorded(CustomDictationKeyChoice choice)

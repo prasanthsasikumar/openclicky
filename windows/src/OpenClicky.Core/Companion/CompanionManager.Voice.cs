@@ -31,7 +31,7 @@ public sealed partial class CompanionManager
     private CancellationTokenSource? pendingKeyboardShortcutStart;
 
     /// <summary>The talk shortcut said as Windows keys, in the captions.</summary>
-    public const string TalkKeysCaption = "ctrl + win";
+    public static string TalkKeysCaption => global::OpenClicky.Core.Shortcuts.TalkShortcut.Current?.Text ?? "ctrl + win";
 
     // MARK: - Following the talk lane's dictation manager
 

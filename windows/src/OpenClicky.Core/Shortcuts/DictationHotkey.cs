@@ -177,9 +177,10 @@ public static class DictationHotkeys
         _ => L.T("right control"),
     };
 
-    /// <summary>Talk's keycaps (Ctrl + Win). A Ctrl dictating is talk's Ctrl too, so it is named by its side;
-    /// with any other dictation key either Ctrl works (many laptops have no right Ctrl at all).</summary>
-    public static IReadOnlyList<string> TalkKeycapLabels(this DictationHotkey hotkey) => hotkey switch
+    /// <summary>Talk's keycaps: the ones picked in Settings (<see cref="TalkShortcut.Current"/>), or Ctrl + Win. A Ctrl
+    /// dictating is talk's Ctrl too, so it is named by its side; with any other dictation key either Ctrl works (many
+    /// laptops have no right Ctrl at all).</summary>
+    public static IReadOnlyList<string> TalkKeycapLabels(this DictationHotkey hotkey) => TalkShortcut.Current?.KeycapLabels ?? hotkey switch
     {
         DictationHotkey.RightControl => new[] { "R Ctrl", "Win" },
         DictationHotkey.LeftControl => new[] { "L Ctrl", "Win" },
@@ -187,7 +188,7 @@ public static class DictationHotkeys
     };
 
     /// <summary>Talk's keys written out ("right ctrl + windows").</summary>
-    public static string TalkKeysText(this DictationHotkey hotkey) => hotkey switch
+    public static string TalkKeysText(this DictationHotkey hotkey) => TalkShortcut.Current?.Text ?? hotkey switch
     {
         DictationHotkey.RightControl => "right ctrl + windows",
         DictationHotkey.LeftControl => "left ctrl + windows",
@@ -195,7 +196,7 @@ public static class DictationHotkeys
     };
 
     /// <summary>Talk's keys as the voice says them ("right control and the windows key").</summary>
-    public static string TalkKeysSpoken(this DictationHotkey hotkey) => hotkey switch
+    public static string TalkKeysSpoken(this DictationHotkey hotkey) => TalkShortcut.Current?.Spoken ?? hotkey switch
     {
         DictationHotkey.RightControl => "right control and the windows key",
         DictationHotkey.LeftControl => "left control and the windows key",
