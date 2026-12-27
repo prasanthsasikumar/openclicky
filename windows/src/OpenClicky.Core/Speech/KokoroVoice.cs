@@ -30,7 +30,7 @@ public sealed partial class KokoroVoice : ObservableObject
     /// <summary>Kokoro v1.0, multilingual, full precision.</summary>
     public static ModelDownload ModelDownload { get; } = new(
         new Uri("https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_0.tar.bz2"),
-        "60703707bc05ccd48d60e1eb723f38b07d6e474795a0b6a588d7220400e0f7a4", 349_886_476);
+        "554078e536e7f426be00f3bda601307dbc26b3baa3607af962abe61fe167c25c", 349_894_751);
 
     /// <summary>What Settings says before the download, rounded.</summary>
     public const string DownloadSizeText = "350 MB";

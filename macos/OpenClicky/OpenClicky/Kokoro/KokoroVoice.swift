@@ -34,7 +34,7 @@ final class KokoroVoice: ObservableObject {
     /// (same files inside, new SHA-256), and every download against the old pin failed its check.
     nonisolated static let modelDownload = ModelDownload(
         url: URL(string: "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_0.tar.bz2")!,
-        sha256: "60703707bc05ccd48d60e1eb723f38b07d6e474795a0b6a588d7220400e0f7a4", bytes: 349_886_476)
+        sha256: "554078e536e7f426be00f3bda601307dbc26b3baa3607af962abe61fe167c25c", bytes: 349_894_751)
     /// What Settings says before the download, rounded.
     nonisolated static let downloadSizeText = "350 MB"
 

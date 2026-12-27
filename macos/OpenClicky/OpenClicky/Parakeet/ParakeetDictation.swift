@@ -29,7 +29,7 @@ final class ParakeetDictation: ObservableObject {
 
     nonisolated static let modelDownload = ModelDownload(
         url: URL(string: "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2")!,
-        sha256: "1495e91b59d7fc53ddca91f3431758ec99f8fa253fdb0e1e851be0f72b14b0f9", bytes: 487_211_443)
+        sha256: "45894326b0394a80b928be7f80dad937e94275acd0ebbd8de356c95f4d539f9d", bytes: 488_140_948)
     /// What Settings says before the download, rounded.
     nonisolated static let downloadSizeText = "465 MB"
 
