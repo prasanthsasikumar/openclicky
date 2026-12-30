@@ -113,6 +113,8 @@ public sealed partial class CompanionManager
             TeacherPlugin.ClearBoardForNewQuestion();
         }
         guidedStepPointedLocation = null;
+        // "Open Notepad" is done here: no pause, no picture of the screen, no AI.
+        if (!isGuidedStepContinuation && TryLocalCommand(transcript)) return;
         var cancellation = new CancellationTokenSource();
         currentResponseCancellation = cancellation;
         IsAskInFlight = true;
@@ -814,16 +816,22 @@ public sealed partial class CompanionManager
 
     // MARK: - History
 
-    /// <summary>Remembers one exchange, keeping only the last 10.</summary>
+    /// <summary>Remembers one exchange, and may offer what to ask next.</summary>
     private void RememberExchange(string userTranscript, string assistantResponse)
+    {
+        AddToConversation(userTranscript, assistantResponse);
+        // Every finished exchange (the ask lane, the fast voice, a drawing, an agent) may have questions to ask next.
+        OfferNextQuestions(userTranscript, assistantResponse);
+    }
+
+    /// <summary>Keeps one exchange for the questions after it, only the last 10.</summary>
+    private void AddToConversation(string userTranscript, string assistantResponse)
     {
         conversationHistory.Add((userTranscript, assistantResponse));
         if (conversationHistory.Count > AskLanePrompts.MaximumRememberedExchanges)
         {
             conversationHistory.RemoveRange(0, conversationHistory.Count - AskLanePrompts.MaximumRememberedExchanges);
         }
-        // Every finished exchange (the ask lane, the fast voice, a drawing, an agent) may have questions to ask next.
-        OfferNextQuestions(userTranscript, assistantResponse);
     }
 
     // MARK: - Pure rules (AskLaneFailureTests)

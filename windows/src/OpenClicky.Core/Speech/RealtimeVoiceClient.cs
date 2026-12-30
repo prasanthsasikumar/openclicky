@@ -1120,6 +1120,25 @@ public sealed partial class RealtimeVoiceClient : ObservableObject, IDisposable
         Log($"text turn: {text}");
     }
 
+    /// <summary>Tells the conversation about something done without it (the local lane), as the assistant's own words, so
+    /// "open it again" means something. Nothing is said, and with no connection there is nothing to tell.</summary>
+    public void AddAssistantNote(string text)
+    {
+        if (!IsConnected) return;
+        TrySend(new JsonObject
+        {
+            ["type"] = "conversation.item.create",
+            ["item"] = new JsonObject
+            {
+                ["type"] = "message",
+                ["role"] = "assistant",
+                // An assistant message's text is "output_text"; "text" is refused.
+                ["content"] = new JsonArray(new JsonObject { ["type"] = "output_text", ["text"] = text }),
+            },
+        });
+        Log($"assistant note ({text.Length} chars)");
+    }
+
     /// <summary>Always-on: stream continuously; the server decides the turns.</summary>
     public void StartListeningContinuously()
     {

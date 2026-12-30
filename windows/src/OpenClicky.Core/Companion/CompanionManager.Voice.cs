@@ -174,6 +174,8 @@ public sealed partial class CompanionManager
             SendTranscriptToClaudeWithScreenshot(trimmedText);
             return;
         }
+        // The ask lane above looks for a simple request itself.
+        if (TryLocalCommand(trimmedText)) return;
         VoiceState = CompanionVoiceState.Processing;
         _ = SendTypedTurnThroughRealtimeAsync(trimmedText);
     }
@@ -281,20 +283,26 @@ public sealed partial class CompanionManager
             {
                 // Esc while it was still listening or transcribing: the words go nowhere.
                 if (askPressWasStopped) return;
-                LastTranscript = finalTranscript;
-                askOutcome = AskOutcome.Resolved;
-                var question = finalTranscript.Trim();
-                AppLog.Write($"ask: heard {question.Length} chars");
-                if (question.Length == 0)
-                {
-                    ShowAskCaption($"didn't catch that. hold {TalkKeysCaption} and ask again.", 3);
-                    return;
-                }
-                // What was heard and that an answer is coming, until the voice starts.
-                ShowAskCaption($"“{question}” · thinking…", 30);
-                SendTranscriptToClaudeWithScreenshot(finalTranscript);
+                SpokenQuestionHeard(finalTranscript);
             },
             cancellation.Token);
+    }
+
+    /// <summary>What was said while the talk keys were held (or after the --openclicky-ask flag's --spoken) goes to the ask lane.</summary>
+    public void SpokenQuestionHeard(string finalTranscript)
+    {
+        LastTranscript = finalTranscript;
+        askOutcome = AskOutcome.Resolved;
+        var question = finalTranscript.Trim();
+        AppLog.Write($"ask: heard {question.Length} chars");
+        if (question.Length == 0)
+        {
+            ShowAskCaption($"didn't catch that. hold {TalkKeysCaption} and ask again.", 3);
+            return;
+        }
+        // What was heard and that an answer is coming, until the voice starts.
+        ShowAskCaption($"“{question}” · thinking…", 30);
+        SendTranscriptToClaudeWithScreenshot(finalTranscript);
     }
 
     private void TalkReleased()

@@ -60,6 +60,8 @@ public class VoiceActionsTests
         Assert.Equal("https://www.google.com/search?q=c%2B%2B%20%26%20rust", WebSearchSite.Web.Url("c++ & rust").AbsoluteUri);
         Assert.StartsWith("https://www.google.com/maps/search/", WebSearchSite.Maps.Url("cafes").AbsoluteUri);
         Assert.Equal(WebSearchSite.Amazon, WebSearchSites.Named("Amazon"));
+        Assert.Equal("https://www.google.com/travel/flights?q=flights%20to%20Boston", WebSearchSite.Flights.Url("flights to Boston").AbsoluteUri);
+        Assert.Equal("https://www.google.com/travel/flights?q=flights%20Boston%20to%20Rome", WebSearchSite.Flights.Url("Boston to Rome").AbsoluteUri);
         Assert.Null(WebSearchSites.Named("bing"));
     }
 

@@ -50,6 +50,8 @@ second time (or pick "Open OpenClicky" in the tray menu) to open its window.
 | `--openclicky-smoke-transcribe <wav> [moonshine\|offline\|parakeet\|sarvam\|openclicky\|assemblyai]` | one dictation engine on a recording |
 | `--openclicky-voice-smoke <voice>` | renders two sentences in one voice (`openai`, `kokoro`, `mac`…) |
 | `--openclicky-check-source <source>` | Settings' Test button for one answer source (`anthropic`, `openai`…) |
+| `--openclicky-ask "<text>" ["<text>"…] [--spoken]` | starts the app, asks each text as if typed into its box (`--spoken`: as if said with the talk keys and fast voice off), 5 seconds each, and quits; read `app.log` |
+| `--openclicky-local-smoke "<text>" ["<text>"…]` | what the local lane would do with each request on this PC, without doing it |
 | `--openclicky-answer-smoke` | one real question (a red square) through the answer route |
 | `--openclicky-drawstage-smoke [program.js \| reply:<file> \| lesson:<question>] [--speech] [--voice] [--shot <png>]` | streams a drawing program, or a whole drawing answer, onto the drawing stage on the cursor's screen ([docs/draw-stage.md](../docs/draw-stage.md)) |
 

@@ -15,7 +15,7 @@ nonisolated struct FastLaneVocabulary: Decodable, Equatable, Sendable {
     nonisolated struct Action: Decodable, Equatable, Sendable {
         /// A fast-lane tool name (`MacAction.realtimeToolDefinitions`), e.g. "minimize_all".
         let tool: String
-        /// "mac" now; "windows" entries are added by the Windows client's own plan.
+        /// "mac", "windows": the clients that can do this action.
         let platforms: [String]
         let patterns: [String]
         /// Slot name → tool argument key, e.g. ["app": "name"].

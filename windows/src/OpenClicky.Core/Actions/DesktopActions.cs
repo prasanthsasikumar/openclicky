@@ -157,13 +157,15 @@ public abstract record DesktopActionOutcome
     public sealed record NoFindBar : DesktopActionOutcome;
     public sealed record SwitchedTab(string Title) : DesktopActionOutcome;
     public sealed record NoBrowserOpen : DesktopActionOutcome;
+    public sealed record BrowserTabDone(BrowserTabCommand Command) : DesktopActionOutcome;
+    public sealed record NoBrowserInFront : DesktopActionOutcome;
     public sealed record NoSuchTab : DesktopActionOutcome;
     public sealed record Failed(string Reason) : DesktopActionOutcome;
 
     /// <summary>True when the action did what was asked (the tour counts it as a task handed over).</summary>
     public bool DidSomething => this is OpenedApp or CreatedFolder or FolderAlreadyExists or Revealed or OpenedUrl or VolumeSet or MediaControlled
         or PlayerControlled or Searched or MinimizedWindows or RestoredWindows or OpenedInbox or DraftedEmail or PlayingTrack or OpenedTrack or OpenedSpotifySearch
-        or Scrolled or StoppedScrolling or OpenedFolder or FoundFiles or SearchedPage or SwitchedTab or PressedKeys or TypedText or WindowControlled;
+        or Scrolled or StoppedScrolling or OpenedFolder or FoundFiles or SearchedPage or SwitchedTab or BrowserTabDone or PressedKeys or TypedText or WindowControlled;
 
     /// <summary>
     /// What the Realtime model is told in the tool's output. The same as the sentence unless an outcome
@@ -285,6 +287,10 @@ public abstract record DesktopActionOutcome
         SwitchedTab switched => $"Here's {switched.Title}.",
         NoBrowserOpen => "There's no browser open for me to switch tabs in.",
         NoSuchTab => "I couldn't find that tab.",
+        BrowserTabDone { Command: BrowserTabCommand.Close } => "Closed the tab.",
+        BrowserTabDone { Command: BrowserTabCommand.New } => "Opened a new tab.",
+        BrowserTabDone => "Reopened the tab.",
+        NoBrowserInFront => "There's no browser in front for me to do that in.",
         Failed failed => $"That didn't work: {failed.Reason}.",
         _ => "Done.",
     };
@@ -390,6 +396,8 @@ public abstract record DesktopAction
     /// <summary>The Mac's revealInFinder.</summary>
     public sealed record RevealInExplorer(string Name, DesktopActionLocation Location) : DesktopAction;
     public sealed record SetVolume(int Level) : DesktopAction;
+    /// <summary>"Louder", "quieter": a step from the volume now.</summary>
+    public sealed record ChangeVolume(int By) : DesktopAction;
     public sealed record MediaControl(string Action) : DesktopAction;
     public sealed record WebSearch(string Query, WebSearchSite Site) : DesktopAction;
     /// <summary>Every window minimized, except the named app's when there is one.</summary>
@@ -417,6 +425,8 @@ public abstract record DesktopAction
     public sealed record FindOnPage(string Text) : DesktopAction;
     /// <summary>Another tab of the browser in front.</summary>
     public sealed record SwitchTab(BrowserTabTarget Target) : DesktopAction;
+    /// <summary>Closes, opens or reopens a tab of the browser in front.</summary>
+    public sealed record BrowserTab(BrowserTabCommand Command) : DesktopAction;
 
     public const string OpenAppToolName = "open_app";
     public const string OpenUrlToolName = "open_url";
@@ -438,6 +448,7 @@ public abstract record DesktopAction
     public const string FindFilesToolName = "find_files";
     public const string FindOnPageToolName = "find_on_page";
     public const string SwitchTabToolName = "switch_tab";
+    public const string BrowserTabToolName = "browser_tab";
     public const string PressKeysToolName = "press_keys";
     public const string TypeTextToolName = "type_text";
     public const string WindowToolName = "window";
@@ -445,6 +456,8 @@ public abstract record DesktopAction
     /// <summary>The longest text one type_text call types.</summary>
     public const int MaximumTypedCharacters = 2000;
 
+    /// <summary>How far "louder" and "quieter" move the volume.</summary>
+    public const int VolumeStep = 15;
     public const string VolumeArgumentMessage = "I need a volume between 0 and 100";
     public const string ScrollArgumentMessage = "I need up, down, left or right";
     /// <summary>Typed into a find bar, so a shorter cap than a web search's.</summary>
@@ -503,15 +516,18 @@ public abstract record DesktopAction
                      },
                      "name"),
             Function(SetVolumeToolName,
-                     "Set the PC's output volume.",
-                     new JsonObject { ["level"] = new JsonObject { ["type"] = "integer", ["description"] = "0 to 100." } },
-                     "level"),
+                     "Set the PC's output volume. For louder, quieter, volume up or down, send change and no level. Level 0 only when they ask to mute.",
+                     new JsonObject
+                     {
+                         ["level"] = new JsonObject { ["type"] = "integer", ["description"] = "0 to 100, only when they said a number, mute or full." },
+                         ["change"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("up", "down"), ["description"] = "A step up or down from the volume now." },
+                     }),
             Function(MediaControlToolName,
                      "Pause, resume, or skip music or a video that Windows' media controls show (Spotify, a browser video that reports to Windows). Use pause for 'stop', 'pause', 'be quiet'; play to resume; playpause only when they say play/pause without saying which. If nothing is playing that Windows can control, click on the video to pause or play it.",
                      new JsonObject { ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("playpause", "next", "previous", "pause", "play") } },
                      "action"),
             Function(WebSearchToolName,
-                     "Search the web (or YouTube, Wikipedia, Google Maps, Amazon) for what the user said and show the results in their browser. Use for 'search for…', 'look up…', 'google…', and for live facts you cannot know: the weather, news, scores, prices, opening hours.",
+                     "Search the web (or YouTube, Wikipedia, Google Maps, Amazon, Google Flights) for what the user said and show the results in their browser. Use for 'search for…', 'look up…', 'google…', and for live facts you cannot know: the weather, news, scores, prices, opening hours.",
                      new JsonObject
                      {
                          ["query"] = new JsonObject { ["type"] = "string", ["description"] = "What to search for, as the user said it." },
@@ -595,6 +611,10 @@ public abstract record DesktopAction
                      "Find words on the page or document in front with its find bar (Ctrl+F) and jump to the first match: 'find price on this page', 'look for shipping here'. Not for files.",
                      new JsonObject { ["text"] = new JsonObject { ["type"] = "string", ["description"] = "The words to find, as said." } },
                      "text"),
+            Function(BrowserTabToolName,
+                     "Close the tab in front ('close this tab'), open a new tab, or reopen the tab just closed, in the browser in front. Not for closing windows or apps.",
+                     new JsonObject { ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray(BrowserTabCommands.All.Select(command => (JsonNode)command.RawValue()).ToArray()) } },
+                     "action"),
             Function(SwitchTabToolName,
                      "Go to another tab of the browser: 'go to that tab', 'show me the new tab', 'next tab', 'go back to the YouTube tab'. Use newest for the tab that just opened.",
                      new JsonObject
@@ -662,7 +682,7 @@ public abstract record DesktopAction
         OpenAppToolName, OpenUrlToolName, CreateFolderToolName, RevealInExplorerToolName, RevealInFinderToolName,
         SetVolumeToolName, MediaControlToolName, WebSearchToolName, MinimizeAllToolName, CheckEmailToolName, DraftEmailToolName,
         PlayMusicToolName, RestoreWindowsToolName, ScrollToolName, StopScrollingToolName, OpenFolderToolName, FindFilesToolName, FindOnPageToolName,
-        SwitchTabToolName, PressKeysToolName, TypeTextToolName, WindowToolName,
+        SwitchTabToolName, BrowserTabToolName, PressKeysToolName, TypeTextToolName, WindowToolName,
     };
 
     /// <summary>
@@ -705,6 +725,12 @@ public abstract record DesktopAction
 
             case SetVolumeToolName:
                 if (VolumeLevel(arguments?["level"]) is { } level) return new DesktopActionParseResult.Action(new SetVolume(level));
+                // A direction, in `change` or (the model's slip) in `level`: a step, not a level.
+                foreach (var direction in new[] { StringArgument("change").ToLowerInvariant(), StringArgument("level").ToLowerInvariant() })
+                {
+                    if (direction == "up") return new DesktopActionParseResult.Action(new ChangeVolume(VolumeStep));
+                    if (direction == "down") return new DesktopActionParseResult.Action(new ChangeVolume(-VolumeStep));
+                }
                 return new DesktopActionParseResult.BadArguments(new DesktopActionOutcome.Failed(VolumeArgumentMessage));
 
             case MediaControlToolName:
@@ -846,6 +872,11 @@ public abstract record DesktopAction
                     ? new DesktopActionParseResult.Action(new SwitchTab(target))
                     : new DesktopActionParseResult.BadArguments(new DesktopActionOutcome.NoSuchTab());
             }
+
+            case BrowserTabToolName:
+                return BrowserTabCommands.Named(StringArgument("action")) is { } tabCommand
+                    ? new DesktopActionParseResult.Action(new BrowserTab(tabCommand))
+                    : new DesktopActionParseResult.BadArguments(new DesktopActionOutcome.Failed("I can close, open or reopen a tab"));
 
             default:
                 return new DesktopActionParseResult.NotAFastAction();
@@ -1116,6 +1147,22 @@ public sealed class DesktopActionRunner
                 executor.SetVolume(level);
                 return new DesktopActionOutcome.VolumeSet(level);
             }
+
+            case DesktopAction.ChangeVolume changeVolume:
+            {
+                // Unreadable: step from the middle, so "down" can never mean silence.
+                var level = Math.Clamp((executor.GetVolume() ?? 50) + changeVolume.By, 0, 100);
+                executor.SetVolume(level);
+                return new DesktopActionOutcome.VolumeSet(level);
+            }
+
+            case DesktopAction.BrowserTab browserTab:
+                return executor.PressBrowserTabShortcut(browserTab.Command) switch
+                {
+                    KeyInputResult.Sent => new DesktopActionOutcome.BrowserTabDone(browserTab.Command),
+                    KeyInputResult.NotAllowed => new DesktopActionOutcome.InputBlocked(),
+                    _ => new DesktopActionOutcome.NoBrowserInFront(),
+                };
 
             case DesktopAction.MediaControl mediaControl:
             {

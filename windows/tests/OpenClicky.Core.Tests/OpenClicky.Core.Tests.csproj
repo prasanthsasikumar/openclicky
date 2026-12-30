@@ -22,4 +22,9 @@
     <ProjectReference Include="..\..\src\OpenClicky.Core\OpenClicky.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The phrasings the Mac's and this client's local lane are both tested against. -->
+    <None Include="..\..\..\config\fast-lane-phrasings.json" Link="LocalLane\fast-lane-phrasings.json" CopyToOutputDirectory="PreserveNewest" TargetPath="fast-lane-phrasings.json" />
+  </ItemGroup>
+
 </Project>

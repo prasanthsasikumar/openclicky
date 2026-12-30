@@ -164,7 +164,8 @@
     {
       "tool": "minimize_all",
       "platforms": [
-        "mac"
+        "mac",
+        "windows"
       ],
       "slots": {},
       "arguments": {},
@@ -177,7 +178,8 @@
     {
       "tool": "restore_windows",
       "platforms": [
-        "mac"
+        "mac",
+        "windows"
       ],
       "slots": {},
       "arguments": {},
@@ -193,7 +195,8 @@
     {
       "tool": "open_folder",
       "platforms": [
-        "mac"
+        "mac",
+        "windows"
       ],
       "slots": {
         "folder": "location"
@@ -207,7 +210,8 @@
     {
       "tool": "open_url",
       "platforms": [
-        "mac"
+        "mac",
+        "windows"
       ],
       "slots": {
         "url": "url"
@@ -220,7 +224,8 @@
     {
       "tool": "check_email",
       "platforms": [
-        "mac"
+        "mac",
+        "windows"
       ],
       "slots": {},
       "arguments": {},
@@ -232,7 +237,8 @@
     {
       "tool": "web_search",
       "platforms": [
-        "mac"
+        "mac",
+        "windows"
       ],
       "slots": {
         "query": "query"
@@ -250,7 +256,8 @@
     {
       "tool": "web_search",
       "platforms": [
-        "mac"
+        "mac",
+        "windows"
       ],
       "slots": {
         "query": "query",
@@ -268,7 +275,8 @@
     {
       "tool": "web_search",
       "platforms": [
-        "mac"
+        "mac",
+        "windows"
       ],
       "slots": {
         "query": "query"
@@ -286,7 +294,8 @@
     {
       "tool": "web_search",
       "platforms": [
-        "mac"
+        "mac",
+        "windows"
       ],
       "slots": {
         "query": "query"
@@ -304,7 +313,8 @@
     {
       "tool": "set_volume",
       "platforms": [
-        "mac"
+        "mac",
+        "windows"
       ],
       "slots": {
         "level": "level"
@@ -321,7 +331,8 @@
     {
       "tool": "set_volume",
       "platforms": [
-        "mac"
+        "mac",
+        "windows"
       ],
       "slots": {},
       "arguments": {
@@ -334,7 +345,8 @@
     {
       "tool": "set_volume",
       "platforms": [
-        "mac"
+        "mac",
+        "windows"
       ],
       "slots": {},
       "arguments": {
@@ -351,7 +363,8 @@
     {
       "tool": "set_volume",
       "platforms": [
-        "mac"
+        "mac",
+        "windows"
       ],
       "slots": {},
       "arguments": {
@@ -368,7 +381,8 @@
     {
       "tool": "media_control",
       "platforms": [
-        "mac"
+        "mac",
+        "windows"
       ],
       "slots": {},
       "arguments": {
@@ -382,7 +396,8 @@
     {
       "tool": "media_control",
       "platforms": [
-        "mac"
+        "mac",
+        "windows"
       ],
       "slots": {},
       "arguments": {
@@ -397,7 +412,8 @@
     {
       "tool": "media_control",
       "platforms": [
-        "mac"
+        "mac",
+        "windows"
       ],
       "slots": {},
       "arguments": {
@@ -412,7 +428,8 @@
     {
       "tool": "media_control",
       "platforms": [
-        "mac"
+        "mac",
+        "windows"
       ],
       "slots": {},
       "arguments": {
@@ -427,7 +444,8 @@
     {
       "tool": "play_music",
       "platforms": [
-        "mac"
+        "mac",
+        "windows"
       ],
       "slots": {
         "query": "query"
@@ -443,7 +461,8 @@
     {
       "tool": "scroll",
       "platforms": [
-        "mac"
+        "mac",
+        "windows"
       ],
       "slots": {
         "direction": "direction"
@@ -457,7 +476,8 @@
     {
       "tool": "create_folder",
       "platforms": [
-        "mac"
+        "mac",
+        "windows"
       ],
       "slots": {
         "name": "name",
@@ -472,7 +492,8 @@
     {
       "tool": "open_app",
       "platforms": [
-        "mac"
+        "mac",
+        "windows"
       ],
       "slots": {
         "app": "name"
@@ -485,7 +506,8 @@
     {
       "tool": "browser_tab",
       "platforms": [
-        "mac"
+        "mac",
+        "windows"
       ],
       "slots": {},
       "arguments": {
@@ -498,7 +520,8 @@
     {
       "tool": "browser_tab",
       "platforms": [
-        "mac"
+        "mac",
+        "windows"
       ],
       "slots": {},
       "arguments": {
@@ -511,7 +534,8 @@
     {
       "tool": "browser_tab",
       "platforms": [
-        "mac"
+        "mac",
+        "windows"
       ],
       "slots": {},
       "arguments": {
