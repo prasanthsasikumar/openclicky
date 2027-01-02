@@ -17,6 +17,10 @@ downloads table. Under a platform heading, don't start bullets with "Windows:" a
 
 ## Unreleased
 
+### All platforms
+
+- **Kokoro and Parakeet download again.** Their makers replaced both files at the end of December, so a new download ended with "the download didn't match its checksum". A copy you already have keeps working.
+
 ### Mac
 
 - **Long dictations with Parakeet are no longer lost.** A take of a quarter of an hour came back as a few words: the offline engine read the whole recording at once on release, which it cannot do past a few minutes. It now reads the take in half-minute pieces while you talk, cut where you pause, so release only reads the last bit, live words keep coming the whole way through, and a piece that fails is tried again.
