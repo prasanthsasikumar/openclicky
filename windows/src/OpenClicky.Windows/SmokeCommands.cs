@@ -19,6 +19,7 @@
 //                                                  streams a drawing program onto the drawing stage (Plugins/DrawStage/DrawStageSmoke)
 //   --openclicky-action-smoke <tool> [<json>] [--after <seconds>]
 //                                                  one fast action through the real executor, e.g. scroll {"direction":"down"}
+//   --openclicky-local-smoke "<text>" ["<text>"…]  what the local lane would do with each request here, without doing it
 
 using System.Diagnostics;
 using System.IO;
@@ -143,6 +144,12 @@ internal static class SmokeCommands
             var delaySeconds = double.TryParse(Argument("--after"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var after) ? after : 0;
             return Task.Run(() => ActionSmokeAsync(toolName, argumentsJson, delaySeconds)).GetAwaiter().GetResult();
         }
+        if (Argument("--openclicky-local-smoke") is not null)
+        {
+            ConsoleAttachment.Attach();
+            var requests = args.SkipWhile(argument => argument != "--openclicky-local-smoke").Skip(1).ToList();
+            return Task.Run(() => LocalSmoke(requests)).GetAwaiter().GetResult();
+        }
         return null;
     }
 
@@ -170,6 +177,26 @@ internal static class SmokeCommands
         Console.WriteLine($"model: {outcome.ToolOutput}");
         Console.WriteLine($"log: {outcome.LogDescription}");
         return outcome.DidSomething ? 0 : 1;
+    }
+
+    /// <summary>Each request against the shared vocabulary and the apps of this PC; nothing is performed or sent.</summary>
+    private static int LocalSmoke(IReadOnlyList<string> requests)
+    {
+        if (Core.LocalLane.FastLaneVocabulary.Bundled() is not { } vocabulary) return 2;
+        var executor = new DesktopActionExecutor();
+        var stopwatch = Stopwatch.StartNew();
+        var names = Core.LocalLane.SpokenAppNames.Openable(executor.InstalledApplicationNames());
+        var browser = executor.DefaultBrowserName();
+        Console.WriteLine($"{names.Count} apps in {stopwatch.ElapsedMilliseconds} ms, default browser {browser ?? "-"}");
+        var matcher = new Core.LocalLane.LocalCommandMatcher(vocabulary, spoken => Core.LocalLane.SpokenAppNames.Resolve(spoken, names, browser));
+        foreach (var request in requests)
+        {
+            stopwatch.Restart();
+            var match = matcher.Match(request);
+            var milliseconds = stopwatch.Elapsed.TotalMilliseconds;
+            Console.WriteLine(FormattableString.Invariant($"{request} → {(match is Core.LocalLane.LocalCommandMatch.Hit hit ? hit.Action.ToString() : match.ToString())} ({milliseconds:0.0} ms)"));
+        }
+        return 0;
     }
 
     private static async Task<int> SmokeRunAsync(string transcript)

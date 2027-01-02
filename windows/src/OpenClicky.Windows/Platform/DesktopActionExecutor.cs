@@ -17,6 +17,7 @@ public sealed partial class DesktopActionExecutor : IDesktopActionExecutor
         var wanted = name.Trim();
         if (wanted.Length == 0) return null;
         if (wanted.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) wanted = wanted[..^4];
+        if (KnownApplication(wanted) is { } known) return known;
 
         var shortcutMatch = BestMatch(wanted, StartMenuShortcuts());
         if (shortcutMatch is not null) return shortcutMatch;
@@ -152,8 +153,9 @@ public sealed partial class DesktopActionExecutor : IDesktopActionExecutor
         return null;
     }
 
-    /// <summary>shell:AppsFolder through the Shell.Application automation object (on an STA thread, as the shell requires).</summary>
-    private static IReadOnlyList<DesktopAppTarget> PackagedApps()
+    /// <summary>shell:AppsFolder through the Shell.Application automation object (on an STA thread, as the shell requires).
+    /// What was read by the end of <paramref name="wait"/>: 3 seconds while someone waits, longer in the background.</summary>
+    private static IReadOnlyList<DesktopAppTarget> PackagedApps(TimeSpan? wait = null)
     {
         var apps = new List<DesktopAppTarget>();
         var thread = new Thread(() =>
@@ -170,7 +172,8 @@ public sealed partial class DesktopActionExecutor : IDesktopActionExecutor
                     string displayName = item.Name;
                     string path = item.Path;
                     // Packaged apps' paths are AppUserModelIDs ("Microsoft.WindowsCalculator_8wekyb3d8bbwe!App").
-                    if (!string.IsNullOrEmpty(displayName) && path.Contains('!')) apps.Add(new DesktopAppTarget(displayName, DesktopAppTargetKind.PackagedApp, path));
+                    if (string.IsNullOrEmpty(displayName) || !path.Contains('!')) continue;
+                    lock (apps) apps.Add(new DesktopAppTarget(displayName, DesktopAppTargetKind.PackagedApp, path));
                 }
             }
             catch (Exception exception)
@@ -181,8 +184,9 @@ public sealed partial class DesktopActionExecutor : IDesktopActionExecutor
         { IsBackground = true, Name = "OpenClicky apps folder" };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
-        thread.Join(TimeSpan.FromSeconds(3));
-        return apps;
+        thread.Join(wait ?? TimeSpan.FromSeconds(3));
+        // Still reading: a copy, because the thread goes on adding.
+        lock (apps) return apps.ToList();
     }
 
     /// <summary>Exact name, then letters-and-digits-only equal, then a name starting with it, then a name holding all its words; shortest wins.</summary>

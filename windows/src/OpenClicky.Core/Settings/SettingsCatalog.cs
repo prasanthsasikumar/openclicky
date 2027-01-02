@@ -348,6 +348,9 @@ public sealed class SettingsCatalog
             items.Add(Item("clicky.fastVoiceNeedsKey", L.T("Fast voice"), L.T("Fast voice"), FastVoiceNeedsKeyDetail,
                 ["realtime", "voice", "fast", "openai", "gemini", "key"]));
         }
+        items.Add(Item("clicky.onThisPC", L.T("Doing things"), L.T("Simple requests stay on this PC"),
+            L.T("Opening apps, websites and folders, searches, volume, playback and tidying windows are understood here, at once and without the AI. English only."),
+            ["local", "offline", "fast", "instant", "commands", "simple", "requests", "open", "volume", "private", "this pc", "without ai"]));
         // "Check my email" and "draft an email": which inbox they go to.
         items.Add(Item("clicky.emailApp", L.T("Doing things"), L.T("Email"), EmailAppDetail,
             ["email", "mail", "gmail", "outlook", "inbox", "draft"]));

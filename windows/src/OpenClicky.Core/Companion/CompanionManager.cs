@@ -173,6 +173,7 @@ public sealed partial class CompanionManager : ObservableObject, ICompanionSetti
 
         openClickyAgentClient = new OpenClickyAgentClient(services.Processes);
         desktopActionRunner = DesktopActionRunner.Live(services.DesktopActions);
+        localLane = MakeLocalLane();
         // Both read the backend URL per request: built once from it, they kept asking the old
         // backend after shell.json changed while everything else followed the new one.
         claudeAPI = new ClaudeAPI(() => $"{OpenClickyConfiguration.BackendBaseUrl}/chat", selectedModel);
@@ -503,6 +504,7 @@ public sealed partial class CompanionManager : ObservableObject, ICompanionSetti
         AppLog.Write($"companion: start, mic {HasMicrophonePermission}, onboarded {HasCompletedOnboarding}");
         StartPermissionPolling();
         BindDictationManager();
+        _ = localLane.RefreshAppNames();
         services.Shortcuts.ShortcutTransition += HandleShortcutTransition;
         services.Shortcuts.CompanionShortcut += HandleCompanionShortcut;
         // The keyboard hook needs no permission on Windows (the Mac waited for Accessibility).

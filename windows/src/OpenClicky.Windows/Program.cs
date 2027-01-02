@@ -69,6 +69,7 @@ public static class Program
             {
                 composition = new AppComposition(application, singleInstance, args);
                 composition.Start();
+                if (args.Contains(AskFlag)) _ = AskThenQuitAsync(composition.Companion, args, application);
             }
             catch (Exception error)
             {
@@ -78,6 +79,26 @@ public static class Program
         };
         application.Exit += (_, _) => composition?.Dispose();
         return application.Run();
+    }
+
+    /// <summary>Debug (the Mac's --openclicky-ask): each text after the flag is asked in the running app as if typed into
+    /// its box, one after another, and the app quits. With --spoken it goes the way of words said while holding the talk
+    /// keys, with fast voice off. What happened is in app.log.</summary>
+    private const string AskFlag = "--openclicky-ask";
+
+    private static async Task AskThenQuitAsync(Core.Companion.CompanionManager companion, string[] args, Application application)
+    {
+        // The microphone, the fast voice and the names of the apps are ready by then.
+        await Task.Delay(TimeSpan.FromSeconds(12));
+        var requests = args.SkipWhile(argument => argument != AskFlag).Skip(1).TakeWhile(argument => !argument.StartsWith("--", StringComparison.Ordinal)).ToList();
+        for (var index = 0; index < requests.Count; index++)
+        {
+            AppLog.Write($"ask flag: request {index + 1} of {requests.Count}");
+            if (args.Contains("--spoken")) companion.SpokenQuestionHeard(requests[index]);
+            else companion.SubmitTypedRequest(requests[index]);
+            await Task.Delay(TimeSpan.FromSeconds(5));
+        }
+        application.Shutdown();
     }
 
     private static void InstallExceptionHandlers(Application application)

@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SOURCE = "config/fast-lane-vocabulary.json";
-// The Windows client adds its folder here in its own plan.
+// The Windows client has no copy to check: OpenClicky.Core.csproj embeds the source file itself.
 const APP_FOLDERS = ["macos/OpenClicky/OpenClicky/LocalLane"];
 
 const problems = [];

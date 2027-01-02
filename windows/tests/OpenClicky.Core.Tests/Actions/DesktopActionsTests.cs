@@ -597,6 +597,22 @@ public class DesktopActionParsingTests
     }
 
     [Fact]
+    public void ADirectionIsAStepAndALevelWins()
+    {
+        Assert.Equal(Action(new DesktopAction.ChangeVolume(DesktopAction.VolumeStep)), Parse("set_volume", new JsonObject { ["change"] = "up" }));
+        Assert.Equal(Action(new DesktopAction.ChangeVolume(-DesktopAction.VolumeStep)), Parse("set_volume", new JsonObject { ["level"] = "down" }));
+        Assert.Equal(Action(new DesktopAction.SetVolume(30)), Parse("set_volume", new JsonObject { ["level"] = 30, ["change"] = "up" }));
+    }
+
+    [Fact]
+    public void ATabIsClosedOpenedOrReopened()
+    {
+        Assert.Equal(Action(new DesktopAction.BrowserTab(BrowserTabCommand.Reopen)), Parse("browser_tab", new JsonObject { ["action"] = "reopen" }));
+        Assert.IsType<DesktopActionParseResult.BadArguments>(Parse("browser_tab", new JsonObject { ["action"] = "duplicate" }));
+        Assert.Equal(["ctrl+w", "ctrl+t", "ctrl+shift+t"], BrowserTabCommands.All.Select(command => command.Shortcut().Spoken));
+    }
+
+    [Fact]
     public void StringArgumentsAndRealtimeJsonTextParseTheSameWay()
     {
         Assert.Equal(Action(new DesktopAction.SetVolume(40)),
@@ -617,8 +633,8 @@ public class FastActionToolDefinitionTests
         var names = DesktopAction.RealtimeToolDefinitions().Select(definition => definition["name"]!.GetValue<string>());
         Assert.Equal(["open_app", "open_url", "create_folder", "reveal_in_explorer", "set_volume", "media_control",
                       "web_search", "minimize_all", "check_email", "draft_email", "play_music", "restore_windows",
-                      "scroll", "stop_scrolling", "open_folder", "find_files", "find_on_page", "switch_tab",
-                      "press_keys", "type_text", "window"], names);
+                      "scroll", "stop_scrolling", "open_folder", "find_files", "find_on_page", "browser_tab",
+                      "switch_tab", "press_keys", "type_text", "window"], names);
     }
 
     [Fact]
@@ -657,7 +673,7 @@ public class FastActionToolDefinitionTests
         // They fit the ask lane's hook.
         var tools = AskLanePrompts.AskTools(offersQuickActions: true, hasWritingTarget: false, anthropic);
         // The quick actions, then set_answer_style (always offered).
-        Assert.Equal(22, tools.Count);
+        Assert.Equal(23, tools.Count);
     }
 
     /// <summary>
@@ -750,6 +766,9 @@ public class FastActionToolDefinitionTests
                     Assert.Equal("named", arguments["which"]!.GetValue<string>());
                     Assert.Equal(new BrowserTabTarget.Named(arguments["name"]!.GetValue<string>()), switchTab.Target);
                     break;
+                case DesktopAction.BrowserTab browserTab:
+                    Assert.Equal(arguments["action"]!.GetValue<string>(), browserTab.Command.RawValue());
+                    break;
                 case DesktopAction.PressKeys pressKeys:
                     Assert.Equal("tab", pressKeys.Chords.Single().Spoken);
                     Assert.Equal(KeyChords.MaximumTimes, pressKeys.Times);
@@ -781,7 +800,7 @@ public class DesktopActionPlanToolTests
     public void InstructionBlockNamesEveryRealToolWithItsDescriptionAndSchema()
     {
         var block = PlanToolProtocol.InstructionBlock(QuickActionTools);
-        Assert.Equal(21, QuickActionTools.Count);
+        Assert.Equal(22, QuickActionTools.Count);
         foreach (var tool in QuickActionTools)
         {
             Assert.Contains($"- {tool.Name}: {tool.Description}", block);

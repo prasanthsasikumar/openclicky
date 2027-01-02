@@ -366,6 +366,9 @@ public sealed class GeminiLiveDialect(int sampleRate, string? resumptionHandle, 
         {
             case "input_text":
                 return SpeechJson.String(content["text"]) is { } text ? new JsonObject { ["text"] = text } : null;
+            case "output_text":
+                // Gemini Live takes only the person's turns mid-session, so the assistant's own note says whose it is.
+                return SpeechJson.String(content["text"]) is { } note ? new JsonObject { ["text"] = $"[Said by you earlier, not by the person] {note}" } : null;
             case "input_image":
             {
                 if (SpeechJson.String(content["image_url"]) is not { } url || !url.StartsWith("data:", StringComparison.Ordinal)) return null;

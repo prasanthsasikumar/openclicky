@@ -18,5 +18,7 @@
   <ItemGroup>
     <!-- The screens' words in other languages, English → translation (Localization/L.cs). -->
     <EmbeddedResource Include="Localization\*.json" />
+    <!-- The local fast lane's words (LocalLane/FastLaneVocabulary.cs), the file the Mac bundles a copy of. -->
+    <EmbeddedResource Include="..\..\..\config\fast-lane-vocabulary.json" Link="LocalLane\fast-lane-vocabulary.json" LogicalName="fast-lane-vocabulary.json" />
   </ItemGroup>
 </Project>

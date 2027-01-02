@@ -54,6 +54,15 @@ public interface IDesktopActionExecutor
 
     bool LaunchApplication(DesktopAppTarget target);
 
+    /// <summary>
+    /// The names of every app here (Start menu, then packaged apps), for matching a spoken name exactly. Reading them
+    /// can take seconds, so it is called off the UI thread and <see cref="FindApplication"/> then knows them too.
+    /// </summary>
+    IReadOnlyList<string> InstalledApplicationNames() => [];
+
+    /// <summary>The default browser's name ("Google Chrome"), or null when Windows names none.</summary>
+    string? DefaultBrowserName() => null;
+
     /// <summary>Opens an http(s) URL in the default browser (other schemes are refused).</summary>
     bool OpenUrl(Uri url);
 
@@ -111,6 +120,9 @@ public interface IDesktopActionExecutor
 
     /// <summary>Presses the chords in order in the window in front, all of it <paramref name="times"/> times.</summary>
     Actions.KeyInputResult PressKeys(IReadOnlyList<Actions.KeyChord> chords, int times) => Actions.KeyInputResult.NoWindow;
+
+    /// <summary>Ctrl+W, Ctrl+T or Ctrl+Shift+T, only with a browser in front: Ctrl+W anywhere else closes a document.</summary>
+    Actions.KeyInputResult PressBrowserTabShortcut(Actions.BrowserTabCommand command) => Actions.KeyInputResult.NoWindow;
 
     /// <summary>Types <paramref name="text"/> where the keyboard is; never into a password box.</summary>
     Task<Actions.KeyInputResult> TypeTextAsync(string text) => Task.FromResult(Actions.KeyInputResult.NoWindow);

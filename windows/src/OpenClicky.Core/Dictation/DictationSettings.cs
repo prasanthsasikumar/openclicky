@@ -403,6 +403,7 @@ public sealed class DictationSettings : ObservableObject
         public const string RetainFailedTakeAudio = "dictation.retainFailedTakeAudio";
         public const string ReadNearbyText = "dictation.readNearbyText";
         public const string PauseBeforeSendingScreen = "openclicky.ask.pauseBeforeSendingScreen";
+        public const string AnswerSimpleRequestsHere = "openclicky.ask.onThisMac";
         public const string HasCompletedDictationOnboarding = "dictation.onboarded";
         public const string PreferredMicrophoneUID = "dictation.preferredMicrophoneUID";    }
 
@@ -455,6 +456,7 @@ public sealed class DictationSettings : ObservableObject
         retainFailedTakeAudio = defaults.GetBool(Keys.RetainFailedTakeAudio, defaultValue: true);
         readNearbyText = defaults.GetBool(Keys.ReadNearbyText, defaultValue: true);
         pauseBeforeSendingScreen = defaults.GetBool(Keys.PauseBeforeSendingScreen, defaultValue: true);
+        answerSimpleRequestsHere = defaults.GetBool(Keys.AnswerSimpleRequestsHere, defaultValue: true);
         hasCompletedDictationOnboarding = defaults.GetBool(Keys.HasCompletedDictationOnboarding);
         preferredMicrophoneUID = defaults.GetString(Keys.PreferredMicrophoneUID);
         orbPosition = DecodePoint(defaults.GetString(Keys.OrbPosition));    }
@@ -811,6 +813,14 @@ public sealed class DictationSettings : ObservableObject
     {
         get => pauseBeforeSendingScreen;
         set => Store(ref pauseBeforeSendingScreen, value, () => defaults.Set(Keys.PauseBeforeSendingScreen, value), nameof(PauseBeforeSendingScreen));
+    }
+
+    private bool answerSimpleRequestsHere;
+    /// <summary>"Open Notepad" and the like are understood and done on this PC (Core/LocalLane), without the AI; on by default.</summary>
+    public bool AnswerSimpleRequestsHere
+    {
+        get => answerSimpleRequestsHere;
+        set => Store(ref answerSimpleRequestsHere, value, () => defaults.Set(Keys.AnswerSimpleRequestsHere, value), nameof(AnswerSimpleRequestsHere));
     }
 
     private bool hasCompletedDictationOnboarding;

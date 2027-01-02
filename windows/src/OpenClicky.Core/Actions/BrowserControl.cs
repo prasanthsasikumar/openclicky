@@ -35,6 +35,46 @@ public abstract record BrowserTabTarget
     public sealed record First : BrowserTabTarget;
 }
 
+/// <summary>What `browser_tab` does to the browser in front: Ctrl+W, Ctrl+T, Ctrl+Shift+T.</summary>
+public enum BrowserTabCommand
+{
+    Close,
+    New,
+    Reopen,
+}
+
+public static class BrowserTabCommands
+{
+    public static readonly IReadOnlyList<BrowserTabCommand> All = [BrowserTabCommand.Close, BrowserTabCommand.New, BrowserTabCommand.Reopen];
+
+    /// <summary>The schema value: "close", "new", "reopen".</summary>
+    public static string RawValue(this BrowserTabCommand command) => command switch
+    {
+        BrowserTabCommand.Close => "close",
+        BrowserTabCommand.New => "new",
+        _ => "reopen",
+    };
+
+    public static BrowserTabCommand? Named(string raw)
+    {
+        var wanted = raw.Trim().ToLowerInvariant();
+        foreach (var command in All)
+        {
+            if (command.RawValue() == wanted) return command;
+        }
+        return null;
+    }
+
+    /// <summary>The same keys in Chrome, Edge, Brave and Firefox. Not through KeyChords.Parse, which leaves Ctrl+W to the
+    /// person: here it is a tab they asked to close, in a browser that is in front, and Ctrl+Shift+T brings it back.</summary>
+    public static KeyChord Shortcut(this BrowserTabCommand command) => command switch
+    {
+        BrowserTabCommand.Close => new KeyChord([KeyChords.Control], 'W', "ctrl+w"),
+        BrowserTabCommand.New => new KeyChord([KeyChords.Control], 'T', "ctrl+t"),
+        _ => new KeyChord([KeyChords.Control, KeyChords.Shift], 'T', "ctrl+shift+t"),
+    };
+}
+
 public abstract record BrowserTabSwitchResult
 {
     private BrowserTabSwitchResult() { }
