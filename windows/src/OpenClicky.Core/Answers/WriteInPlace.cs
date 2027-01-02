@@ -176,6 +176,13 @@ public sealed record WritingTarget(WritingScope Scope, string Text, string? AppP
             if (!host.IsOwnProcessInFront()) break;
             await delay(TimeSpan.FromMilliseconds(100));
         }
+        // Still OpenClicky's own window (Settings, say): nothing there is written over, and reading it would wait on
+        // the thread that has to answer until every read timed out.
+        if (host.IsOwnProcessInFront())
+        {
+            log?.Invoke("write in place: no target, OpenClicky is in front");
+            return null;
+        }
         var snapshot = host.SnapshotFocusedField();
         // A browser builds a page's accessibility tree on the first request, which can come back
         // with nothing focused: asked again a moment later, it answers with the text box.

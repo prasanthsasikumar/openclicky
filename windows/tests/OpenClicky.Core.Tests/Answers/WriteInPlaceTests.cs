@@ -97,8 +97,10 @@ public class WriteInPlaceTests
         public WriteInPlaceLanding Landing { get; set; } = WriteInPlaceLanding.Verified;
         public List<string> Steps { get; } = new();
         public bool CanReadFocusedFields => true;
-        public bool IsOwnProcessInFront() => false;
-        public WritingFieldSnapshot SnapshotFocusedField() => Snapshot;
+        public bool OwnProcessIsInFront { get; init; }
+        public bool IsOwnProcessInFront() => OwnProcessIsInFront;
+        public WritingFieldSnapshot SnapshotFocusedField() { Reads++; return Snapshot; }
+        public int Reads { get; private set; }
         public void SelectAllInFocusedField() => Steps.Add("select all");
         public void Insert(string text) => Steps.Add("insert " + text);
         public Task<WriteInPlaceLanding> VerifyLandingAsync(string text, WritingFieldSnapshot before) => Task.FromResult(Landing);
@@ -154,6 +156,18 @@ public class WriteInPlaceTests
         var readableTarget = await WritingTarget.CaptureFromFrontAppAsync(readable, delay: _ => Task.CompletedTask);
         Assert.Equal(WritingSource.Accessibility, readableTarget?.Source);
         Assert.DoesNotContain("copy selection", readable.Steps);
+    }
+
+    // Reading OpenClicky's own window waits on the thread that would answer, so each read ran into its timeout:
+    // 3 s on every question asked with Settings in front (2026-12-27).
+    [Fact]
+    public async Task OpenClickysOwnWindowInFrontIsNeverRead()
+    {
+        var host = new FakeHost { OwnProcessIsInFront = true, Snapshot = NothingReadable("OpenClicky.exe") };
+        var waited = TimeSpan.Zero;
+        Assert.Null(await WritingTarget.CaptureFromFrontAppAsync(host, delay: time => { waited += time; return Task.CompletedTask; }));
+        Assert.Equal(0, host.Reads);
+        Assert.Equal(TimeSpan.FromMilliseconds(600), waited);
     }
 
     [Fact]
