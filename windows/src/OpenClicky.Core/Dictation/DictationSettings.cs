@@ -379,6 +379,8 @@ public sealed class DictationSettings : ObservableObject
         public const string DictationKey = "dictation.key";
         /// <summary>The recorded key's virtual-key code, read while <see cref="DictationKey"/> is "custom".</summary>
         public const string DictationCustomKey = "dictation.customKey";
+        /// <summary>The keys picked to talk to Clicky (TalkShortcut.RawValue); missing is Ctrl + Win.</summary>
+        public const string TalkShortcut = "keyboard.talkShortcut";
         public const string TapKeepsListening = "dictation.tapKeepsListening";
         public const string OrbVisible = "dictation.orb.visible";
         public const string OrbLook = "dictation.orb.look";
@@ -426,6 +428,8 @@ public sealed class DictationSettings : ObservableObject
             defaults.Set(Keys.PolishOfflineTakesChosen, true);
         }
         dictationKey = LoadDictationKey(defaults, out customKey);
+        talkShortcut = TalkShortcut.FromRawValue(defaults.GetString(Keys.TalkShortcut));
+        if (talkShortcut is not null) TalkShortcut.Current = talkShortcut;
         tapKeepsListening = defaults.GetBool(Keys.TapKeepsListening, defaultValue: false);
         orbVisible = defaults.GetBool(Keys.OrbVisible, defaultValue: true);
         orbLook = defaults.GetEnum(Keys.OrbLook, OrbLook.Pill);
@@ -608,6 +612,18 @@ public sealed class DictationSettings : ObservableObject
         if (recordedKey is null) return DictationHotkeys.Default;
         CustomDictationKey.Current = recordedKey;
         return DictationHotkey.Custom;
+    }
+
+    private TalkShortcut? talkShortcut;
+    /// <summary>The keys held to talk to Clicky; null is Ctrl + Win.</summary>
+    public TalkShortcut? TalkShortcut
+    {
+        get => talkShortcut;
+        set
+        {
+            TalkShortcut.Current = value;
+            Store(ref talkShortcut, value, () => defaults.Set(Keys.TalkShortcut, value?.RawValue), nameof(TalkShortcut));
+        }
     }
 
     private bool tapKeepsListening;

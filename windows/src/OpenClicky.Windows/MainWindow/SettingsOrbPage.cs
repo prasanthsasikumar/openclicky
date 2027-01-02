@@ -7,6 +7,7 @@ using OpenClicky.Core.Shortcuts;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using OpenClicky.Core.Configuration;
 using OpenClicky.Core.Dictation;
 using OpenClicky.Core.Settings;
 using OpenClicky.Core.Localization;
@@ -95,11 +96,62 @@ internal sealed partial class SettingsRowFactory
     private UIElement? KeyboardRow(SettingsItem item, string query)
     {
         if (SettingsCatalog.KeysFor(item.Id, Settings.DictationKey).Keys.Count == 0) return null;
+        if (item.Id == "keyboard.talk") return TalkShortcutRow(item, query);
         return LiveSettingsCard(() =>
         {
             var keys = SettingsCatalog.KeysFor(item.Id, Settings.DictationKey);
             return Ui.Row(item.Title, item.Detail, query, Ui.Keys(keys.Keys, keys.Gesture));
         });
+    }
+
+    private readonly RecordTalkShortcutModel talkRecorder = new();
+
+    /// <summary>"Talk to Clicky": its keycaps, "Change…" to hold others, and the way back to Ctrl + Win once they were
+    /// changed. While recording, the row says what to press (or why a key was refused) and offers Cancel.</summary>
+    private LiveContent TalkShortcutRow(SettingsItem item, string query)
+    {
+        var content = new LiveContent(() =>
+        {
+            if (talkRecorder.IsRecording)
+            {
+                return Ui.Card(Ui.Row(item.Title, talkRecorder.Message, query, Ui.Button(L.T("Cancel"), () => talkRecorder.Cancel())));
+            }
+            var keys = SettingsCatalog.KeysFor(item.Id, Settings.DictationKey);
+            return Ui.Card(Ui.Row(item.Title, item.Detail, query, Ui.HStack(10,
+                Ui.Keys(keys.Keys, keys.Gesture),
+                services.Shortcuts is null ? null : Ui.Button(L.T("Change…"), StartRecordingTalkShortcut),
+                Settings.TalkShortcut is null ? null : Ui.Button("Back to Ctrl + Win", () => Settings.TalkShortcut = null))));
+        }, Changes.Of(Settings), Changes.Event(handler => talkRecorder.Changed += handler, handler => talkRecorder.Changed -= handler));
+        // Leaving the page ends a recording, so the hook goes back to the shortcuts.
+        content.Unloaded += (_, _) => talkRecorder.Cancel();
+        return content;
+    }
+
+    private void StartRecordingTalkShortcut()
+    {
+        if (services.Shortcuts is not { } shortcuts || talkRecorder.IsRecording) return;
+        keyRecorder.Cancel();
+        talkRecorder.Changed -= OnTalkRecorderChanged;
+        talkRecorder.Changed += OnTalkRecorderChanged;
+        talkRecorder.Chosen -= OnTalkShortcutRecorded;
+        talkRecorder.Chosen += OnTalkShortcutRecorded;
+        talkRecorder.Begin();
+        shortcuts.KeyWhileRecording = (virtualKey, isDown) => talkRecorder.Received(virtualKey, isDown, Settings.DictationKey);
+        StartKeyRecordingTimeout(talkRecorder.TimedOut);
+    }
+
+    /// <summary>Recording ended (keys, Esc, Cancel): the hook's keys go back to the shortcuts.</summary>
+    private void OnTalkRecorderChanged()
+    {
+        if (talkRecorder.IsRecording) return;
+        keyRecordingTimeout?.Stop();
+        if (services.Shortcuts is { } shortcuts) shortcuts.KeyWhileRecording = null;
+    }
+
+    private void OnTalkShortcutRecorded(TalkShortcut shortcut)
+    {
+        AppLog.Write($"shortcuts: {shortcut.Text} talks to Clicky now");
+        Settings.TalkShortcut = shortcut;
     }
 
     private static string LookName(OrbLook look) => look switch

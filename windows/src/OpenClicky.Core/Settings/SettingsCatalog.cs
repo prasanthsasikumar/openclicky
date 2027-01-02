@@ -503,7 +503,7 @@ public sealed class SettingsCatalog
             Item("keyboard.cancel", L.T("Dictation"), L.T("Cancel a take"), L.T("Nothing is pasted."),
                 ["esc", "escape", "discard", "stop", "double-tap"]),
             Item("keyboard.talk", L.T("Clicky"), L.T("Talk to Clicky"), L.T("Ask about anything on screen. It answers out loud and points."),
-                ["ctrl", "win", "windows key", "control windows", "voice", "ask", "companion"]),
+                ["ctrl", "win", "windows key", "control windows", "voice", "ask", "companion", "shortcut", "hotkey", "keys", "change"]),
             Item("keyboard.mouseTalk", L.T("Clicky"), L.T("Talk with a mouse button"), L.T("Hold it to ask, let go to send, like the keys. For a wireless mouse away from the keyboard."),
                 ["mouse", "button", "side button", "back button", "forward button", "middle", "wireless", "remote", "trigger"]),
             Item("keyboard.type", L.T("Clicky"), L.T("Type to Clicky"), L.T("A one-line composer opens in the island."),

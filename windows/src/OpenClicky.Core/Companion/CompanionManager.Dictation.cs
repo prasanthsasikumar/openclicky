@@ -37,6 +37,7 @@ public sealed partial class CompanionManager
         dictationTakeController = controller;
         controller.SpaceStore.StartWatching();
         services.Shortcuts.DictationKey = DictationSettings.DictationKey;
+        services.Shortcuts.TalkShortcut = DictationSettings.TalkShortcut;
         UpdateRightAltAdoption();
         DictationSettings.PropertyChanged += OnDictationSettingsChanged;
         Orb.Clicked += controller.OrbClicked;
@@ -90,8 +91,10 @@ public sealed partial class CompanionManager
     private void OnDictationSettingsChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs eventArgs) => services.MainThread.Post(() =>
     {
         services.Shortcuts.DictationKey = DictationSettings.DictationKey;
+        services.Shortcuts.TalkShortcut = DictationSettings.TalkShortcut;
         UpdateRightAltAdoption();
         Island.DictationKey = DictationSettings.DictationKey;
+        Island.TalkShortcut = DictationSettings.TalkShortcut;
         if (dictationTakeController is { } controller)
         {
             Orb.Hint = controller.IdleHint;

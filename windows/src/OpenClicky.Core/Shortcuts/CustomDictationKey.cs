@@ -46,6 +46,7 @@ public sealed record CustomDictationKey(int VirtualKey, bool IsModifier, string 
         {
             if (preset.VirtualKey() == virtualKey) return new CustomDictationKeyChoice.Preset(preset);
         }
+        if (TalkShortcut.Current?.VirtualKey == virtualKey) return new CustomDictationKeyChoice.Refused(TalkKeyReason);
         if (FromVirtualKey(virtualKey) is { } key) return new CustomDictationKeyChoice.Key(key);
         return new CustomDictationKeyChoice.Refused(ReasonRefused(virtualKey));
     }
@@ -54,10 +55,12 @@ public sealed record CustomDictationKey(int VirtualKey, bool IsModifier, string 
 
     public static string OtherKeyReason => L.T("That key can't be the dictation key. Try an F-key or a key like Home or Page Up.");
 
+    public const string TalkKeyReason = "That key already talks to Clicky, so it can't be the dictation key too.";
+
     private static string ReasonRefused(int virtualKey) => virtualKey switch
     {
         VK.Escape => L.T("Esc stops dictation, so it can't start it too."),
-        VirtualKeys.LeftWindows or VirtualKeys.RightWindows => L.T("The Windows key is half of talking to Clicky (Ctrl + Win), so it can't be the dictation key."),
+        VirtualKeys.LeftWindows or VirtualKeys.RightWindows when TalkShortcut.Current is null => L.T("The Windows key is half of talking to Clicky (Ctrl + Win), so it can't be the dictation key."),
         VirtualKeys.LeftAlt => L.T("Left Alt is in too many shortcuts (Alt+Tab, Alt+F4) to be the dictation key. Right Alt is one of the built-in choices."),
         VirtualKeys.LeftShift => L.T("Left Shift is held for capitals while typing, so it can't be the dictation key. Right Shift works."),
         _ when IsTypingKey(virtualKey) => TypingKeyReason,
