@@ -107,6 +107,9 @@ public sealed class OpenClickyShellSettings
     [JsonPropertyName("pieceMakerUrl")] public string? PieceMakerUrl { get; set; }
     [JsonPropertyName("pieceMakerModel")] public string? PieceMakerModel { get; set; }
 
+    /// <summary>Who does the work Clicky hands over (AgentTool raw value: "claudeCode", "antigravity"); null is Codex.</summary>
+    [JsonPropertyName("agentTool")] public string? AgentTool { get; set; }
+
     /// <summary>Answer through a plan the person already pays for (Claude Code / Codex). Off until switched on.</summary>
     [JsonPropertyName("useClaudeCodePlan")] public bool? UseClaudeCodePlan { get; set; }
     [JsonPropertyName("useCodexPlan")] public bool? UseCodexPlan { get; set; }

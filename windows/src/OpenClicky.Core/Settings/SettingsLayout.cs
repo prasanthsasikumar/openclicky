@@ -64,7 +64,7 @@ public static class SettingsLayout
             { Intro = L.T("Models you run yourself, on this PC or another one on your network.") },
         new(DictationSettingsPage.Clicky, L.T("More"),
             ["keyboard.type", "keyboard.handsFree", "clicky.model", "clicky.emailApp", "clicky.emailNeverSent",
-             "clicky.agentMode", "clicky.workspace"]) { IsAdvanced = true, Intro = L.T("What is rarely changed.") },
+             "clicky.agentMode", "clicky.agentTool", "clicky.workspace"]) { IsAdvanced = true, Intro = L.T("What is rarely changed.") },
     ];
 
     private static readonly IReadOnlyList<Group> IslandGroups =

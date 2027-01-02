@@ -119,7 +119,7 @@ public sealed class OpenClickyAgentException(string message, Exception? inner = 
     /// doesn't carry it).
     /// </summary>
     public const string ToolMissingMessage =
-        "agents run through the openclicky command-line tool, which isn't on this pc. questions, pointing and quick actions still work.";
+        "codex runs through the openclicky command-line tool, which isn't on this pc. questions, pointing and quick actions still work.";
 }
 
 /// <summary>

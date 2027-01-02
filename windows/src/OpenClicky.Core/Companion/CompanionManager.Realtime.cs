@@ -10,6 +10,7 @@
 
 using System.Text.Json.Nodes;
 using OpenClicky.Core.Actions;
+using OpenClicky.Core.Agent;
 using OpenClicky.Core.Answers;
 using OpenClicky.Core.Configuration;
 using OpenClicky.Core.Platform;
@@ -160,13 +161,13 @@ public sealed partial class CompanionManager
             if (result is ScreenClickResult.Clicked or ScreenClickResult.FollowedLink or ScreenClickResult.OpenedLinkInNewTab) LastSuccessfulQuickActionAt = DateTimeOffset.Now;
             return result;
         };
-        client.OnAgentTask = async task =>
+        client.OnAgentTask = async (task, agent) =>
         {
             AgentActivityText = "starting agent…";
             var screenCaptures = await CaptureScreensQuietlyAsync(CancellationToken.None);
             try
             {
-                return await PerformAgentTaskAsync(task, screenCaptures);
+                return await PerformAgentTaskAsync(task, screenCaptures, agent ?? AgentTools.Picked);
             }
             catch (Exception error)
             {

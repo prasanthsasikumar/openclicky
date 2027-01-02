@@ -8,6 +8,7 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using OpenClicky.Core.Agent;
 using OpenClicky.Core.Answers;
 using OpenClicky.Core.Configuration;
 using OpenClicky.Core.Pointing;
@@ -67,6 +68,17 @@ internal sealed partial class SettingsRowFactory
 
             case "clicky.agentMode":
                 return CompanionToggle(item, query, () => companion.IsAgentModeEnabled, companion.SetAgentModeEnabled, nameof(ICompanionSettings.IsAgentModeEnabled));
+            case "clicky.agentTool":
+                return new LiveContent(() =>
+                {
+                    var picked = AgentTools.Picked;
+                    return Ui.Card(Ui.Row(item.Title, MissingAgentSentence(picked) ?? item.Detail, query,
+                        Ui.Picker(Enum.GetValues<AgentTool>().Select(tool => (tool, tool.DisplayName())), picked, tool =>
+                        {
+                            OpenClickyConfiguration.Update(shell => shell.AgentTool = tool == AgentTool.Codex ? null : tool.RawValue());
+                            ShellSettingsRevision.NoteChanged();
+                        }, 150)));
+                }, Changes.Shell);
             case "clicky.workspace":
                 return new LiveContent(() => Ui.Card(Ui.Row(item.Title, SettingsCatalog.DisplayPath(OpenClickyConfiguration.WorkspacePath), query,
                     Ui.HStack(8, Ui.Button(L.T("Show in Explorer"), () =>
@@ -77,6 +89,14 @@ internal sealed partial class SettingsRowFactory
             default:
                 return null;
         }
+    }
+
+    /// <summary>What the picked agent still needs on this PC, or null when it is there.</summary>
+    private static string? MissingAgentSentence(AgentTool tool)
+    {
+        if (tool != AgentTool.Codex) return CommandLineAgentClient.IsInstalled(tool) ? null : CommandLineAgentClient.MissingSentence(tool);
+        return new OpenClickyAgentClient(new Platform.ProcessRunner()).IsToolInstalled
+            ? null : "Codex runs through the openclicky command-line tool, which isn't on this PC.";
     }
 
     /// <summary>One remembered answer style (shell.json's answerStyle): it follows a change made by asking, too.</summary>

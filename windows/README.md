@@ -46,7 +46,7 @@ second time (or pick "Open OpenClicky" in the tray menu) to open its window.
 | `--openclicky-ui-demo [--shots <folder>]` | walks the floating UI through its states, saving screenshots |
 | `--openclicky-window-demo [--shots <folder>] [--page <page>] [--tour]` | the window over a seeded throwaway data folder |
 | `--openclicky-platform-smoke` | exercises the OS layer on this PC and prints the results |
-| `--openclicky-smoke-run "<text>"` | the agent gate + a Codex run through the `openclicky` CLI |
+| `--openclicky-smoke-run "<text>" [agent]` | the agent gate + a Codex run through the `openclicky` CLI, or a run of `claudeCode` or `antigravity` |
 | `--openclicky-smoke-transcribe <wav> [moonshine\|offline\|parakeet\|sarvam\|openclicky\|assemblyai]` | one dictation engine on a recording |
 | `--openclicky-voice-smoke <voice>` | renders two sentences in one voice (`openai`, `kokoro`, `mac`…) |
 | `--openclicky-check-source <source>` | Settings' Test button for one answer source (`anthropic`, `openai`…) |
